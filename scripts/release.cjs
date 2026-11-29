@@ -61,13 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 全量打包修复画布与视频组件加载`;
+  const releaseTitle = `Release ${version} - 修复浏览器 ESM 环境下 require is not defined 导致插件无法激活的问题，画布恢复`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 全量打包修复：将画布/视频等 14 个兄弟模块随构建期内联进单个自包含 client.js，运行时相对 require 归零，彻底修复部分宿主环境下画布与视频组件加载失败的问题
-- ReactFlow 画布首次真正可用：xyflow 与画布工作台一并打包，不再依赖宿主任意相对路径加载
-- 保留报错带真实原因：组件确实缺失时仍给出明确提示（含具体原因），便于定位安装不完整
-- 沿用前版修复：生成失败不再只显示 HTTP 状态码、视频参数错误不再导致生成被拒、插件移除后 cordis.patch.yml 注入段残留自动清理
+- 核心修复：修复浏览器 ESM 环境下全局无 \`require\` 导致 \`ReferenceError: require is not defined\`、插件无法激活的问题，创作工坊与 ReactFlow 画布恢复正常可用
+- 延迟初始化与 Seed 桥接：\`xyflow\` 改为在 \`initXyFlow()\` 内延迟初始化，所有宿主 seed 依赖经构建期 \`hostSeedBridgePlugin\` 路由至宿主 \`factory(require)\` 注入，\`dist/client.js\` 采用 \`iife\` 封装且产物内零裸 \`require\`
+- 构建与测试门禁加固：新增构建期 fail-closed 解析防泄漏与产物静态自检门禁，补强浏览器 ESM 二阶段沙箱、产物内部 \`StudioPage\` SSR 与全量词法审计测试
+- 沿用前版修复：14 个画布/视频兄弟模块全量打包内联、生成失败透传真实原因、视频参数容错、插件移除后 \`cordis.patch.yml\` 注入段残留自动清理
 
 ---
 

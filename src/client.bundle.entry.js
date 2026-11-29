@@ -28,11 +28,12 @@ const canvasStorage = require('./canvas-storage.js');
 const canvasJobQueue = require('./canvas-job-queue.js');
 const canvasAssets = require('./canvas-assets.js');
 const canvasProjectStore = require('./canvas-project-store.js');
-const canvasReactflow = require('./canvas-reactflow.js');
 const initXyFlow = require('./vendor/xyflow.entry.js');
 
 // 打包兄弟表：键 = client.js / canvas-reactflow.js 中原本 require 的模块 id。
 // 值 = esbuild 内联后的模块对象（CJS module.exports）。
+// 必须先建表再加载 canvas-reactflow.js 与 client.js，确保两者顶层同步加载兄弟模块时打包表已就绪，
+// 避免 canvas-reactflow.js 顶层 loadSiblingModule 提前坠入 esbuild __require 抛错桩。
 globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ = {
   './canvas-math.js': canvasMath,
   './canvas-history.js': canvasHistory,
@@ -46,11 +47,12 @@ globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ = {
   './canvas-job-queue.js': canvasJobQueue,
   './canvas-assets.js': canvasAssets,
   './canvas-project-store.js': canvasProjectStore,
-  './canvas-reactflow.js': canvasReactflow,
   './vendor/xyflow.factory.cjs': initXyFlow
 };
 
+const canvasReactflow = require('./canvas-reactflow.js');
+globalThis.__WINETOKEN_BUNDLED_SIBLINGS__['./canvas-reactflow.js'] = canvasReactflow;
+
 // 触发 client.js 主逻辑（IIFE 内向 window.__ModuleLoader__.load 注册 factory）。
-// 此时打包表已就绪，client.js 顶层 loadSiblingModules 与 factory 内 ensureSiblingModules
-// 都会优先命中表，不再走相对 require。
+// 此时打包表已就绪，canvas-reactflow.js 与 client.js 顶层及 factory 内都会优先命中表，不再走相对 require。
 require('./client.js');

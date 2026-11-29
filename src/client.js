@@ -173,9 +173,8 @@
       return WT_SIBLING_REGISTRY[id];
     }
     const chain = [outerRequire];
-    if (typeof window !== 'undefined' && window && typeof window.require === 'function') {
-      chain.push(window.require);
-    }
+    const winReq = (typeof window !== 'undefined' && window && typeof window.require === 'function') ? window.require : null;
+    if (winReq) chain.push(winReq);
     if (typeof capturedFactoryRequire === 'function') chain.push(capturedFactoryRequire);
     for (const reqFn of chain) {
       if (typeof reqFn !== 'function') continue;
@@ -253,6 +252,9 @@
 
   // 关键注入点：factory 内以宿主 require 为主 require 触发 sibling 加载（幂等）
   function ensureSiblingModules(factoryRequire) {
+    if (typeof globalThis !== 'undefined' && globalThis && typeof factoryRequire === 'function') {
+      globalThis.__WINETOKEN_HOST_REQUIRE__ = factoryRequire;
+    }
     return loadSiblingModules(factoryRequire, { force: false }).ready;
   }
 
@@ -1952,6 +1954,9 @@ $owner.Dispose()
     window.__ModuleLoader__.load({
       id: '@winetoken/dsh-plugin-winetoken',
       factory(require) {
+        if (typeof globalThis !== 'undefined' && globalThis && typeof require === 'function') {
+          globalThis.__WINETOKEN_HOST_REQUIRE__ = require;
+        }
         const React = require('react');
         const h = React.createElement;
 
@@ -8630,7 +8635,13 @@ $owner.Dispose()
           // C5（v2.5.19）：canvas-reactflow 已从打包表命中，其兄弟依赖同样来自打包表。
           // 保留 hydrate 调用以覆盖兼容兜底路径（命中打包表时为幂等 no-op）。
           if (typeof rfLoadRes.mod.hydrateSiblingModules === 'function') {
-            try { rfLoadRes.mod.hydrateSiblingModules(require); } catch (_) {}
+            try {
+              rfLoadRes.mod.hydrateSiblingModules(require);
+            } catch (err) {
+              if (typeof console !== 'undefined' && typeof console.error === 'function') {
+                console.error('[WineToken] hydrateSiblingModules 失败:', err);
+              }
+            }
           }
         }
         const xyFlowLoadRes = loadSiblingModule('./vendor/xyflow.factory.cjs', {
@@ -8672,7 +8683,11 @@ $owner.Dispose()
             if (typeof built === 'function') {
               ReactFlowWorkspace = built;
             }
-          } catch (_) {}
+          } catch (err) {
+            if (typeof console !== 'undefined' && typeof console.error === 'function') {
+              console.error('[WineToken] createReactFlowWorkspace 初始化失败，降级旧版画布:', err);
+            }
+          }
         }
 
         // ==========================================

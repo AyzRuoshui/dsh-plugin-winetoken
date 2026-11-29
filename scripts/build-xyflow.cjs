@@ -12,15 +12,19 @@ if (!fs.existsSync(VENDOR_DIR)) {
   fs.mkdirSync(VENDOR_DIR, { recursive: true });
 }
 
-// 写入打包入口
-const entryContent = `import * as XyFlow from '@xyflow/react';
-import cssText from '@xyflow/react/dist/style.css';
+// 仅在入口缺失时写入模板；不覆写既有 src/vendor/xyflow.entry.js，防止覆盖延迟初始化改造
+const entryContent = `import cssText from '@xyflow/react/dist/style.css';
+
+let cachedXyFlow = null;
 
 function initXyFlow(React, ReactDOM) {
   if (React && typeof globalThis !== 'undefined' && !globalThis.React) {
     try { globalThis.React = React; } catch (_) {}
   }
-  return { ...XyFlow, cssText };
+  if (!cachedXyFlow) {
+    cachedXyFlow = require('@xyflow/react');
+  }
+  return { ...cachedXyFlow, cssText };
 }
 
 module.exports = initXyFlow;
@@ -28,7 +32,9 @@ module.exports.default = initXyFlow;
 module.exports.initXyFlow = initXyFlow;
 `;
 
-fs.writeFileSync(ENTRY_FILE, entryContent, 'utf8');
+if (!fs.existsSync(ENTRY_FILE)) {
+  fs.writeFileSync(ENTRY_FILE, entryContent, 'utf8');
+}
 
 async function build() {
   await esbuild.build({
@@ -36,7 +42,7 @@ async function build() {
     bundle: true,
     minify: true,
     format: 'cjs',
-    external: ['react', 'react-dom'],
+    external: ['react', 'react/jsx-runtime', 'react-dom'],
     loader: { '.css': 'text' },
     outfile: OUT_FILE,
   });

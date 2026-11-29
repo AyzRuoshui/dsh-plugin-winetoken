@@ -39,26 +39,37 @@ try {
     console.log('PROBE_FAIL: ModuleLoader 未收到合法注册');
     process.exit(1);
   }
-  // 仅验证 factory 可被调用并构建插件闭包，不渲染真实 React 树
-  const fakeRequire = (name) => {
-    if (name === 'react') {
-      return {
-        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
-        useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
-        useRef: (v) => ({ current: v }),
-        useEffect: () => {}, useMemo: (fn) => fn(), useCallback: (fn) => fn,
-        memo: (c) => c, Fragment: 'fragment'
-      };
-    }
-    if (['path', 'os', 'fs', 'child_process', 'yaml'].includes(name)) return require(name);
-    return new Proxy({}, {
-      get: (t, k) => (k === 'then' ? undefined : (typeof t[k] === 'undefined' ? (() => {}) : t[k])),
-      apply: () => undefined
-    });
+  // 仅验证 factory 可被调用并构建插件闭包，不渲染真实 React 树；严格使用忠实宿主 makeHostRequire（非 seed 必抛 missed the module table）
+  const { makeHostRequire, HOST_RELATIVE_ERROR } = require('../helpers/host-require-stub.cjs');
+  const seedReact = {
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+    createContext: (defaultVal) => ({ Provider: 'MockProvider', _defaultValue: defaultVal }),
+    useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+    useRef: (v) => ({ current: v }),
+    useEffect: () => {}, useMemo: (fn) => fn(), useCallback: (fn) => fn,
+    memo: (c) => c, Fragment: 'fragment'
   };
+  const hostRequire = makeHostRequire({
+    seedValues: {
+      react: seedReact,
+      'react/jsx-runtime': { jsx: () => ({}), jsxs: () => ({}), Fragment: 'fragment' },
+      'react-dom': { createPortal: (el) => el },
+      'react-dom/client': {}
+    }
+  });
+  let nonSeedRejected = false;
+  try {
+    hostRequire('fs');
+  } catch (e) {
+    nonSeedRejected = String(e && e.message).includes(HOST_RELATIVE_ERROR);
+  }
+  if (!nonSeedRejected) {
+    console.log('PROBE_FAIL: makeHostRequire 未按预期拒绝非 seed 模块 fs');
+    process.exit(1);
+  }
   let plugin;
   try {
-    plugin = captured.factory(fakeRequire);
+    plugin = captured.factory(hostRequire);
   } catch (err) {
     console.log('PROBE_FAIL: factory 抛错 ' + err.message);
     process.exit(1);

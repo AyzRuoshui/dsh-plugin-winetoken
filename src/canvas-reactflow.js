@@ -16,6 +16,55 @@
 
 const outerRequire = typeof require === 'function' ? require : null;
 
+// 依赖按需解析兜底（v2.5.18 第三部分：改为 let，hydrateSiblingModules 可刷新）
+const RF_SIBLING_ORDER = [
+  './canvas-nodes.js',
+  './canvas-pricing.js',
+  './canvas-prompts.js',
+  './canvas-video.js',
+  './canvas-export.js',
+  './vendor/xyflow.factory.cjs'
+];
+const RF_SIBLING_REGISTRY = (typeof window !== 'undefined' && window && window.__WINETOKEN_SIBLING_REGISTRY__)
+  ? window.__WINETOKEN_SIBLING_REGISTRY__
+  : {};
+
+/** 读取构建期内联打包兄弟表（globalThis.__WINETOKEN_BUNDLED_SIBLINGS__）。 */
+function getBundledSiblings() {
+  return (typeof globalThis !== 'undefined' && globalThis)
+    ? (globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ || null)
+    : null;
+}
+
+/** 依次从打包表、局部 sibling 注册表与 window 共享注册表中命中已加载兄弟模块。 */
+function lookupCachedSibling(moduleId, options = {}) {
+  const bundled = getBundledSiblings();
+  if (bundled && Object.prototype.hasOwnProperty.call(bundled, moduleId)) {
+    const mod = bundled[moduleId];
+    if (mod !== undefined && mod !== null) {
+      return mod;
+    }
+  }
+  if (RF_SIBLING_REGISTRY && Object.prototype.hasOwnProperty.call(RF_SIBLING_REGISTRY, moduleId)) {
+    const mod = RF_SIBLING_REGISTRY[moduleId];
+    if (mod !== undefined && mod !== null) {
+      return mod;
+    }
+  }
+  const hasCustomWindow = Object.prototype.hasOwnProperty.call(options, 'windowObj');
+  const win = hasCustomWindow
+    ? options.windowObj
+    : (typeof window !== 'undefined' ? window : null);
+  const winReg = (win && win.__WINETOKEN_SIBLING_REGISTRY__) ? win.__WINETOKEN_SIBLING_REGISTRY__ : null;
+  if (winReg && Object.prototype.hasOwnProperty.call(winReg, moduleId)) {
+    const mod = winReg[moduleId];
+    if (mod !== undefined && mod !== null) {
+      return mod;
+    }
+  }
+  return null;
+}
+
 function resolveRequireCandidates(options = {}) {
   const hasCustomPrimary = Object.prototype.hasOwnProperty.call(options, 'primaryRequire');
   const hasCustomWindow = Object.prototype.hasOwnProperty.call(options, 'windowObj');
@@ -46,6 +95,11 @@ function resolveNodeRequire(options = {}) {
 }
 
 function loadSiblingModule(moduleId, options = {}) {
+  // 先查打包表与兄弟注册表：命中直接返回，避免撞上 esbuild 动态 require 抛错桩
+  const cached = lookupCachedSibling(moduleId, options);
+  if (cached !== null) {
+    return { mod: cached, error: null };
+  }
   const candidates = resolveRequireCandidates(options);
   if (candidates.length === 0) {
     return { mod: null, error: null };
@@ -65,25 +119,9 @@ function loadSiblingModule(moduleId, options = {}) {
 }
 
 const reactLoadRes = loadSiblingModule('react');
-// v2.5.19：打包产物里 react 是 seed word，静态 require('react') 由宿主 factory 提供；
-// 该静态调用会被 esbuild 原样保留（external seed），不产生相对 require。
-let _seedReact = null;
-try { _seedReact = require('react'); } catch (_) { _seedReact = null; }
-let React = reactLoadRes.mod || _seedReact || (typeof window !== 'undefined' && window ? window.React : null);
+let React = reactLoadRes.mod || (typeof window !== 'undefined' && window ? window.React : null);
 let h = React && typeof React.createElement === 'function' ? React.createElement : null;
 
-// 依赖按需解析兜底（v2.5.18 第三部分：改为 let，hydrateSiblingModules 可刷新）
-const RF_SIBLING_ORDER = [
-  './canvas-nodes.js',
-  './canvas-pricing.js',
-  './canvas-prompts.js',
-  './canvas-video.js',
-  './canvas-export.js',
-  './vendor/xyflow.factory.cjs'
-];
-const RF_SIBLING_REGISTRY = (typeof window !== 'undefined' && window && window.__WINETOKEN_SIBLING_REGISTRY__)
-  ? window.__WINETOKEN_SIBLING_REGISTRY__
-  : {};
 let CanvasNodeUtils = loadSiblingModule('./canvas-nodes.js').mod || null;
 let CanvasPricingUtils = loadSiblingModule('./canvas-pricing.js').mod || null;
 let CanvasPromptUtils = loadSiblingModule('./canvas-prompts.js').mod || null;
@@ -132,24 +170,23 @@ let initXyFlowFactory = loadSiblingModule('./vendor/xyflow.factory.cjs').mod || 
  * client.js 在 factory 内加载 ./canvas-reactflow.js 成功后调用一次。
  */
 function hydrateSiblingModules(factoryRequire) {
-  // v2.5.19 全量打包：优先从打包兄弟表取值（同步命中，生产路径）。
-  const bundled = (typeof globalThis !== 'undefined' && globalThis)
-    ? (globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ || null)
-    : null;
+  if (typeof globalThis !== 'undefined' && globalThis && typeof factoryRequire === 'function' && typeof globalThis.__WINETOKEN_HOST_REQUIRE__ !== 'function') {
+    globalThis.__WINETOKEN_HOST_REQUIRE__ = factoryRequire;
+  }
 
   const chain = [];
   if (typeof factoryRequire === 'function') chain.push(factoryRequire);
   if (typeof outerRequire === 'function' && !chain.includes(outerRequire)) chain.push(outerRequire);
-  if (typeof window !== 'undefined' && window && typeof window.require === 'function' && !chain.includes(window.require)) {
-    chain.push(window.require);
-  }
+  const winReq = (typeof window !== 'undefined' && window && typeof window.require === 'function') ? window.require : null;
+  if (winReq && !chain.includes(winReq)) chain.push(winReq);
 
   function localLoad(id) {
-    if (bundled && Object.prototype.hasOwnProperty.call(bundled, id) && bundled[id] != null) {
-      RF_SIBLING_REGISTRY[id] = bundled[id];
-      return bundled[id];
+    // v2.5.19 全量打包：优先从打包表与兄弟注册表取值（同步命中，生产路径）。
+    const cached = lookupCachedSibling(id);
+    if (cached !== null) {
+      RF_SIBLING_REGISTRY[id] = cached;
+      return cached;
     }
-    if (RF_SIBLING_REGISTRY[id] != null) return RF_SIBLING_REGISTRY[id];
     for (const reqFn of chain) {
       try {
         const mod = reqFn(id);
@@ -2101,7 +2138,11 @@ function createReactFlowWorkspace(deps = {}) {
   if (typeof initXyFlow === 'function') {
     try {
       xyFlow = initXyFlow(R, deps.ReactDOM);
-    } catch (_) {}
+    } catch (err) {
+      if (typeof console !== 'undefined' && typeof console.error === 'function') {
+        console.error('[WineToken CanvasReactFlow] initXyFlow 初始化失败:', err);
+      }
+    }
   }
 
   // 默认初始模板

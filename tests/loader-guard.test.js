@@ -263,3 +263,24 @@ test('LoaderGuard - 静态审计: client.js / canvas-reactflow.js（及产物）
     console.log('[skip] dist/client.js 不存在，产物静态审计跳过（下游构建后执行）');
   }
 });
+
+// 用例 6：v2.5.20 回归防护 —— xyflow 延迟初始化、canvas-reactflow 无顶层裸 require('react') 及初始化失败可观测性
+test('LoaderGuard - 延迟初始化守卫与 initXyFlow 失败日志可观测', () => {
+  const xyEntryPath = path.resolve(__dirname, '..', 'src', 'vendor', 'xyflow.entry.js');
+  const xyRaw = fs.readFileSync(xyEntryPath, 'utf8');
+  assert.equal(/import\s+[\s\S]*?from\s+['"]@xyflow\/react['"]/.test(xyRaw), false, 'xyflow.entry.js 顶层不得静态 import @xyflow/react');
+  assert.match(xyRaw, /@xyflow\/react\/dist\/style\.css/, 'xyflow.entry.js 顶层仅保留样式引入');
+  assert.match(xyRaw, /function\s+initXyFlow[\s\S]*require\(['"]@xyflow\/react['"]\)/, '@xyflow/react 应延迟在 initXyFlow 内按需加载');
+
+  const rfRaw = fs.readFileSync(REACTFLOW_PATH, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.equal(/\brequire\s*\(\s*['"]react['"]\s*\)/.test(rfRaw), false, 'canvas-reactflow.js 不应包含顶层裸 require("react")');
+
+  const testReact = makeStatefulTestReact();
+  const rfLoaded = loadReactFlowInVm({ windowObj: { React: testReact } });
+  const ws = rfLoaded.exports.createReactFlowWorkspace({
+    React: testReact,
+    initXyFlow: () => { throw new Error('boom-xyflow'); }
+  });
+  assert.equal(typeof ws, 'function', 'initXyFlow 失败仍应返回降级组件而非崩溃');
+  assert.ok(rfLoaded.errors.some(args => String(args[0]).includes('initXyFlow') && String(args[1]).includes('boom-xyflow')), 'initXyFlow 异常应通过 console.error 记录而非静默吞掉');
+});

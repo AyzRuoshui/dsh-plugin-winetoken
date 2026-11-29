@@ -237,3 +237,94 @@ test('noload-factory - 静态审计: client.js / canvas-reactflow.js 无裸 requ
     console.log('[skip] dist/client.js 不存在，产物静态审计跳过（下游构建后执行）');
   }
 });
+
+// 用例 7（计划 3.2.5）：未 mock xyflow 的集成断言 —— xyflow.entry.js 延迟初始化 + hydrateSiblingModules 消费宿主 seed
+test('noload-factory - 未 mock xyflow：hydrateSiblingModules 后 initXyFlow 延迟初始化消费宿主 seed', async () => {
+  const esbuild = realRequire('esbuild');
+  const React = realRequire('react');
+  const ReactDOM = realRequire('react-dom');
+  const ReactDOMServer = realRequire('react-dom/server');
+  const {
+    builtinStubPlugin,
+    hostSeedBridgePlugin,
+    failClosedResolveGuardPlugin
+  } = realRequire('../scripts/build-client.cjs');
+
+  const XYFLOW_ENTRY_PATH = path.resolve(__dirname, '..', 'src', 'vendor', 'xyflow.entry.js');
+  const built = await esbuild.build({
+    entryPoints: [XYFLOW_ENTRY_PATH],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'browser',
+    target: 'es2020',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    loader: { '.css': 'text' },
+    plugins: [builtinStubPlugin, hostSeedBridgePlugin, failClosedResolveGuardPlugin]
+  });
+  const xyflowCode = built.outputFiles[0].text;
+  const rfCode = fs.readFileSync(REACTFLOW_PATH, 'utf8');
+
+  const hostReq = makeHostRequire({
+    seedValues: {
+      react: React,
+      'react/jsx-runtime': realRequire('react/jsx-runtime'),
+      'react-dom': ReactDOM
+    }
+  });
+
+  const xyMod = { exports: {} };
+  const sandbox = {
+    module: xyMod,
+    exports: xyMod.exports,
+    console: { log() {}, warn() {}, error() {} },
+    setInterval: () => ({ unref() {} }),
+    clearInterval: () => {},
+    setTimeout: () => ({ unref() {} }),
+    clearTimeout: () => {},
+    Buffer
+  };
+  sandbox.globalThis = sandbox;
+
+  // 1. 顶层求值 xyflow.entry.js（无全局 require），绝不能提前触发 @xyflow/react 或 seed require
+  vm.runInNewContext(xyflowCode, sandbox, { filename: XYFLOW_ENTRY_PATH });
+  const initXyFlow = xyMod.exports;
+  assert.equal(typeof initXyFlow, 'function', 'xyflow.entry.js 应导出 initXyFlow 函数');
+  assert.deepEqual(hostReq.requested, [], 'xyflow.entry.js 顶层加载不得提前请求任何宿主 seed');
+
+  // 2. 顶层求值 canvas-reactflow.js（无全局 require 且打包表不含 react），同样不得提前请求 seed
+  const bundled = makeBundledTable();
+  bundled['./vendor/xyflow.factory.cjs'] = initXyFlow;
+  const rfMod = { exports: {} };
+  sandbox.module = rfMod;
+  sandbox.exports = rfMod.exports;
+  sandbox.__WINETOKEN_BUNDLED_SIBLINGS__ = bundled;
+  vm.runInNewContext(rfCode, sandbox, { filename: REACTFLOW_PATH });
+
+  assert.deepEqual(hostReq.requested, [], 'canvas-reactflow.js 顶层求值不得再触发裸 require("react")');
+  assert.equal(sandbox.__WINETOKEN_HOST_REQUIRE__, undefined, 'hydrate 前不得设置 __WINETOKEN_HOST_REQUIRE__');
+
+  // 3. hydrateSiblingModules 写入 __WINETOKEN_HOST_REQUIRE__ 并获取 react，仍未触发 @xyflow/react
+  assert.equal(rfMod.exports.hydrateSiblingModules(hostReq), true);
+  assert.equal(sandbox.__WINETOKEN_HOST_REQUIRE__, hostReq, 'hydrateSiblingModules 应记录 __WINETOKEN_HOST_REQUIRE__');
+  assert.deepEqual(hostReq.requested, ['react'], 'hydrate 阶段仅应解析 react，xyflow 仍保持延迟');
+
+  // 4. 调用 createReactFlowWorkspace 时才首次触发 initXyFlow -> 经宿主 seed 解析 react/jsx-runtime 与 react-dom
+  const Workspace = rfMod.exports.createReactFlowWorkspace({
+    React,
+    ReactDOM,
+    canvasProjectStore: {
+      ensureLegacyMigration() {},
+      getActiveId: () => null,
+      loadProject: () => null,
+      saveProject() {}
+    }
+  });
+  assert.equal(typeof Workspace, 'function');
+  assert.ok(hostReq.requested.includes('react/jsx-runtime'), 'initXyFlow 应通过宿主 seed 解析 react/jsx-runtime');
+  assert.ok(hostReq.requested.includes('react-dom'), 'initXyFlow 应通过宿主 seed 解析 react-dom');
+  assert.deepEqual(hostReq.missing, []);
+
+  const html = ReactDOMServer.renderToString(React.createElement(Workspace, { theme: { isDark: true } }));
+  assert.ok(html.includes('react-flow'), '未 mock xyflow 的端到端 SSR 应产出 react-flow 树');
+});
