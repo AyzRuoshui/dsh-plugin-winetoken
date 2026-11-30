@@ -63,13 +63,6 @@ test('AuditFix 1 - Tool 生图按参考图能力路由，unsupported 明确拒�
   const callsBeforeReject = calls.length;
   await assert.rejects(
     requestSingleImage('https://relay.example/v1', 'test-key', {
-      model: 'muse-image', prompt: 'edit', size: '1024x1024', image_url: image, fetchFn
-    }),
-    /不支持参考图输入/,
-    'Muse 等不支持参考图的模型不能静默退化成文生图'
-  );
-  await assert.rejects(
-    requestSingleImage('https://relay.example/v1', 'test-key', {
       model: 'grok-imagine-image-2.0', prompt: 'edit', size: '1024x1024', image_url: image, fetchFn
     }),
     /不支持参考图输入/
@@ -97,11 +90,10 @@ test('AuditFix 2 - Legacy ImageNode 把全部参考图交给编辑请求并对 s
   assert.match(fs.readFileSync(path.join(__dirname, '../src/client.js'), 'utf8'), /quality,\s*referenceSlots: resolvedRefs\.map/);
 });
 
-test('AuditFix 3 - Legacy Panel 参考图能力预检对 Muse/Grok 给出可见错误', () => {
-  const unsupported = client.validateImageModelSupport('muse-image', true);
+test('AuditFix 3 - Legacy Panel 参考图能力预检对 Grok 给出可见错误', () => {
+  const unsupported = client.validateImageModelSupport('grok-imagine-image-2.0', true);
   assert.equal(unsupported.supported, false);
-  assert.match(unsupported.error, /muse-image.*不支持参考图输入/);
-  assert.equal(client.validateImageModelSupport('grok-imagine-image-2.0', true).supported, false);
+  assert.match(unsupported.error, /grok-imagine-image-2.0.*不支持参考图输入/);
   assert.equal(client.validateImageModelSupport('nano-banana-2.1', true).protocol, 'flow-relay-generations');
   const source = fs.readFileSync(path.join(__dirname, '../src/client.js'), 'utf8');
   assert.match(source, /setPanels\(prev => prev\.map\(p => p\.id === panelId \? \{ \.\.\.p, isGenerating: false, error: message \}/);
@@ -111,7 +103,6 @@ test('AuditFix 4 - H3/H3-2K 可接 9 张，其他视频模型维持各自参考�
   assert.equal(getVideoModelCapabilities('MiniMax-H3').maxRefImages, 9);
   assert.equal(getVideoModelCapabilities('MiniMax-H3-2K').maxRefImages, 9);
   assert.equal(getVideoModelCapabilities('omni-1.2-flash').maxRefImages, 3);
-  assert.equal(getVideoModelCapabilities('muse-video').maxRefImages, 1);
   assert.equal(getVideoModelCapabilities('grok-imagine-video-1.5').maxRefImages, 1);
 
   const canvasItems = Array.from({ length: 10 }, (_, i) => ({
@@ -190,9 +181,6 @@ test('AuditFix 8 - ReactFlow 视频/图片下拉按模型能力收敛', () => {
   assert.deepEqual(h32k.resolutions, ['2K']);
   assert.ok(!omni.resolutions.includes('1080P') && !omni.resolutions.includes('2K'));
   assert.ok(!omni.aspectRatios.includes('4:3') && !omni.aspectRatios.includes('3:4'));
-  const museImage = getImageModelCapabilities({ id: 'muse-image', resolutions: ['1024x1024'], qualities: ['1K'] });
-  assert.deepEqual(museImage.qualityOptions, ['1K']);
-  assert.deepEqual(museImage.aspectRatios, ['1:1']);
   const nanoImage = getImageModelCapabilities({ id: 'nano-banana-2.1', resolutions: ['1024x1024', '1344x1008'], qualities: ['1K', '2K', '4K'] });
   assert.ok(nanoImage.aspectRatios.includes('4:3'));
   assert.deepEqual(nanoImage.qualityOptions, ['1K', '2K', '4K']);

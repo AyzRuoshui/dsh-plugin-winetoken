@@ -34,15 +34,6 @@ function normalizeV1Base(url) {
 function resolveVideoEndpoints(baseUrl, model = '') {
   const v1 = normalizeV1Base(baseUrl);
   const isMiniMax = /minimax|hailuo/i.test(model) || /^omni-1\.2-flash$/i.test(model);
-  if (/^muse-video$/i.test(model)) {
-    // Muse 视频走 New-API 内置 sora 插件的标准 /v1/videos 任务协议
-    return {
-      submitUrl: `${v1}/videos`,
-      pollUrl: (taskId) => `${v1}/videos/${taskId}`,
-      contentUrl: (taskId) => `${v1}/videos/${taskId}/content`,
-      protocol: 'sora-videos'
-    };
-  }
   if (isMiniMax) {
     return {
       submitUrl: `${v1}/videos`,
@@ -89,20 +80,6 @@ function getVideoModelCapabilities(model = '') {
       refField: 'metadata.reference_images',
       disallowImagesArray: true,
       durations: Array.from({ length: 13 }, (_, i) => i + 3),
-      resolutions: ['720P'],
-      aspectRatios: ['16:9', '9:16']
-    };
-  }
-  if (/^muse-video$/i.test(chosen)) {
-    return {
-      model: chosen,
-      protocol,
-      supportsMultiRef: false,
-      maxRefImages: 1,
-      multiRefExclusiveWithFirstFrame: false,
-      refField: 'image_url',
-      disallowImagesArray: true,
-      durations: [5, 6, 10, 15],
       resolutions: ['720P'],
       aspectRatios: ['16:9', '9:16']
     };
@@ -539,12 +516,6 @@ function buildVideoPayload({
     duration: seconds,
     resolution
   };
-  if (/^muse-video$/i.test(chosenModel)) {
-    // sora 协议: seconds 必须是字符串; 画幅靠 size 表达, 分辨率固定 720P
-    payload.seconds = String(seconds);
-    payload.size = typeof size === 'string' && size ? size : '1280x720';
-    payload.resolution = '720P';
-  }
   if (/^omni-1\.2-flash$/i.test(chosenModel)) {
     // hailuo 协议: seconds 保持数字; 画幅靠 size 表达 (中转层据此选横竖屏), 分辨率固定 720P
     payload.size = typeof size === 'string' && size ? size : '1280x720';

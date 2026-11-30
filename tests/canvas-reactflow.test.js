@@ -124,7 +124,7 @@ test('CanvasReactFlow - VideoNode 模型选择器、多图序号缩略带与超�
   const models = [
     { id: 'MiniMax-H3', name: 'MiniMax H3', tag: '电影感' },
     { id: 'omni-1.2-flash', name: 'Omni 1.2 Flash', tag: '原生音频' },
-    { id: 'muse-video', name: 'Muse Video', tag: '超值' }
+    { id: 'grok-imagine-video-1.5', name: 'Grok Imagine 视频旗舰', tag: '物理连贯' }
   ];
 
   // 1. Omni 模型接入 4 张图: 仅前 3 张生效，第 4 张标注忽略
@@ -161,8 +161,8 @@ test('CanvasReactFlow - VideoNode 模型选择器、多图序号缩略带与超�
   assert.ok(omniHtml.includes('超出上限(3)将忽略'));
   assert.ok(omniHtml.includes('图1') && omniHtml.includes('图2') && omniHtml.includes('图3') && omniHtml.includes('忽略'));
 
-  // 2. Muse 单图模型接入 2 张图: 提示仅用首帧
-  const museEl = React.createElement(
+  // 2. Grok 单首帧模型接入 2 张图: 提示仅用首帧
+  const grokEl = React.createElement(
     NodeActionContext.Provider,
     {
       value: {
@@ -170,23 +170,23 @@ test('CanvasReactFlow - VideoNode 模型选择器、多图序号缩略带与超�
         CanvasVideoUtils,
         availableVideoModels: models,
         genContextMap: {
-          vid_muse: { prompt: '', referenceImages: ['https://img/a.png', 'https://img/b.png'] }
+          vid_grok: { prompt: '', referenceImages: ['https://img/a.png', 'https://img/b.png'] }
         }
       }
     },
     React.createElement(VideoNode, {
-      id: 'vid_muse',
+      id: 'vid_grok',
       selected: false,
       data: {
-        name: 'Muse测试',
-        prompt: '微风拂面',
-        params: { model: 'muse-video', duration: 5, resolution: '720P', aspectRatio: '16:9' }
+        name: 'Grok测试',
+        prompt: '微风拠面',
+        params: { model: 'grok-imagine-video-1.5', duration: 5, resolution: '720P', aspectRatio: '16:9' }
       }
     })
   );
-  const museHtml = ReactDOMServer.renderToString(museEl);
-  assert.ok(museHtml.includes('仅用首帧 (共2图/限1图)'));
-  assert.ok(museHtml.includes('超出上限(1)将忽略'));
+  const grokHtml = ReactDOMServer.renderToString(grokEl);
+  assert.ok(grokHtml.includes('仅用首帧 (共2图/限1图)'));
+  assert.ok(grokHtml.includes('超出上限(1)将忽略'));
 
   // 3. MiniMax-H3 接入 5 张图: 全部在 9 张上限内
   const h3El = React.createElement(

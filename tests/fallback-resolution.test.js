@@ -9,7 +9,7 @@ const { createReactFlowWorkspace } = require('../src/canvas-reactflow.js');
 
 const EXPECTED_LOAD_ERROR_MSG = '视频组件加载失败（canvas-video.js），插件安装不完整，请删除后重新安装插件';
 
-test('resolveFallbackVideoResolution 覆盖 H3 / H3-2K / omni / muse-video / 未知模型并对齐 buildVideoPayload', () => {
+test('resolveFallbackVideoResolution 覆盖 H3 / H3-2K / omni / 未知模型并对齐 buildVideoPayload', () => {
   // 1. MiniMax-H3（及其它 minimax） -> 768P
   assert.equal(client.resolveFallbackVideoResolution('MiniMax-H3'), '768P');
   assert.equal(client.resolveFallbackVideoResolution('minimax-h3'), '768P');
@@ -34,14 +34,7 @@ test('resolveFallbackVideoResolution 覆盖 H3 / H3-2K / omni / muse-video / 未
     canvasVideo.buildVideoPayload({ model: 'omni-1.2-flash', prompt: 'p' }).resolution
   );
 
-  // 4. muse-video -> 720P
-  assert.equal(client.resolveFallbackVideoResolution('muse-video'), '720P');
-  assert.equal(
-    client.resolveFallbackVideoResolution('muse-video'),
-    canvasVideo.buildVideoPayload({ model: 'muse-video', prompt: 'p' }).resolution
-  );
-
-  // 5. 未知模型 / 空值 -> 720P
+  // 4. 未知模型 / 空值 -> 720P
   assert.equal(client.resolveFallbackVideoResolution('unknown-video-model'), '720P');
   assert.equal(client.resolveFallbackVideoResolution(''), '720P');
   assert.equal(client.resolveFallbackVideoResolution(null), '720P');

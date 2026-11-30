@@ -153,3 +153,121 @@ test('Stage3 - 提示词库导出/导入与工程导出清单互不混淆 (不�
   const { parseImportManifest } = require('../src/canvas-export.js');
   assert.equal(parseImportManifest(JSON.stringify(promptExport)).ok, false);
 });
+
+test('Stage3 - 画布多图汇入与模型分流集成 (H3 4图 / Omni 前3 / Grok 首帧 / 真实执行闭环)', async () => {
+  const dir = makeDir('multiref');
+  try {
+    const assetsDir = path.join(dir, 'assets');
+    const assets = new CanvasAssets(assetsDir);
+    const savedKeys = [1, 2, 3, 4].map((idx) => {
+      const png = 'data:image/png;base64,' + Buffer.from(`frame-payload-${idx}`).toString('base64');
+      return assets.saveDataUrl(png).assetKey;
+    });
+
+    const project = {
+      version: '2.5.1',
+      nodes: [
+        { id: 'im1', type: 'imageNode', position: { x: 40, y: 40 }, data: { assetKey: savedKeys[0] } },
+        { id: 'im2', type: 'imageNode', position: { x: 40, y: 180 }, data: { assetKey: savedKeys[1] } },
+        { id: 'im3', type: 'imageNode', position: { x: 40, y: 320 }, data: { assetKey: savedKeys[2] } },
+        { id: 'im4', type: 'imageNode', position: { x: 40, y: 460 }, data: { assetKey: savedKeys[3] } },
+        { id: 'txt1', type: 'textNode', position: { x: 40, y: 600 }, data: { text: '@[图1] 与 @[图2] 协同登场' } },
+        { id: 'v1', type: 'videoNode', position: { x: 420, y: 200 }, data: { prompt: '推镜全景' } }
+      ],
+      edges: [
+        { id: 'e1', source: 'im1', target: 'v1', type: 'default' },
+        { id: 'e2', source: 'im2', target: 'v1', type: 'default' },
+        { id: 'e3', source: 'im3', target: 'v1', type: 'default' },
+        { id: 'e4', source: 'im4', target: 'v1', type: 'default' },
+        { id: 'e5', source: 'txt1', target: 'v1', type: 'default' }
+      ]
+    };
+
+    const { buildGenerationContext } = require('../src/canvas-nodes.js');
+    const ctx = buildGenerationContext(project, 'v1');
+    assert.equal(ctx.mode, 'multi_reference');
+    assert.equal(ctx.referenceImages.length, 4);
+
+    const resolvedRefs = ctx.referenceImages.map((r) => assets.readAsDataUrl(r.slice(6)));
+
+    // 1. MiniMax-H3 取全量 4 张并入 metadata.content
+    const capsH3 = Video.getVideoModelCapabilities('MiniMax-H3');
+    const refsH3 = resolvedRefs.slice(0, capsH3.maxRefImages);
+    const payloadH3 = Video.buildVideoPayload({
+      model: 'MiniMax-H3',
+      prompt: Video.compileVideoPrompt(ctx.prompt, refsH3.map((u, i) => ({ index: i + 1, name: `图${i + 1}`, dataUrl: u }))),
+      referenceImages: refsH3,
+      referenceMode: 'reference'
+    });
+    assert.equal(payloadH3.metadata.content.length, 5);
+    assert.equal(payloadH3.image, undefined);
+    assert.equal(payloadH3.metadata.first_frame_image, undefined);
+    assert.equal(payloadH3.metadata.content[0].text.includes('图1 与 图2'), true);
+
+    // 2. omni-1.2-flash 截断前 3 张并入 metadata.reference_images
+    const capsOmni = Video.getVideoModelCapabilities('omni-1.2-flash');
+    assert.equal(capsOmni.maxRefImages, 3);
+    const refsOmni = resolvedRefs.slice(0, capsOmni.maxRefImages);
+    const payloadOmni = Video.buildVideoPayload({
+      model: 'omni-1.2-flash',
+      prompt: ctx.prompt,
+      referenceImages: refsOmni,
+      referenceMode: 'reference'
+    });
+    assert.deepEqual(payloadOmni.metadata.reference_images, resolvedRefs.slice(0, 3));
+    assert.equal(payloadOmni.image, undefined);
+
+    // 3. grok-imagine-video-1.5 仅取首张退化为首帧
+    const capsGrok = Video.getVideoModelCapabilities('grok-imagine-video-1.5');
+    assert.equal(capsGrok.maxRefImages, 1);
+    const refsGrok = resolvedRefs.slice(0, capsGrok.maxRefImages);
+    const payloadGrok = Video.buildVideoPayload({
+      model: 'grok-imagine-video-1.5',
+      prompt: ctx.prompt,
+      firstFrameUrl: refsGrok[0],
+      referenceImages: refsGrok
+    });
+    assert.equal(payloadGrok.image, resolvedRefs[0]);
+    assert.equal(payloadGrok.image_url, resolvedRefs[0]);
+    assert.equal(payloadGrok.metadata, undefined);
+
+    // 4. executeVideoNodeTask 真实请求编排 (mock fetchFn 零网络调用 + 落盘本地资产)
+    const fetchLog = [];
+    const mockFetch = async (url, opts = {}) => {
+      fetchLog.push({ url, opts });
+      if (url.endsWith('/v1/videos')) {
+        return { ok: true, json: async () => ({ task_id: 'task_omni_multi' }) };
+      }
+      if (url.endsWith('/v1/videos/task_omni_multi')) {
+        return { ok: true, json: async () => ({ status: 'succeeded', url: 'https://cdn.test/final.mp4' }) };
+      }
+      if (url === 'https://cdn.test/final.mp4') {
+        return { ok: true, arrayBuffer: async () => Buffer.from('mp4-binary-content').buffer };
+      }
+      throw new Error('unexpected url: ' + url);
+    };
+
+    const result = await Video.executeVideoNodeTask({
+      baseUrl: 'https://www.winetoken.asia',
+      apiKey: 'sk-mock',
+      model: 'omni-1.2-flash',
+      prompt: ctx.prompt,
+      duration: 5,
+      size: '1280x720',
+      referenceUrls: resolvedRefs,
+      assetsDriver: assets,
+      fetchFn: mockFetch,
+      pollIntervalMs: 1
+    });
+
+    assert.equal(result.status, 'succeeded');
+    assert.ok(result.assetKey);
+    assert.equal(result.videoUrl, `asset:${result.assetKey}`);
+    assert.equal(assets.exists(result.assetKey), true);
+
+    const submitBody = JSON.parse(fetchLog[0].opts.body);
+    assert.deepEqual(submitBody.metadata.reference_images, resolvedRefs.slice(0, 3));
+  } finally {
+    cleanup(dir);
+  }
+});

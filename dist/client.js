@@ -1664,14 +1664,6 @@
       function resolveVideoEndpoints(baseUrl, model = "") {
         const v1 = normalizeV1Base(baseUrl);
         const isMiniMax = /minimax|hailuo/i.test(model) || /^omni-1\.2-flash$/i.test(model);
-        if (/^muse-video$/i.test(model)) {
-          return {
-            submitUrl: `${v1}/videos`,
-            pollUrl: (taskId) => `${v1}/videos/${taskId}`,
-            contentUrl: (taskId) => `${v1}/videos/${taskId}/content`,
-            protocol: "sora-videos"
-          };
-        }
         if (isMiniMax) {
           return {
             submitUrl: `${v1}/videos`,
@@ -1714,20 +1706,6 @@
             refField: "metadata.reference_images",
             disallowImagesArray: true,
             durations: Array.from({ length: 13 }, (_, i) => i + 3),
-            resolutions: ["720P"],
-            aspectRatios: ["16:9", "9:16"]
-          };
-        }
-        if (/^muse-video$/i.test(chosen)) {
-          return {
-            model: chosen,
-            protocol,
-            supportsMultiRef: false,
-            maxRefImages: 1,
-            multiRefExclusiveWithFirstFrame: false,
-            refField: "image_url",
-            disallowImagesArray: true,
-            durations: [5, 6, 10, 15],
             resolutions: ["720P"],
             aspectRatios: ["16:9", "9:16"]
           };
@@ -2114,11 +2092,6 @@
           duration: seconds,
           resolution
         };
-        if (/^muse-video$/i.test(chosenModel)) {
-          payload.seconds = String(seconds);
-          payload.size = typeof size === "string" && size ? size : "1280x720";
-          payload.resolution = "720P";
-        }
         if (/^omni-1\.2-flash$/i.test(chosenModel)) {
           payload.size = typeof size === "string" && size ? size : "1280x720";
           payload.resolution = "720P";
@@ -7974,7 +7947,6 @@
         { id: "MiniMax-H3", name: "MiniMax H3", tag: "\u7535\u5F71\u611F" },
         { id: "MiniMax-H3-2K", name: "MiniMax H3 2K", tag: "2K\u8D85\u6E05" },
         { id: "omni-1.2-flash", name: "Omni 1.2 Flash", tag: "\u539F\u751F\u97F3\u9891" },
-        { id: "muse-video", name: "Muse Video", tag: "\u8D85\u503C" },
         { id: "grok-imagine-video-1.5", name: "Grok Imagine \u89C6\u9891\u65D7\u8230", tag: "\u7269\u7406\u8FDE\u8D2F" }
       ];
       var MAX_IMAGE_REF_IMAGES = 5;
@@ -7983,7 +7955,6 @@
         { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.2, vipPrice: 0.16, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.3, vipPrice: 0.24, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.4, singleNOnly: true, qualities: ["1K"] },
-        { id: "muse-image", name: "Muse Image", tag: "\u8D85\u503C", price: 0.05, vipPrice: 0.04, singleNOnly: true, qualities: ["1K"] },
         { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.024, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
       ];
       var IMAGE_RATIO_SIZE_MAP = Object.freeze({
@@ -8035,11 +8006,11 @@
         const declaredRatios = Array.isArray(modelObj.aspectRatios) ? modelObj.aspectRatios : Array.isArray(modelObj.ratios) ? modelObj.ratios : [];
         const values = Array.isArray(modelObj.resolutions) ? modelObj.resolutions.map((r) => typeof r === "string" ? r : r && r.val).filter(Boolean) : [];
         const derived = values.map(inferImageRatio).filter(Boolean);
-        const fallbackRatios = /grok-imagine-image|muse-image/.test(id) ? ["1:1", "16:9", "9:16"] : /sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
+        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
         const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : derived.length ? derived : fallbackRatios)];
         let qualityOptions = Array.isArray(modelObj.qualities) ? modelObj.qualities : Array.isArray(modelObj.qualityLevels) ? modelObj.qualityLevels : null;
         if (!qualityOptions) {
-          qualityOptions = /grok-imagine-image|muse-image/.test(id) ? ["1K"] : ["1K", "2K", "4K"];
+          qualityOptions = /grok-imagine-image/.test(id) ? ["1K"] : ["1K", "2K", "4K"];
         }
         return { aspectRatios, qualityOptions, resolutions: values };
       }
@@ -11221,18 +11192,6 @@ refs:
             resolutions: IMAGE_RESOLUTIONS_5
           },
           {
-            id: "muse-image",
-            name: "Muse Image",
-            tag: "\u8D85\u503C",
-            price: 0.05,
-            vipPrice: 0.04,
-            enabled: true,
-            singleNOnly: true,
-            unit: "\u5F20",
-            desc: "\u63D0\u793A\u8BCD\u7406\u89E3\u51C6\u786E\uFF0C\u64C5\u957F\u521B\u610F\u6982\u5FF5\u89C6\u89C9\u3001\u63D2\u753B\u4E0E\u5199\u5B9E\u753B\u9762\uFF0C\u51FA\u56FE\u5FEB\uFF0C\u8D85\u9AD8\u6027\u4EF7\u6BD4",
-            resolutions: IMAGE_RESOLUTIONS_5
-          },
-          {
             id: "nano-banana-2.1",
             name: "Nano Banana 2.1",
             tag: "\u8C37\u6B4C\u51FA\u56FE",
@@ -11303,27 +11262,6 @@ refs:
               { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" }
             ],
             desc: "\u9876\u5C16\u81EA\u7136\u5149\u5F71\u6E32\u67D3\u4E0E\u7269\u7406\u4E00\u81F4\u6027\u6A21\u62DF\uFF0C\u8FD0\u955C\u5F20\u529B\u5341\u8DB3",
-            resolutions: [
-              { label: "720P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
-              { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" }
-            ]
-          },
-          {
-            id: "muse-video",
-            name: "Muse Video",
-            tag: "\u8D85\u503C",
-            pricePerSecond: 0.05,
-            vipPricePerSecond: 0.04,
-            priceText: "\u539F\xA50.05/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.25)",
-            vipPriceText: "\u4F1A\u5458 \xA50.04/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.20)",
-            unit: "\u79D2",
-            durations: [
-              { val: 5, label: "5 \u79D2", tag: "\u6807\u914D" },
-              { val: 6, label: "6 \u79D2", tag: "\u5EF6\u5C55" },
-              { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" },
-              { val: 15, label: "15 \u79D2", tag: "\u65D7\u8230" }
-            ],
-            desc: "\u8FD0\u52A8\u8FDE\u8D2F\u81EA\u7136\u3001\u955C\u5934\u8BED\u8A00\u4E30\u5BCC\uFF0C720P \u51FA\u7247\uFF0C\u65F6\u957F\u4E0E\u6A2A\u7AD6\u753B\u5E45\u53EF\u9009\uFF0C\u652F\u6301\u6587\u751F\u89C6\u9891\u4E0E\u9996\u5E27\u56FE\u751F\u89C6\u9891",
             resolutions: [
               { label: "720P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
               { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" }
@@ -12242,7 +12180,7 @@ $owner.Dispose()
           const m = String(model || "").trim().toLowerCase();
           if (/minimax-h3-2k/.test(m)) return "2K";
           if (/minimax/.test(m)) return "768P";
-          if (m === "omni-1.2-flash" || m === "muse-video") return "720P";
+          if (m === "omni-1.2-flash") return "720P";
           return "720P";
         }
         function formatSiblingLoadError(moduleId, loadError) {
@@ -19812,7 +19750,7 @@ ${script}` }
                       const endpoints = CanvasVideoUtils ? CanvasVideoUtils.resolveVideoEndpoints(BASE_URL, videoPayload.model) : (() => {
                         const clean = (BASE_URL || "").trim().replace(/\/+$/, "");
                         const v1 = clean.endsWith("/v1") ? clean : `${clean}/v1`;
-                        const isMiniMax = /minimax|hailuo/i.test(videoPayload.model || "") || /^muse-video$/i.test(videoPayload.model || "") || /^omni-1\.2-flash$/i.test(videoPayload.model || "");
+                        const isMiniMax = /minimax|hailuo/i.test(videoPayload.model || "") || /^omni-1\.2-flash$/i.test(videoPayload.model || "");
                         return isMiniMax ? {
                           submitUrl: `${v1}/videos`,
                           pollUrl: (id) => `${v1}/videos/${id}`,

@@ -581,18 +581,6 @@
       resolutions: IMAGE_RESOLUTIONS_5
     },
     {
-      id: 'muse-image',
-      name: 'Muse Image',
-      tag: '超值',
-      price: 0.05,
-      vipPrice: 0.04,
-      enabled: true,
-      singleNOnly: true,
-      unit: '张',
-      desc: '提示词理解准确，擅长创意概念视觉、插画与写实画面，出图快，超高性价比',
-      resolutions: IMAGE_RESOLUTIONS_5
-    },
-    {
       id: 'nano-banana-2.1',
       name: 'Nano Banana 2.1',
       tag: '谷歌出图',
@@ -664,27 +652,6 @@
         { val: 10, label: '10 秒', tag: '长片' }
       ],
       desc: '顶尖自然光影渲染与物理一致性模拟，运镜张力十足',
-      resolutions: [
-        { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
-        { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' }
-      ]
-    },
-    {
-      id: 'muse-video',
-      name: 'Muse Video',
-      tag: '超值',
-      pricePerSecond: 0.05,
-      vipPricePerSecond: 0.04,
-      priceText: '原¥0.05/秒 (5秒基准 ¥0.25)',
-      vipPriceText: '会员 ¥0.04/秒 (5秒基准 ¥0.20)',
-      unit: '秒',
-      durations: [
-        { val: 5, label: '5 秒', tag: '标配' },
-        { val: 6, label: '6 秒', tag: '延展' },
-        { val: 10, label: '10 秒', tag: '长片' },
-        { val: 15, label: '15 秒', tag: '旗舰' }
-      ],
-      desc: '运动连贯自然、镜头语言丰富，720P 出片，时长与横竖画幅可选，支持文生视频与首帧图生视频',
       resolutions: [
         { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
         { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' }
@@ -1677,7 +1644,7 @@ $owner.Dispose()
     const m = String(model || '').trim().toLowerCase();
     if (/minimax-h3-2k/.test(m)) return '2K';
     if (/minimax/.test(m)) return '768P';
-    if (m === 'omni-1.2-flash' || m === 'muse-video') return '720P';
+    if (m === 'omni-1.2-flash') return '720P';
     return '720P';
   }
 
@@ -8799,7 +8766,7 @@ $owner.Dispose()
           const availableResolutions = currentModelObj.resolutions || [];
           const availableDurations = currentModelObj.durations || [{ val: 5, label: '5 秒' }];
 
-          // 视频参考模式与模型多图能力联动 (H3: 首帧/全能参考互斥上限 9；Omni: 上限 3；Muse/Grok: 单首帧)
+          // 视频参考模式与模型多图能力联动 (H3: 首帧/全能参考互斥上限 9；Omni: 上限 3；Grok: 单首帧)
           const [videoRefType, setVideoRefType] = React.useState('first_frame'); // 'first_frame' | 'reference'
           const videoCaps = (CanvasVideoUtils && CanvasVideoUtils.getVideoModelCapabilities)
             ? CanvasVideoUtils.getVideoModelCapabilities(selectedVideoModel)
@@ -9318,7 +9285,7 @@ $owner.Dispose()
                   : (() => {
                       const clean = (BASE_URL || '').trim().replace(/\/+$/, '');
                       const v1 = clean.endsWith('/v1') ? clean : `${clean}/v1`;
-                      const isMiniMax = /minimax|hailuo/i.test(videoPayload.model || '') || /^muse-video$/i.test(videoPayload.model || '') || /^omni-1\.2-flash$/i.test(videoPayload.model || '');
+                      const isMiniMax = /minimax|hailuo/i.test(videoPayload.model || '') || /^omni-1\.2-flash$/i.test(videoPayload.model || '');
                       return isMiniMax ? {
                         submitUrl: `${v1}/videos`,
                         pollUrl: (id) => `${v1}/videos/${id}`,

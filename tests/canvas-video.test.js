@@ -186,11 +186,6 @@ test('CanvasVideo - getVideoModelCapabilities 模型能力声明契约', () => {
   assert.equal(omni.refField, 'metadata.reference_images');
   assert.equal(omni.protocol, 'minimax-videos');
 
-  const muse = getVideoModelCapabilities('muse-video');
-  assert.equal(muse.supportsMultiRef, false);
-  assert.equal(muse.maxRefImages, 1);
-  assert.equal(muse.protocol, 'sora-videos');
-
   const grok = getVideoModelCapabilities('grok-imagine-video-1.5');
   assert.equal(grok.supportsMultiRef, false);
   assert.equal(grok.maxRefImages, 1);
@@ -306,21 +301,8 @@ test('CanvasVideo - Omni 1.2 Flash 多图参考协议 (2/3/5张走 reference_ima
   assert.equal(p1Compat.metadata.reference_images, undefined);
 });
 
-test('CanvasVideo - 单首帧模型退化防御 (muse-video 与 grok-imagine-video-1.5)', () => {
+test('CanvasVideo - 单首帧模型退化防御 (grok-imagine-video-1.5)', () => {
   const refs = ['img_1', 'img_2', 'img_3', 'img_4'];
-  const muse = buildVideoPayload({
-    model: 'muse-video',
-    prompt: '航拍',
-    duration: 10,
-    size: '1280x720',
-    referenceImages: refs
-  });
-  assert.equal(muse.seconds, '10');
-  assert.equal(muse.image, 'img_1');
-  assert.equal(muse.image_url, 'img_1');
-  assert.equal(muse.metadata, undefined);
-  assert.equal(muse.images, undefined);
-
   const grok = buildVideoPayload({
     model: 'grok-imagine-video-1.5',
     prompt: '穿梭',

@@ -237,7 +237,6 @@ const DEFAULT_VIDEO_MODELS_FALLBACK = [
   { id: 'MiniMax-H3', name: 'MiniMax H3', tag: '电影感' },
   { id: 'MiniMax-H3-2K', name: 'MiniMax H3 2K', tag: '2K超清' },
   { id: 'omni-1.2-flash', name: 'Omni 1.2 Flash', tag: '原生音频' },
-  { id: 'muse-video', name: 'Muse Video', tag: '超值' },
   { id: 'grok-imagine-video-1.5', name: 'Grok Imagine 视频旗舰', tag: '物理连贯' }
 ];
 
@@ -248,7 +247,6 @@ const DEFAULT_IMAGE_MODELS_FALLBACK = [
   { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.16, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.30, vipPrice: 0.24, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.40, singleNOnly: true, qualities: ['1K'] },
-  { id: 'muse-image', name: 'Muse Image', tag: '超值', price: 0.05, vipPrice: 0.04, singleNOnly: true, qualities: ['1K'] },
   { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.024, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
 ];
 
@@ -303,7 +301,7 @@ function getImageModelCapabilities(modelObj = {}, modelId = '') {
   const declaredRatios = Array.isArray(modelObj.aspectRatios) ? modelObj.aspectRatios : (Array.isArray(modelObj.ratios) ? modelObj.ratios : []);
   const values = Array.isArray(modelObj.resolutions) ? modelObj.resolutions.map(r => typeof r === 'string' ? r : (r && r.val)).filter(Boolean) : [];
   const derived = values.map(inferImageRatio).filter(Boolean);
-  const fallbackRatios = /grok-imagine-image|muse-image/.test(id)
+  const fallbackRatios = /grok-imagine-image/.test(id)
     ? ['1:1', '16:9', '9:16']
     : (/sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id)
       ? ['1:1', '16:9', '9:16', '4:3', '3:4', '2:3', '3:2']
@@ -311,7 +309,7 @@ function getImageModelCapabilities(modelObj = {}, modelId = '') {
   const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : (derived.length ? derived : fallbackRatios))];
   let qualityOptions = Array.isArray(modelObj.qualities) ? modelObj.qualities : (Array.isArray(modelObj.qualityLevels) ? modelObj.qualityLevels : null);
   if (!qualityOptions) {
-    qualityOptions = /grok-imagine-image|muse-image/.test(id) ? ['1K'] : ['1K', '2K', '4K'];
+    qualityOptions = /grok-imagine-image/.test(id) ? ['1K'] : ['1K', '2K', '4K'];
   }
   return { aspectRatios, qualityOptions, resolutions: values };
 }
