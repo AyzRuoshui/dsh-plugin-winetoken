@@ -221,6 +221,14 @@ const EXACT_MODEL_SPECS = {
     }
   },
 
+  // 字节跳动豆包 Seed 系列（纯文本对话；上游未公布输出上限，maxTokens 为兜底值）
+  'doubao-seed-2.1-lite': {
+    name: 'Doubao Seed 2.1 Lite',
+    contextWindow: 256000,
+    maxTokens: 32768, // 兜底值：上游未公布输出上限
+    input: ['text'],
+    isReasoning: false
+  },
 
   // 腾讯混元 Hy 系列
   'hy4': {

@@ -184,6 +184,12 @@
               low: low
               medium: medium
               high: high
+          - id: doubao-seed-2.1-lite
+            name: Doubao Seed 2.1 Lite
+            contextWindow: 256000
+            maxTokens: 32768
+            input:
+              - text
 
           - id: hy4
             name: 腾讯混元 Hy4

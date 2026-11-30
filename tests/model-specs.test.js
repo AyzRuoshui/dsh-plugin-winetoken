@@ -40,6 +40,7 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     'grok-4.7',
     'gemini-4-hydrogen',
     'gemini-4-neon',
+    'doubao-seed-2.1-lite',
     'hy4',
     'hy4-flash',
     'kimi-k3.1-pro',
@@ -50,7 +51,7 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
   ];
 
   const parsed = parseModelList(activeChatIds, true);
-  assert.equal(parsed.length, 22, '22 款对话模型必须全部通过解析且未被非对话正则误杀');
+  assert.equal(parsed.length, 23, '23 款对话模型必须全部通过解析且未被非对话正则误杀');
 
   for (const m of parsed) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `解析后的模型 ${m.id} 名称不应含括号: ${m.name}`);
