@@ -195,6 +195,32 @@ const EXACT_MODEL_SPECS = {
       high: 'high'
     }
   },
+  // Google Gemini 4 系列档位名（站内渠道专属，无公开官方规格页；按站内既有 Gemini/默认取值）
+  'gemini-4-hydrogen': {
+    name: 'Gemini 4 Hydrogen',
+    contextWindow: 1000000,
+    maxTokens: 65536,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: {
+      low: 'low',
+      medium: 'medium',
+      high: 'high'
+    }
+  },
+  'gemini-4-neon': {
+    name: 'Gemini 4 Neon',
+    contextWindow: 1000000,
+    maxTokens: 65536,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: {
+      low: 'low',
+      medium: 'medium',
+      high: 'high'
+    }
+  },
+
 
   // 腾讯混元 Hy 系列
   'hy4': {
