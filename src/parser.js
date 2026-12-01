@@ -124,7 +124,6 @@ const EXACT_MODEL_SPECS = {
       low: 'low',
       medium: 'medium',
       high: 'high',
-      xhigh: 'xhigh',
       max: 'max'
     }
   },
@@ -138,9 +137,7 @@ const EXACT_MODEL_SPECS = {
       low: 'low',
       medium: 'medium',
       high: 'high',
-      xhigh: 'xhigh',
-      max: 'max',
-      ultra: 'ultra'
+      max: 'max'
     }
   },
   'gpt-6-luna': {
@@ -153,7 +150,6 @@ const EXACT_MODEL_SPECS = {
       low: 'low',
       medium: 'medium',
       high: 'high',
-      xhigh: 'xhigh',
       max: 'max'
     }
   },

@@ -6,7 +6,8 @@ const path = require('node:path');
 const {
   mergeProviderIntoPatchContent,
   getBaselineModels,
-  serializeProviderYaml
+  serializeProviderYaml,
+  inspectPatchState
 } = require('../src/patch-engine.js');
 
 test('PatchEngine - 增量合并保留用户已有 provider (如 zhaizhu) 与注释 (P0 核心回归)', () => {
@@ -149,7 +150,6 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     low: 'low',
     medium: 'medium',
     high: 'high',
-    xhigh: 'xhigh',
     max: 'max'
   });
 
@@ -161,9 +161,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     low: 'low',
     medium: 'medium',
     high: 'high',
-    xhigh: 'xhigh',
-    max: 'max',
-    ultra: 'ultra'
+    max: 'max'
   });
 
   const gpt6Luna = models.find(m => m.id === 'gpt-6-luna');
@@ -174,7 +172,6 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     low: 'low',
     medium: 'medium',
     high: 'high',
-    xhigh: 'xhigh',
     max: 'max'
   });
 
@@ -219,6 +216,15 @@ test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码
   }
 
   assert.deepEqual(fallbackModels, fromPatch, '内存硬编码兜底必须与 cordis.patch.yml 完全一致');
+
+  // v2.5.24: 全部基线档位必须落在宿主允许集 {low,medium,high,max}
+  const allowed = new Set(['low', 'medium', 'high', 'max']);
+  for (const m of fromPatch) {
+    if (!m.reasoningEfforts) continue;
+    for (const k of Object.keys(m.reasoningEfforts)) {
+      assert.ok(allowed.has(k), `基线模型 ${m.id} 含非法档位键 ${k}`);
+    }
+  }
 });
 
 test('PatchEngine - serializeProviderYaml 与 mergeProviderIntoPatchContent 自动剥离模型尾部括号', () => {
@@ -411,5 +417,31 @@ test('PatchEngine - 映射根节点、非空流式列表与其他不支持格式
     }
   } finally {
     console.warn = origWarn;
+  }
+});
+
+test('PatchEngine - Q1 存量注入块含非法档位时被判不干净且触发重写', () => {
+  const provider = {
+    id: 'winetoken', displayName: 'WineToken (全平台推理模型)',
+    baseURL: 'https://www.winetoken.asia/v1', apiKeyEnv: 'WINETOKEN_API_KEY',
+    models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'],
+      reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } }]
+  };
+  const clean = mergeProviderIntoPatchContent('', provider);
+  assert.equal(inspectPatchState(clean).isCleanSingleWineToken, true, '干净托管块必须判定为 clean');
+
+  // 模拟存量安装：已在 llm-pi-ai 注入块内写入非法 xhigh 档位
+  const polluted = clean.replace('              high: high\n              max: max',
+    '              high: high\n              xhigh: xhigh\n              max: max');
+  if (polluted === clean) throw new Error('测试构造失败：未找到目标档位片段');
+  const state = inspectPatchState(polluted);
+  assert.equal(state.hasIllegalReasoningEffort, true, '含 xhigh 必须标记 hasIllegalReasoningEffort');
+  assert.equal(state.isCleanSingleWineToken, false, '含非法档位必须判为不干净，强制下次启动重写');
+
+  // ultra / minimal 同样非法
+  for (const illegal of ['ultra', 'minimal']) {
+    const bad = clean.replace('              high: high\n              max: max',
+      `              high: high\n              ${illegal}: ${illegal}\n              max: max`);
+    assert.equal(inspectPatchState(bad).hasIllegalReasoningEffort, true, `含 ${illegal} 必须判非法`);
   }
 });

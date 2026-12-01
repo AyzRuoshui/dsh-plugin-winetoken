@@ -615,6 +615,7 @@ function inspectPatchState(content) {
     hasEmptyProvidersSkeleton: false,
     winetokenModelCount: 0,
     hasRequiredProviderFields: false,
+    hasIllegalReasoningEffort: false,
     isCleanSingleWineToken: false
   };
 
@@ -682,9 +683,25 @@ function inspectPatchState(content) {
     let inModels = false;
     let modelsIndent = -1;
     let count = 0;
+    const ALLOWED_EFFORT_KEYS = new Set(['low', 'medium', 'high', 'max']);
+    let inEfforts = false;
+    let effortsIndent = -1;
     for (const line of lastWinetokenBlockLines) {
       if (/^[ \t]+baseURL:[ \t]*\S+/.test(line)) hasBaseUrl = true;
       if (/^[ \t]+apiKeyEnv:[ \t]*\S+/.test(line)) hasApiKeyEnv = true;
+      if (/^[ \t]+reasoningEfforts:[ \t]*$/.test(line)) {
+        inEfforts = true;
+        effortsIndent = indentOf(line);
+        continue;
+      }
+      if (inEfforts) {
+        if (!isSemantic(line) || indentOf(line) <= effortsIndent) {
+          inEfforts = false;
+        } else {
+          const mEffort = line.match(/^[ \t]+([^\s:#]+):/);
+          if (mEffort && !ALLOWED_EFFORT_KEYS.has(mEffort[1])) result.hasIllegalReasoningEffort = true;
+        }
+      }
       if (/^[ \t]+models:[ \t]*$/.test(line)) {
         inModels = true;
         modelsIndent = indentOf(line);
@@ -709,6 +726,7 @@ function inspectPatchState(content) {
     result.llmPiAiEntryCount === 1 &&
     result.winetokenProviderCount === 1 &&
     !result.hasEmptyProvidersSkeleton &&
+    !result.hasIllegalReasoningEffort &&
     result.winetokenModelCount > 0 &&
     result.hasRequiredProviderFields;
 
@@ -1038,7 +1056,7 @@ function getBaselineModels() {
               continue;
             }
 
-            const matchEffort = line.match(/^[ \t]+(low|medium|high|xhigh|max|ultra|minimal):\s*([^\r\n#]+)/);
+            const matchEffort = line.match(/^[ \t]+(low|medium|high|max):\s*([^\r\n#]+)/);
             if (matchEffort && currentModel.reasoningEfforts) {
               currentModel.reasoningEfforts[matchEffort[1]] = matchEffort[2].trim();
             }
@@ -1062,9 +1080,9 @@ function getBaselineModels() {
     { id: 'glm-5.2', name: 'GLM-5.2', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'glm-5.4', name: 'GLM-5.4', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
-    { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
-    { id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max', ultra: 'ultra' } },
-    { id: 'gpt-6-luna', name: 'GPT-6 Luna', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
+    { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    { id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    { id: 'gpt-6-luna', name: 'GPT-6 Luna', contextWindow: 272000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'grok-4.7', name: 'Grok 4.7', contextWindow: 500000, maxTokens: 16384, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },

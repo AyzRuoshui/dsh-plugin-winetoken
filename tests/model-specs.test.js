@@ -68,7 +68,6 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     low: 'low',
     medium: 'medium',
     high: 'high',
-    xhigh: 'xhigh',
     max: 'max'
   });
 
@@ -82,9 +81,7 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     low: 'low',
     medium: 'medium',
     high: 'high',
-    xhigh: 'xhigh',
-    max: 'max',
-    ultra: 'ultra'
+    max: 'max'
   });
 
   const gpt6Luna = parsed.find(m => m.id === 'gpt-6-luna');
@@ -97,7 +94,6 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     low: 'low',
     medium: 'medium',
     high: 'high',
-    xhigh: 'xhigh',
     max: 'max'
   });
 
@@ -133,4 +129,23 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
   assert.equal(hy4Flash.name, '腾讯混元 Hy4 Flash');
   assert.equal(hy4Flash.contextWindow, 1048576);
   assert.deepEqual(hy4Flash.input, ['text', 'image']);
+});
+
+test('ModelParser - 基线注入模型档位仅含宿主允许集且三款 GPT 恰为四档', () => {
+  const ids = [
+    'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-6-luna',
+    'deepseek-v4-pro', 'deepseek-v4.1-flash', 'claude-fable-5-2'
+  ];
+  const parsed = parseModelList(ids, true);
+  const allowed = new Set(['low', 'medium', 'high', 'max']);
+  const four = { low: 'low', medium: 'medium', high: 'high', max: 'max' };
+  for (const m of parsed) {
+    if (!m.reasoningEfforts) continue;
+    for (const k of Object.keys(m.reasoningEfforts)) {
+      assert.ok(allowed.has(k), `模型 ${m.id} 含非法档位键 ${k}`);
+    }
+  }
+  for (const id of ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-6-luna']) {
+    assert.deepEqual(parsed.find(m => m.id === id).reasoningEfforts, four, `${id} 必须恰为四档`);
+  }
 });
