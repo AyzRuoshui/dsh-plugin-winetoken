@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 27, '基线模型数量必须严格为 27 个');
+  assert.equal(models.length, 26, '基线模型数量必须严格为 26 个');
 
   const expectedNames = {
     'claude-fable-5-2': 'Claude 5.2 Fable',
@@ -90,6 +90,8 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'glm-5.3-flash': 'GLM-5.3 Flash',
     'gpt-6.2-astra': 'GPT-6.2 Astra',
     'gpt-6.2-sol': 'GPT-6.2 Sol',
+    'gpt-5.6-luna': 'GPT-5.6 Luna',
+    'gpt-6-luna': 'GPT-6 Luna',
     'grok-4.7': 'Grok 4.7',
     'hy4': '腾讯混元 Hy4',
     'hy4-flash': '腾讯混元 Hy4 Flash',
@@ -103,18 +105,15 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
     'gemini-4-neon': 'Gemini 4 Neon',
     'nemotron-3.5-super-vl': 'Nemotron 3.5 Super VL',
-    'gpt-oss-120b-medium': 'GPT OSS 120B Medium',
-    'claude-opus-4-6-thinking': 'Claude 4.6 Opus Thinking',
     'claude-sonnet-4-6': 'Claude 4.6 Sonnet',
-    'deepseek-v4-flash': 'DeepSeek V4 Flash',
-    '王者荣耀灵宝': '王者荣耀灵宝'
+    'deepseek-v4-flash': 'DeepSeek V4 Flash'
   };
 
   const modelIds = new Set(models.map(m => m.id));
   assert.deepEqual(
     [...modelIds].sort(),
     Object.keys(expectedNames).sort(),
-    '基线模型 ID 集合必须与 27 款预期阵容完全一致'
+    '基线模型 ID 集合必须与 26 款预期阵容完全一致'
   );
 
   for (const m of models) {
@@ -148,8 +147,34 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   assert.deepEqual(mimoFlash.reasoningEfforts, {
     low: 'low',
     medium: 'medium',
-    high: 'high'
+    high: 'high',
+    max: 'max'
   });
+
+  // 3b. 验证重新上架的 gpt-5.6-luna / gpt-6-luna 规格与四档
+  for (const id of ['gpt-5.6-luna', 'gpt-6-luna']) {
+    const m = models.find(x => x.id === id);
+    assert.ok(m, `基线必须包含重新上架模型: ${id}`);
+    assert.equal(m.contextWindow, 1050000);
+    assert.equal(m.maxTokens, 128000);
+    assert.deepEqual(m.input, ['text', 'image']);
+    assert.deepEqual(m.reasoningEfforts, {
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max'
+    });
+  }
+
+  // 3c. 验证 gemini 双型号为三档、无 xhigh/max
+  for (const id of ['gemini-4-hydrogen', 'gemini-4-neon']) {
+    const m = models.find(x => x.id === id);
+    assert.deepEqual(m.reasoningEfforts, {
+      low: 'low',
+      medium: 'medium',
+      high: 'high'
+    });
+  }
 
   // 4. 验证 DeepSeek 系列保留 4 档思考与 393216 maxTokens
   for (const dsId of ['deepseek-v4-pro', 'deepseek-v4.1-flash']) {
@@ -166,7 +191,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
 
 test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码兜底完全一致', () => {
   const fromPatch = getBaselineModels();
-  assert.equal(fromPatch.length, 27);
+  assert.equal(fromPatch.length, 26);
   for (const m of fromPatch) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `基线模型 ${m.id} 名称不应包含括号: ${m.name}`);
   }

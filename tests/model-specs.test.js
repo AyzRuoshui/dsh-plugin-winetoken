@@ -23,7 +23,7 @@ test('ModelParser - 8 款生图与视频模型必须被 isNonChatModel 准确识
   assert.equal(parsed.length, 0, '过滤非对话模型后解析结果必须为空');
 });
 
-test('ModelParser - 17 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
+test('ModelParser - 19 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
   const activeChatIds = [
     'claude-fable-5-2',
     'claude-opus-5-5',
@@ -34,6 +34,8 @@ test('ModelParser - 17 款在架对话推理模型必须全部通过解析并具
     'glm-5.3-flash',
     'gpt-6.2-astra',
     'gpt-6.2-sol',
+    'gpt-5.6-luna',
+    'gpt-6-luna',
     'grok-4.7',
     'hy4',
     'hy4-flash',
@@ -45,7 +47,7 @@ test('ModelParser - 17 款在架对话推理模型必须全部通过解析并具
   ];
 
   const parsed = parseModelList(activeChatIds, true);
-  assert.equal(parsed.length, 17, '17 款对话模型必须全部通过解析且未被非对话正则误杀');
+  assert.equal(parsed.length, 19, '19 款对话模型必须全部通过解析且未被非对话正则误杀');
 
   for (const m of parsed) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `解析后的模型 ${m.id} 名称不应含括号: ${m.name}`);
@@ -61,8 +63,24 @@ test('ModelParser - 17 款在架对话推理模型必须全部通过解析并具
   assert.deepEqual(mimoFlash.reasoningEfforts, {
     low: 'low',
     medium: 'medium',
-    high: 'high'
+    high: 'high',
+    max: 'max'
   });
+
+  // 1b. 验证重新上架的 gpt-5.6-luna / gpt-6-luna 规格
+  for (const id of ['gpt-5.6-luna', 'gpt-6-luna']) {
+    const m = parsed.find(x => x.id === id);
+    assert.ok(m, `必须解析出重新上架模型: ${id}`);
+    assert.equal(m.contextWindow, 1050000);
+    assert.equal(m.maxTokens, 128000);
+    assert.deepEqual(m.input, ['text', 'image']);
+    assert.deepEqual(m.reasoningEfforts, {
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max'
+    });
+  }
 
   // 2. 验证 claude-fable-5-2 规格
   const fable = parsed.find(m => m.id === 'claude-fable-5-2');

@@ -87,7 +87,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
   'glm-5.4': {
@@ -99,7 +100,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
   'glm-5.3-flash': {
@@ -111,7 +113,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
 
@@ -133,6 +136,32 @@ const EXACT_MODEL_SPECS = {
     name: 'GPT-6.2 Sol',
     contextWindow: 1050000, // OpenAI 官方 1,050,000
     maxTokens: 128000,     // OpenAI 官方 128,000
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: {
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max'
+    }
+  },
+  'gpt-5.6-luna': {
+    name: 'GPT-5.6 Luna',
+    contextWindow: 1050000,
+    maxTokens: 128000,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: {
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max'
+    }
+  },
+  'gpt-6-luna': {
+    name: 'GPT-6 Luna',
+    contextWindow: 1050000,
+    maxTokens: 128000,
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
@@ -192,7 +221,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
 
@@ -206,7 +236,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
   'mimo-v2.6-pro': {
@@ -218,7 +249,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
 
@@ -265,25 +297,25 @@ const EXACT_MODEL_SPECS = {
     contextWindow: 1048576,
     maxTokens: 131072,
     input: ['text', 'image'],
-    // 档位存疑待站长定：原生 low/high/xhigh，宿主 max 会被上游映射为 xhigh，暂填三档
+    // 档位按站长复核拍板：low/medium/high/max 四档
     isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
   'gemini-4-hydrogen': {
     name: 'Gemini 4 Hydrogen',
     contextWindow: 1048576,
     maxTokens: 65536, // 存疑：官方长解码可达 1048576
     input: ['text', 'image'],
-    // 档位存疑待站长定，暂不声明
-    isReasoning: false
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
   },
   'gemini-4-neon': {
     name: 'Gemini 4 Neon',
     contextWindow: 1048576,
     maxTokens: 65536, // 存疑：官方长解码可达 1048576
     input: ['text', 'image'],
-    // 档位存疑待站长定，暂不声明
-    isReasoning: false
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
   },
   'nemotron-3.5-super-vl': {
     name: 'Nemotron 3.5 Super VL',
@@ -292,23 +324,6 @@ const EXACT_MODEL_SPECS = {
     input: ['text', 'image'],
     // 档位存疑待站长定，暂不声明
     isReasoning: false
-  },
-  'gpt-oss-120b-medium': {
-    name: 'GPT OSS 120B Medium',
-    contextWindow: 131072,
-    maxTokens: 131072,
-    input: ['text'],
-    isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
-  },
-  'claude-opus-4-6-thinking': {
-    name: 'Claude 4.6 Opus Thinking',
-    contextWindow: 1048576,
-    maxTokens: 131072,
-    input: ['text', 'image'],
-    // 前提：按 claude-opus-4-6 处理（官方无独立 thinking 型号 ID）
-    isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
   'claude-sonnet-4-6': {
     name: 'Claude 4.6 Sonnet',
@@ -325,14 +340,6 @@ const EXACT_MODEL_SPECS = {
     input: ['text'], // vision 存疑待站长定，暂保持不支持
     isReasoning: true,
     reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
-  },
-  '王者荣耀灵宝': {
-    name: '王者荣耀灵宝',
-    contextWindow: 262144,
-    maxTokens: 16384,
-    input: ['text'],
-    // 档位存疑待站长定，暂不声明
-    isReasoning: false
   }
 };
 
