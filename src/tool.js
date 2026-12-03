@@ -553,7 +553,7 @@ function registerWineTokenTools(ctx) {
       name: 'winetoken_generate_video',
       label: 'WineToken 创作工坊·AI视频生成',
       category: 'creative',
-      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。',
+      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调：向 `POST /v1/videos/generations` 提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧图可选），**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**；提交后用 `GET /v1/videos/generations/{task_id}` 轮询结果。参数边界：MiniMax-H3 只支持 768P（1280x720 / 720x1280），时长仅 5/6/10/15 秒；要 2K 必须用 MiniMax-H3-2K（2560x1440 / 1440x2560）；给 H3 传 2K 分辨率会被拒收。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。',
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -565,7 +565,7 @@ function registerWineTokenTools(ctx) {
           model: {
             type: 'string',
             enum: ['MiniMax-H3', 'MiniMax-H3-2K', 'grok-imagine-video-1.5', 'omni-1.2-flash'],
-            description: '视频基底模型：MiniMax-H3 (电影感/支持5~15秒)，MiniMax-H3-2K (2K超清/支持5~15秒)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (谷歌出品/原生音频/720P/支持3~15秒任意整数秒)。只能用用户指定的模型，不得自行替换。',
+            description: '视频基底模型：MiniMax-H3 (电影感/支持5~15秒)，MiniMax-H3-2K (2K超清/支持5~15秒)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (谷歌出品/原生音频/720P/支持3~15秒任意整数秒)。只能用用户指定的模型，不得自行替换。需要 2K 画质时必须选 MiniMax-H3-2K，MiniMax-H3 仅 768P。',
             default: 'MiniMax-H3'
           },
           duration: {
@@ -577,7 +577,7 @@ function registerWineTokenTools(ctx) {
           size: {
             type: 'string',
             enum: ['1280x720', '720x1280', '1920x1080', '1080x1920', '2560x1440', '1440x2560'],
-            description: '视频画面分辨率与横竖屏，默认为 1280x720 (720P 横屏)。2K 模型请选 2560x1440 或 1440x2560；MiniMax-H3 仅支持 720P (768P)，不推荐使用 1080P。',
+            description: '视频画面分辨率与横竖屏，默认为 1280x720 (720P 横屏)。2K 模型请选 2560x1440 或 1440x2560；MiniMax-H3 仅支持 720P (768P)，不推荐使用 1080P。仅 MiniMax-H3-2K 接受 2560x1440 / 1440x2560（2K）；MiniMax-H3 传 2K 会被服务端拒收，请自动改选 1280x720 / 720x1280（768P）。',
             default: '1280x720'
           },
           image_url: {
@@ -867,6 +867,9 @@ function registerWineTokenTools(ctx) {
 - **画布生成工具 (winetoken_canvas_generate)**：仅把任务排入本地 WAL 队列，真实扣费由画布前端执行；同样必须遵守「单轮仅 1 次、先征询授权再调用」。切勿连续入队多个任务。
 - **画布写入工具 (winetoken_canvas_add_panel)**：不扣费但会修改用户工程文件，仍须用户明确同意后才能调用。
 - **画布读取工具 (winetoken_canvas_get_storyboard)**：只读、零费用，可随时调用以感知画布内容。
+
+### 4. 禁止绕过工具直调 API
+- 生视频必须经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式；**严禁**用 shell/curl 或自行拼 HTTP 请求直调视频 API。工具不可用时按工具 description 中的"调用契约"执行，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。
 `
         });
       } catch (err) {

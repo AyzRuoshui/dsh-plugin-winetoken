@@ -79,6 +79,17 @@ test('CanvasTools - systemPrompt 注入含画布工具与付费保护铁律', ()
   assert.match(text, /单轮仅 1 次|单轮严格限调 1 次/);
 });
 
+test('CanvasTools - 生视频工具 description 与 systemPrompt 含防绕过直调契约', () => {
+  const { tools, sections } = register();
+  const video = tools.find(t => t.name === 'winetoken_generate_video');
+  assert.match(video.description, /POST \/v1\/videos\/generations/);
+  assert.match(video.description, /GET \/v1\/videos\/generations\/\{task_id\}/);
+  assert.match(video.description, /禁止.*content.*数组|content 数组/);
+  const text = typeof sections[0].text === 'function' ? sections[0].text() : sections[0].text;
+  assert.match(text, /禁止绕过工具直调 API/);
+  assert.match(text, /严禁.*shell\/curl|shell\/curl/);
+});
+
 test('CanvasTools - get_storyboard 在无工程时结构化失败，绝不抛裸错', async () => {
   const { tools } = register();
   const tool = tools.find(t => t.name === 'winetoken_canvas_get_storyboard');

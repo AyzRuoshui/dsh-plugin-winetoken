@@ -61,13 +61,12 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 修复浏览器 ESM 环境下 require is not defined 导致插件无法激活的问题，画布恢复`;
+  const releaseTitle = `Release ${version} - 生视频调用契约写入工具提示词，杜绝绕过工具直调 API 导致的 400 误判`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 核心修复：修复浏览器 ESM 环境下全局无 \`require\` 导致 \`ReferenceError: require is not defined\`、插件无法激活的问题，创作工坊与 ReactFlow 画布恢复正常可用
-- 延迟初始化与 Seed 桥接：\`xyflow\` 改为在 \`initXyFlow()\` 内延迟初始化，所有宿主 seed 依赖经构建期 \`hostSeedBridgePlugin\` 路由至宿主 \`factory(require)\` 注入，\`dist/client.js\` 采用 \`iife\` 封装且产物内零裸 \`require\`
-- 构建与测试门禁加固：新增构建期 fail-closed 解析防泄漏与产物静态自检门禁，补强浏览器 ESM 二阶段沙箱、产物内部 \`StudioPage\` SSR 与全量词法审计测试
-- 沿用前版修复：14 个画布/视频兄弟模块全量打包内联、生成失败透传真实原因、视频参数容错、插件移除后 \`cordis.patch.yml\` 注入段残留自动清理
+- 生视频调用契约写入工具提示词：视频工具 description 新增直调端点与请求格式说明——\`POST /v1/videos/generations\` 老格式请求体 \`{model, prompt, duration, resolution, first_frame_image}\`（首帧图可选），\`GET /v1/videos/generations/{task_id}\` 轮询结果，并写明 MiniMax-H3 仅 768P / 5、6、10、15 秒、2K 必选 MiniMax-H3-2K 的参数边界
+- 防绕过直调：工具 description 与 systemPrompt 同步新增禁止用 shell/curl 或自行拼 HTTP 请求绕过工具直调视频 API 的条款，明确禁止 MiniMax 新版 \`content\` 数组格式（服务端 400 拒收），不得把 400 误判为站方未接视频通道；仅改动模型可见提示文本，不含任何请求实现变更
+- 参数提示补强：\`model\` 提示补充"需要 2K 必须选 MiniMax-H3-2K"，\`size\` 提示补充 H3 传 2K 会被拒收并自动改选 768P；新增 1 条契约断言测试，全量测试 230/230 通过
 
 ---
 
