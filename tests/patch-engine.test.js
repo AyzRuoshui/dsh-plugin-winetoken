@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 21, '基线模型数量必须严格为 21 个');
+  assert.equal(models.length, 27, '基线模型数量必须严格为 27 个');
 
   const expectedNames = {
     'claude-fable-5-2': 'Claude 5.2 Fable',
@@ -88,35 +88,41 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'glm-5.2': 'GLM-5.2',
     'glm-5.4': 'GLM-5.4',
     'glm-5.3-flash': 'GLM-5.3 Flash',
-    'gpt-5.6-luna': 'GPT-5.6 Luna',
-    'gpt-5.6-terra': 'GPT-5.6 Terra',
-    'gpt-6-luna': 'GPT-6 Luna',
     'gpt-6.2-astra': 'GPT-6.2 Astra',
     'gpt-6.2-sol': 'GPT-6.2 Sol',
     'grok-4.7': 'Grok 4.7',
-    'doubao-seed-2.1-lite': 'Doubao Seed 2.1 Lite',
     'hy4': '腾讯混元 Hy4',
     'hy4-flash': '腾讯混元 Hy4 Flash',
     'kimi-k3.1-pro': 'Kimi K3.1 Pro',
     'mimo-v2.6-flash': 'MiMo V2.6 Flash',
     'mimo-v2.6-pro': 'MiMo V2.6 Pro',
     'minimax-m3.1-flash': 'MiniMax M3.1 Flash',
-    'sensenova-6.8-flash': 'SenseNova 6.8 Flash'
+    'sensenova-6.8-flash': 'SenseNova 6.8 Flash',
+    'step-5': 'Step 5',
+    'qwen4-max': 'Qwen4 Max',
+    'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
+    'gemini-4-neon': 'Gemini 4 Neon',
+    'nemotron-3.5-super-vl': 'Nemotron 3.5 Super VL',
+    'gpt-oss-120b-medium': 'GPT OSS 120B Medium',
+    'claude-opus-4-6-thinking': 'Claude 4.6 Opus Thinking',
+    'claude-sonnet-4-6': 'Claude 4.6 Sonnet',
+    'deepseek-v4-flash': 'DeepSeek V4 Flash',
+    '王者荣耀灵宝': '王者荣耀灵宝'
   };
 
   const modelIds = new Set(models.map(m => m.id));
   assert.deepEqual(
     [...modelIds].sort(),
     Object.keys(expectedNames).sort(),
-    '基线模型 ID 集合必须与 21 款预期阵容完全一致'
+    '基线模型 ID 集合必须与 27 款预期阵容完全一致'
   );
 
   for (const m of models) {
     assert.equal(m.name, expectedNames[m.id], `模型 ${m.id} 显示名称必须与 Manifest 一致`);
   }
 
-  // 1. 验证全部 4 个新增模型存在
-  const newModels = ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-6-luna', 'mimo-v2.6-flash'];
+  // 1. 验证新增模型 mimo-v2.6-flash 存在
+  const newModels = ['mimo-v2.6-flash'];
   for (const id of newModels) {
     assert.ok(modelIds.has(id), `必须包含新增模型: ${id}`);
   }
@@ -126,59 +132,19 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'kimi-k2.8-preview',
     'step-5-preview',
     'gemini-3.8-flash',
-    '王者荣耀灵宝',
-    'gpt-oss-120b-medium',
-    'claude-opus-4-6-thinking',
-    'claude-sonnet-4-6',
     'mimo-v2-omni',
     'deepseek-chat',
-    'deepseek-reasoner',
-    'deepseek-v4-flash',
-    'gemini-4-hydrogen',
-    'gemini-4-neon'
+    'deepseek-reasoner'
   ];
   for (const id of removedModels) {
     assert.ok(!modelIds.has(id), `已下架模型严禁出现: ${id}`);
   }
 
-  // 3. 验证新增 4 款模型规格与思考档位
-  const gpt56Luna = models.find(m => m.id === 'gpt-5.6-luna');
-  assert.equal(gpt56Luna.contextWindow, 272000);
-  assert.equal(gpt56Luna.maxTokens, 131072);
-  assert.deepEqual(gpt56Luna.input, ['text', 'image']);
-  assert.deepEqual(gpt56Luna.reasoningEfforts, {
-    low: 'low',
-    medium: 'medium',
-    high: 'high',
-    max: 'max'
-  });
-
-  const gpt56Terra = models.find(m => m.id === 'gpt-5.6-terra');
-  assert.equal(gpt56Terra.contextWindow, 272000);
-  assert.equal(gpt56Terra.maxTokens, 131072);
-  assert.deepEqual(gpt56Terra.input, ['text', 'image']);
-  assert.deepEqual(gpt56Terra.reasoningEfforts, {
-    low: 'low',
-    medium: 'medium',
-    high: 'high',
-    max: 'max'
-  });
-
-  const gpt6Luna = models.find(m => m.id === 'gpt-6-luna');
-  assert.equal(gpt6Luna.contextWindow, 272000);
-  assert.equal(gpt6Luna.maxTokens, 131072);
-  assert.deepEqual(gpt6Luna.input, ['text', 'image']);
-  assert.deepEqual(gpt6Luna.reasoningEfforts, {
-    low: 'low',
-    medium: 'medium',
-    high: 'high',
-    max: 'max'
-  });
-
+  // 3. 验证新增模型规格与思考档位
   const mimoFlash = models.find(m => m.id === 'mimo-v2.6-flash');
-  assert.equal(mimoFlash.contextWindow, 200000);
-  assert.equal(mimoFlash.maxTokens, 32768);
-  assert.deepEqual(mimoFlash.input, ['text']);
+  assert.equal(mimoFlash.contextWindow, 1048576);
+  assert.equal(mimoFlash.maxTokens, 131072);
+  assert.deepEqual(mimoFlash.input, ['text', 'image']);
   assert.deepEqual(mimoFlash.reasoningEfforts, {
     low: 'low',
     medium: 'medium',
@@ -200,7 +166,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
 
 test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码兜底完全一致', () => {
   const fromPatch = getBaselineModels();
-  assert.equal(fromPatch.length, 21);
+  assert.equal(fromPatch.length, 27);
   for (const m of fromPatch) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `基线模型 ${m.id} 名称不应包含括号: ${m.name}`);
   }

@@ -234,8 +234,7 @@ function ensureNodeActionContext() {
 }
 
 const DEFAULT_VIDEO_MODELS_FALLBACK = [
-  { id: 'MiniMax-H3', name: 'MiniMax H3', tag: '电影感' },
-  { id: 'MiniMax-H3-2K', name: 'MiniMax H3 2K', tag: '2K超清' },
+  { id: 'MiniMax-H3', name: 'MiniMax H3', tag: '电影感/2K' },
   { id: 'omni-1.2-flash', name: 'Omni 1.2 Flash', tag: '原生音频' },
   { id: 'grok-imagine-video-1.5', name: 'Grok Imagine 视频旗舰', tag: '物理连贯' }
 ];

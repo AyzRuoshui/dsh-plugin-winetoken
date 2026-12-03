@@ -31,7 +31,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
   'claude-opus-5-5': {
@@ -43,7 +44,8 @@ const EXACT_MODEL_SPECS = {
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
 
@@ -92,7 +94,7 @@ const EXACT_MODEL_SPECS = {
     name: 'GLM-5.4',
     contextWindow: 1048576, // 1M 上下文 (智谱官方 GLM-5.4 规格，Loop Transformer，最大输出 128K)
     maxTokens: 131072,
-    input: ['text'],        // 纯文本
+    input: ['text', 'image'], // 官方新增视觉理解能力
     isReasoning: true,
     reasoningEfforts: {
       low: 'low',
@@ -114,67 +116,30 @@ const EXACT_MODEL_SPECS = {
   },
 
   // OpenAI GPT 系列
-  'gpt-5.6-luna': {
-    name: 'GPT-5.6 Luna',
-    contextWindow: 272000,
-    maxTokens: 131072,
-    input: ['text', 'image'],
-    isReasoning: true,
-    reasoningEfforts: {
-      low: 'low',
-      medium: 'medium',
-      high: 'high',
-      max: 'max'
-    }
-  },
-  'gpt-5.6-terra': {
-    name: 'GPT-5.6 Terra',
-    contextWindow: 272000,
-    maxTokens: 131072,
-    input: ['text', 'image'],
-    isReasoning: true,
-    reasoningEfforts: {
-      low: 'low',
-      medium: 'medium',
-      high: 'high',
-      max: 'max'
-    }
-  },
-  'gpt-6-luna': {
-    name: 'GPT-6 Luna',
-    contextWindow: 272000,
-    maxTokens: 131072,
-    input: ['text', 'image'],
-    isReasoning: true,
-    reasoningEfforts: {
-      low: 'low',
-      medium: 'medium',
-      high: 'high',
-      max: 'max'
-    }
-  },
   'gpt-6.2-astra': {
     name: 'GPT-6.2 Astra',
-    contextWindow: 1048576, // 1M 上下文 (按 GPT-5.5 世代官方规格，6 代不低于此)
-    maxTokens: 131072,     // 128K 最大输出 (GPT-5 世代官方统一规格)
+    contextWindow: 1050000, // OpenAI 官方 1,050,000
+    maxTokens: 128000,     // OpenAI 官方 128,000
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
   'gpt-6.2-sol': {
     name: 'GPT-6.2 Sol',
-    contextWindow: 1048576, // 1M 上下文 (按 GPT-5.5 世代官方规格，6 代不低于此)
-    maxTokens: 131072,     // 128K 最大输出 (GPT-5 世代官方统一规格)
+    contextWindow: 1050000, // OpenAI 官方 1,050,000
+    maxTokens: 128000,     // OpenAI 官方 128,000
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
 
@@ -191,15 +156,6 @@ const EXACT_MODEL_SPECS = {
       high: 'high'
     }
   },
-  // 字节跳动豆包 Seed 系列（纯文本对话；上游未公布输出上限，maxTokens 为兜底值）
-  'doubao-seed-2.1-lite': {
-    name: 'Doubao Seed 2.1 Lite',
-    contextWindow: 256000,
-    maxTokens: 32768, // 兜底值：上游未公布输出上限
-    input: ['text'],
-    isReasoning: false
-  },
-
   // 腾讯混元 Hy 系列
   'hy4': {
     name: '腾讯混元 Hy4',
@@ -230,7 +186,7 @@ const EXACT_MODEL_SPECS = {
   'kimi-k3.1-pro': {
     name: 'Kimi K3.1 Pro',
     contextWindow: 1048576, // 1M 上下文
-    maxTokens: 32768,
+    maxTokens: 131072,
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
@@ -243,9 +199,9 @@ const EXACT_MODEL_SPECS = {
   // 小米 MiMo 系列
   'mimo-v2.6-flash': {
     name: 'MiMo V2.6 Flash',
-    contextWindow: 200000,
-    maxTokens: 32768,
-    input: ['text'],
+    contextWindow: 1048576,
+    maxTokens: 131072,
+    input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
       low: 'low',
@@ -270,13 +226,14 @@ const EXACT_MODEL_SPECS = {
   'minimax-m3.1-flash': {
     name: 'MiniMax M3.1 Flash',
     contextWindow: 1048576, // 1M 上下文
-    maxTokens: 32768,
+    maxTokens: 131072,
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
       low: 'low',
       medium: 'medium',
-      high: 'high'
+      high: 'high',
+      max: 'max'
     }
   },
 
@@ -292,6 +249,90 @@ const EXACT_MODEL_SPECS = {
       medium: 'medium',
       high: 'high'
     }
+  },
+
+  // ---- 审计补录：原走 heuristicInfer()，官方规格与启发式冲突，改为显式条目 ----
+  'step-5': {
+    name: 'Step 5',
+    contextWindow: 1048576,
+    maxTokens: 65536,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+  },
+  'qwen4-max': {
+    name: 'Qwen4 Max',
+    contextWindow: 1048576,
+    maxTokens: 131072,
+    input: ['text', 'image'],
+    // 档位存疑待站长定：原生 low/high/xhigh，宿主 max 会被上游映射为 xhigh，暂填三档
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+  },
+  'gemini-4-hydrogen': {
+    name: 'Gemini 4 Hydrogen',
+    contextWindow: 1048576,
+    maxTokens: 65536, // 存疑：官方长解码可达 1048576
+    input: ['text', 'image'],
+    // 档位存疑待站长定，暂不声明
+    isReasoning: false
+  },
+  'gemini-4-neon': {
+    name: 'Gemini 4 Neon',
+    contextWindow: 1048576,
+    maxTokens: 65536, // 存疑：官方长解码可达 1048576
+    input: ['text', 'image'],
+    // 档位存疑待站长定，暂不声明
+    isReasoning: false
+  },
+  'nemotron-3.5-super-vl': {
+    name: 'Nemotron 3.5 Super VL',
+    contextWindow: 1048576, // 存疑：官方 262K / 1M / 1048576 三处矛盾，暂填 1048576
+    maxTokens: 131072,      // 存疑：官方无规格，暂填 131072
+    input: ['text', 'image'],
+    // 档位存疑待站长定，暂不声明
+    isReasoning: false
+  },
+  'gpt-oss-120b-medium': {
+    name: 'GPT OSS 120B Medium',
+    contextWindow: 131072,
+    maxTokens: 131072,
+    input: ['text'],
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+  },
+  'claude-opus-4-6-thinking': {
+    name: 'Claude 4.6 Opus Thinking',
+    contextWindow: 1048576,
+    maxTokens: 131072,
+    input: ['text', 'image'],
+    // 前提：按 claude-opus-4-6 处理（官方无独立 thinking 型号 ID）
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+  },
+  'claude-sonnet-4-6': {
+    name: 'Claude 4.6 Sonnet',
+    contextWindow: 1048576,
+    maxTokens: 131072,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+  },
+  'deepseek-v4-flash': {
+    name: 'DeepSeek V4 Flash',
+    contextWindow: 1048576,
+    maxTokens: 393216,
+    input: ['text'], // vision 存疑待站长定，暂保持不支持
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+  },
+  '王者荣耀灵宝': {
+    name: '王者荣耀灵宝',
+    contextWindow: 262144,
+    maxTokens: 16384,
+    input: ['text'],
+    // 档位存疑待站长定，暂不声明
+    isReasoning: false
   }
 };
 

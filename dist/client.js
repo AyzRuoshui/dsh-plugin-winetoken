@@ -1691,8 +1691,9 @@
             multiRefExclusiveWithFirstFrame: true,
             refField: "metadata.content",
             disallowImagesArray: true,
+            // MiniMax-H3 单模型：768P 默认、2K 由 resolution 参数选择；旧 H3-2K 模型名保留兼容
             durations: /minimax-h3-2k/i.test(chosen) ? [5, 6, 10, 15] : [4, 5, 6, 10, 15],
-            resolutions: /minimax-h3-2k/i.test(chosen) ? ["2K"] : ["720P"],
+            resolutions: /minimax-h3-2k/i.test(chosen) ? ["2K"] : ["720P", "2K"],
             aspectRatios: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
           };
         }
@@ -7944,8 +7945,7 @@
         return NodeActionContext;
       }
       var DEFAULT_VIDEO_MODELS_FALLBACK = [
-        { id: "MiniMax-H3", name: "MiniMax H3", tag: "\u7535\u5F71\u611F" },
-        { id: "MiniMax-H3-2K", name: "MiniMax H3 2K", tag: "2K\u8D85\u6E05" },
+        { id: "MiniMax-H3", name: "MiniMax H3", tag: "\u7535\u5F71\u611F/2K" },
         { id: "omni-1.2-flash", name: "Omni 1.2 Flash", tag: "\u539F\u751F\u97F3\u9891" },
         { id: "grok-imagine-video-1.5", name: "Grok Imagine \u89C6\u9891\u65D7\u8230", tag: "\u7269\u7406\u8FDE\u8D2F" }
       ];
@@ -11211,8 +11211,8 @@ refs:
             tag: "\u7535\u5F71\u611F",
             pricePerSecond: 0.12,
             vipPricePerSecond: 0.096,
-            priceText: "\u539F\xA50.12/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.60)",
-            vipPriceText: "\u4F1A\u5458 \xA50.096/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.48)",
+            priceText: "\u539F\xA50.12/\u79D2\u8D77 (768P\uFF1B2K \xA50.20/\u79D2)",
+            vipPriceText: "\u4F1A\u5458 \xA50.096/\u79D2\u8D77 (768P\uFF1B2K \xA50.16/\u79D2)",
             unit: "\u79D2",
             durations: [
               { val: 4, label: "4 \u79D2", tag: "\u8F7B\u91CF" },
@@ -11221,29 +11221,10 @@ refs:
               { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" },
               { val: 15, label: "15 \u79D2", tag: "\u65D7\u8230" }
             ],
-            desc: "768P \u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u539F\u751F\u652F\u6301 4~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u5355\u9996\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
+            desc: "\u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u9ED8\u8BA4 768P\uFF1B\u9009 2K \u5C3A\u5BF8\u5373\u51FA 2K \u8D85\u6E05\uFF08\xA50.20/\u79D2\uFF0C\u4F1A\u5458 \xA50.16/\u79D2\uFF09\u3002\u539F\u751F\u652F\u6301 4~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u5355\u9996\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
             resolutions: [
               { label: "720P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
-              { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" }
-            ]
-          },
-          {
-            id: "MiniMax-H3-2K",
-            name: "MiniMax H3 2K",
-            tag: "2K\u8D85\u6E05",
-            pricePerSecond: 0.2,
-            vipPricePerSecond: 0.16,
-            priceText: "\u539F\xA50.20/\u79D2 (5\u79D2\u57FA\u51C6 \xA51.00)",
-            vipPriceText: "\u4F1A\u5458 \xA50.16/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.80)",
-            unit: "\u79D2",
-            durations: [
-              { val: 5, label: "5 \u79D2", tag: "\u6807\u914D" },
-              { val: 6, label: "6 \u79D2", tag: "\u5EF6\u5C55" },
-              { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" },
-              { val: 15, label: "15 \u79D2", tag: "\u65D7\u8230" }
-            ],
-            desc: "2K \u8D85\u6E05\u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u539F\u751F\u652F\u6301 5~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u5355\u9996\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
-            resolutions: [
+              { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" },
               { label: "2K \u6A2A\u5C4F", icon: "ratio16_9", val: "2560x1440" },
               { label: "2K \u7AD6\u5C4F", icon: "ratio9_16", val: "1440x2560" }
             ]
@@ -12141,7 +12122,7 @@ $owner.Dispose()
         function validateStudioVideoPrompt({ model, prompt, hasReference = false } = {}) {
           const isH3 = /minimax-h3/i.test(String(model || ""));
           if (isH3 && !hasReference && !String(prompt || "").trim()) {
-            return { valid: false, message: "H3 / H3-2K \u9996\u5E27\u6A21\u5F0F\u5FC5\u987B\u586B\u5199\u89C6\u9891\u63CF\u8FF0\u63D0\u793A\u8BCD (Prompt)" };
+            return { valid: false, message: "H3 \u9996\u5E27\u6A21\u5F0F\u5FC5\u987B\u586B\u5199\u89C6\u9891\u63CF\u8FF0\u63D0\u793A\u8BCD (Prompt)" };
           }
           if (!String(prompt || "").trim() && !hasReference) {
             return { valid: false, message: "\u8BF7\u8F93\u5165\u89C6\u9891\u63CF\u8FF0\u63D0\u793A\u8BCD (Prompt)\uFF0C\u6216\u4E0A\u4F20\u53C2\u8003\u56FE\u7247" };
@@ -18414,8 +18395,8 @@ ${script}` }
                           ])
                         ] : item.type === "video" ? (() => {
                           const chosenNodeModel = itemData.params?.model || availableVideoModels[0]?.id || "MiniMax-H3";
-                          const is2KNode = /minimax-h3-2k/i.test(chosenNodeModel);
-                          const isH3Node = !is2KNode && /minimax/i.test(chosenNodeModel);
+                          const isH3Node = /minimax/i.test(chosenNodeModel);
+                          const is2KNode = isH3Node && itemData.params?.resolution === "2K";
                           const nodeVideoCaps = CanvasVideoUtils && CanvasVideoUtils.getVideoModelCapabilities ? CanvasVideoUtils.getVideoModelCapabilities(chosenNodeModel) : { supportsMultiRef: /minimax-h3|^omni-1\.2-flash$/i.test(chosenNodeModel), maxRefImages: /minimax-h3/i.test(chosenNodeModel) ? 9 : /^omni-1\.2-flash$/i.test(chosenNodeModel) ? 3 : 1 };
                           const nodeRawRefs = Array.isArray(itemCtx.referenceImages) ? itemCtx.referenceImages.filter((r) => typeof r === "string" && r.trim()) : [];
                           const nodeTotalRefs = nodeRawRefs.length;
@@ -18444,12 +18425,12 @@ ${script}` }
                           const nodeDurationOpts = is2KNode ? [5, 6, 10, 15] : nodeModelObj?.durations && nodeModelObj.durations.length ? nodeModelObj.durations.map((d) => typeof d === "object" ? d.val : d) : [4, 5, 6, 10, 15];
                           let nodeResolutionOpts;
                           let effectiveResolution;
-                          if (is2KNode) {
-                            nodeResolutionOpts = [{ val: "2K", label: "2K" }];
-                            effectiveResolution = "2K";
-                          } else if (isH3Node) {
-                            nodeResolutionOpts = [{ val: "720P", label: "720P" }];
-                            effectiveResolution = "720P";
+                          if (isH3Node) {
+                            nodeResolutionOpts = [
+                              { val: "720P", label: "720P" },
+                              { val: "2K", label: "2K" }
+                            ];
+                            effectiveResolution = itemData.params?.resolution === "2K" ? "2K" : "720P";
                           } else {
                             nodeResolutionOpts = [
                               { val: "720P", label: "720P" },
@@ -18494,16 +18475,11 @@ ${script}` }
                                 onPointerDown: (ev) => ev.stopPropagation(),
                                 onChange: (e) => {
                                   const val = e.target.value;
-                                  const nextIs2K = /minimax-h3-2k/i.test(val);
-                                  const nextIsH3 = !nextIs2K && /minimax/i.test(val);
+                                  const nextIsH3 = /minimax/i.test(val);
                                   let nextRes = itemData.params?.resolution || "720P";
                                   let nextDuration = itemData.params?.duration || 5;
-                                  if (nextIs2K) {
-                                    nextRes = "2K";
-                                    if (nextDuration === 4) nextDuration = 5;
-                                  } else if (nextIsH3 && nextRes === "1080P" || nextRes === "2K") {
-                                    nextRes = "720P";
-                                  }
+                                  if (!nextIsH3 && nextRes === "2K") nextRes = "720P";
+                                  if (nextIsH3 && nextRes === "2K" && nextDuration === 4) nextDuration = 5;
                                   const nextSize = resolveNodeSize(nextRes, itemData.params?.aspectRatio || "16:9");
                                   setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, model: val, resolution: nextRes, duration: nextDuration, size: nextSize } } } : x));
                                 },
@@ -19617,7 +19593,7 @@ ${script}` }
                   const hasVideoFrame = !isVideoMultiRefActive && Boolean(firstFrame && firstFrame.dataUrl);
                   if (mode === "video") {
                     if (isH3StudioModel && videoRefType !== "reference" && !prompt.trim()) {
-                      alert("H3 / H3-2K \u9996\u5E27\u6A21\u5F0F\u5FC5\u987B\u586B\u5199\u89C6\u9891\u63CF\u8FF0\u63D0\u793A\u8BCD (Prompt)");
+                      alert("H3 \u9996\u5E27\u6A21\u5F0F\u5FC5\u987B\u586B\u5199\u89C6\u9891\u63CF\u8FF0\u63D0\u793A\u8BCD (Prompt)");
                       return;
                     }
                     if (isH3StudioModel && videoRefType === "reference") {
@@ -20404,7 +20380,7 @@ ${script}` }
                             mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D ${maxRefSlots} \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE` : isH3StudioModel ? "\u9700\u81F3\u5C11 1 \u5F20\u53C2\u8003\u56FE" : `\u53EF\u9009 \xB7 \u6700\u591A ${maxRefSlots} \u5F20` : firstFrame ? "\u9996\u5E27\u9A71\u52A8 \xB7 \u6A21\u578B\u660E\u786E\u8BC6\u522B\u5F00\u573A\u753B\u9762" : "\u53EF\u9009" : referenceSlots.length > 5 ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D 5 \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u57AB\u56FE` : "\u53EF\u9009"
                           )
                         ]),
-                        // H3 / H3-2K 专属分段开关: 首帧画面 vs 全能参考 (二者互斥)
+                        // H3 专属分段开关: 首帧画面 vs 全能参考 (二者互斥)
                         mode === "video" && isH3StudioModel && h("div", {
                           style: {
                             display: "grid",

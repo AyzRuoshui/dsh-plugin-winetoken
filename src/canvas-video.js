@@ -65,8 +65,9 @@ function getVideoModelCapabilities(model = '') {
       multiRefExclusiveWithFirstFrame: true,
       refField: 'metadata.content',
       disallowImagesArray: true,
+      // MiniMax-H3 单模型：768P 默认、2K 由 resolution 参数选择；旧 H3-2K 模型名保留兼容
       durations: /minimax-h3-2k/i.test(chosen) ? [5, 6, 10, 15] : [4, 5, 6, 10, 15],
-      resolutions: /minimax-h3-2k/i.test(chosen) ? ['2K'] : ['720P'],
+      resolutions: /minimax-h3-2k/i.test(chosen) ? ['2K'] : ['720P', '2K'],
       aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
     };
   }

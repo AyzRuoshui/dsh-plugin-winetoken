@@ -1,0 +1,36 @@
+已严格按 [v2.5.19-require-诊断与修复计划.md](file:///home/hatch/workspace/your_files/v2.5.19-require-诊断与修复计划.md) 第二节（方案 C）与第三节（测试补强），在主树与公开树双树完成 v2.5.20 的全部源码、构建脚本、测试与版本改动，并已生成交付说明文档：
+
+- **实施交付说明**：[v2.5.20-实施交付说明.md](file:///home/hatch/workspace/your_files/v2.5.20-实施交付说明.md)
+
+> **验证状态说明**：按约束未运行本机构建或测试（shell 不可用），两棵树的 `dist/client.js`、`src/vendor/xyflow.factory.cjs`、`src/vendor/memfs-shim.cjs` 以及 `cordis.patch.yml` / `parser.js` / `patch-engine.js` 均未改动；构建重建与“先红后绿”全量测试待外部关卡（Cue）执行。
+
+---
+
+### 双树已完成改动的文件
+
+#### 1. 主树（`/home/hatch/workspace/agy/dsh-winetoken`）
+- [src/vendor/xyflow.entry.js](file:///home/hatch/workspace/agy/dsh-winetoken/src/vendor/xyflow.entry.js)：移除顶层 `import * as XyFlow from '@xyflow/react'`，顶层仅保留 `import cssText from '@xyflow/react/dist/style.css';`，将 `require('@xyflow/react')` 延迟至 `initXyFlow(React, ReactDOM)` 内惰性加载并写入模块级 `cachedXyFlow`。
+- [scripts/build-xyflow.cjs](file:///home/hatch/workspace/agy/dsh-winetoken/scripts/build-xyflow.cjs)：同步更新内嵌 `entryContent` 惰性模板，`fs.writeFileSync(ENTRY_FILE, ...)` 增加 `!fs.existsSync(ENTRY_FILE)` 防覆写保护，`external` 补齐 `'react/jsx-runtime'`。
+- [src/client.js](file:///home/hatch/workspace/agy/dsh-winetoken/src/client.js)：`ensureSiblingModules` 与 `factory(require)` 入口第一时间写入 `globalThis.__WINETOKEN_HOST_REQUIRE__`；`hydrateSiblingModules` 与 `createReactFlowWorkspace` 异常捕获改用 `console.error` 输出，保留降级语义且不引入裸相对 `require`。
+- [src/canvas-reactflow.js](file:///home/hatch/workspace/agy/dsh-winetoken/src/canvas-reactflow.js)：删除顶层裸 `require('react')` 兜底；`hydrateSiblingModules` 同步补写 `globalThis.__WINETOKEN_HOST_REQUIRE__`；`initXyFlow` 失败改为 `console.error` 记录日志。
+- [scripts/build-client.cjs](file:///home/hatch/workspace/agy/dsh-winetoken/scripts/build-client.cjs)：以 `hostSeedBridgePlugin`（虚拟命名空间 `winetoken-host-seed`，通过 `globalThis.__WINETOKEN_HOST_REQUIRE__` 取 11 个 `SEED_WORDS`）替代 `external: SEED_WORDS`；新增 fail-closed 的 `failClosedResolveGuardPlugin`；切换 `format: 'iife'` 与 `define: { 'process.env.NODE_ENV': '"production"' }`；开启 `write: false`、`metafile: true` 与构建后内置静态审计 `auditBundleCode` / `assertBundleAuditPasses`（校验 0 相对 require、0 裸 `require(...)`、0 越界 `require*` 调用、0 `window.require(`/ `globalThis.require(` 调用、0 顶层 `module.exports`、`metafile` 0 外部依赖及全部 seed 目标 ∈ `SEED_WORDS`）。
+- [tests/helpers/host-require-stub.cjs](file:///home/hatch/workspace/agy/dsh-winetoken/tests/helpers/host-require-stub.cjs)：新增 `createWebBootSandbox` 与二阶段 `runWebBootBundle`（Stage 1 严格禁止 `require`/`module`/`exports`/`window.require`，支持 `omitBuffer: true`；Stage 2 再显式调用 `def.factory(hostRequire)`）。
+- [tests/client-bundle-artifact.test.js](file:///home/hatch/workspace/agy/dsh-winetoken/tests/client-bundle-artifact.test.js)：删除 `sandbox.require/module/exports` 注入；Test 1/2/4 改二阶段冷启动模型；Test 3 移除 `realRequire` 源码替身旁路，直接调用产物内 `plugin.apply(mockCtx)` 获取并 SSR 渲染注册于 `main` 槽位的 `winetoken-studio`（`StudioPage`）；Test 5 复用 `auditBundleCode` 做全量词法审计并校验 `(() => {`；新增 Test 6 无 `Buffer` 沙箱探测与 `src/vendor/memfs-shim.cjs` 边界标定。
+- [tests/fixtures/canvas-client-probe.cjs](file:///home/hatch/workspace/agy/dsh-winetoken/tests/fixtures/canvas-client-probe.cjs)：移除万能 `fakeRequire` 透传与 swallow-all Proxy，改用严格 `makeHostRequire` 并断言 `hostRequire('fs')` 抛 `"missed the module table"`。
+- [tests/noload-factory.test.js](file:///home/hatch/workspace/agy/dsh-winetoken/tests/noload-factory.test.js)：新增异步 Test 7，使用真实 `esbuild.build` + `hostSeedBridgePlugin` + `failClosedResolveGuardPlugin` 打包 `src/vendor/xyflow.entry.js`，端到端验证 Stage 1 零 require 与延迟 `initXyFlow` + `react-flow` SSR 渲染。
+- [tests/loader-guard.test.js](file:///home/hatch/workspace/agy/dsh-winetoken/tests/loader-guard.test.js)：新增 Test 6 校验无顶层 `@xyflow/react` / `require('react')` 及 `initXyFlow` 抛错打日志降级。
+- [package.json](file:///home/hatch/workspace/agy/dsh-winetoken/package.json)：`version` 升至 `2.5.20`。
+- [scripts/release.cjs](file:///home/hatch/workspace/agy/dsh-winetoken/scripts/release.cjs)（仓库根目录无 `release.cjs`，实际发布脚本为 `scripts/release.cjs`）：更新 `releaseTitle` 与 `releaseBody` 为 v2.5.20 修复说明。
+
+#### 2. 公开树（`/home/hatch/workspace/agy/dsh-winetoken-public`）
+上述 12 项改动已同步对齐写入公开树（既有脱敏边界及原 `package-lock.json` 未动）：
+- [src/vendor/xyflow.entry.js](file:///home/hatch/workspace/agy/dsh-winetoken-public/src/vendor/xyflow.entry.js)、[scripts/build-xyflow.cjs](file:///home/hatch/workspace/agy/dsh-winetoken-public/scripts/build-xyflow.cjs)、[src/client.js](file:///home/hatch/workspace/agy/dsh-winetoken-public/src/client.js)、[src/canvas-reactflow.js](file:///home/hatch/workspace/agy/dsh-winetoken-public/src/canvas-reactflow.js)、[scripts/build-client.cjs](file:///home/hatch/workspace/agy/dsh-winetoken-public/scripts/build-client.cjs)、[tests/helpers/host-require-stub.cjs](file:///home/hatch/workspace/agy/dsh-winetoken-public/tests/helpers/host-require-stub.cjs)、[tests/client-bundle-artifact.test.js](file:///home/hatch/workspace/agy/dsh-winetoken-public/tests/client-bundle-artifact.test.js)、[tests/fixtures/canvas-client-probe.cjs](file:///home/hatch/workspace/agy/dsh-winetoken-public/tests/fixtures/canvas-client-probe.cjs)、[tests/noload-factory.test.js](file:///home/hatch/workspace/agy/dsh-winetoken-public/tests/noload-factory.test.js)、[tests/loader-guard.test.js](file:///home/hatch/workspace/agy/dsh-winetoken-public/tests/loader-guard.test.js)、[package.json](file:///home/hatch/workspace/agy/dsh-winetoken-public/package.json)、[scripts/release.cjs](file:///home/hatch/workspace/agy/dsh-winetoken-public/scripts/release.cjs)。
+
+---
+
+### 外部关卡（Cue）执行顺序摘要
+
+详细命令与预期输出见 [v2.5.20-实施交付说明.md](file:///home/hatch/workspace/your_files/v2.5.20-实施交付说明.md) 第三节，双树各自按以下顺序执行：
+1. **先验红（重建 `dist/client.js` 前）**：运行 `node --test tests/client-bundle-artifact.test.js`，对现存 v2.5.19 `dist/client.js` 执行 Stage 1 无 `require` 沙箱加载时，Test 1/2/3/4/6 将在 `dist/client.js:15621`（顶层立即执行 `init_esm2()` 调用 `require("react/jsx-runtime")`）触发 `ReferenceError: require is not defined`，Test 5 同步报出非 IIFE 及 7 处裸 `require(...)` 调用点。
+2. **重建产物**：运行 `npm run build:client` 重新生成 `dist/client.js` 并通过内置静态自检（禁止对含 ESM `import` 语法的 `src/vendor/xyflow.entry.js` 直接运行 `node --check`）。
+3. **全量验绿**：运行 `node --test tests/client-bundle-artifact.test.js` 与 `npm test`，确认全部通过后按流程完成公开树审计与 v2.5.20 发布。

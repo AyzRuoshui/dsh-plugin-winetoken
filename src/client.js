@@ -601,8 +601,8 @@
       tag: '电影感',
       pricePerSecond: 0.12,
       vipPricePerSecond: 0.096,
-      priceText: '原¥0.12/秒 (5秒基准 ¥0.60)',
-      vipPriceText: '会员 ¥0.096/秒 (5秒基准 ¥0.48)',
+      priceText: '原¥0.12/秒起 (768P；2K ¥0.20/秒)',
+      vipPriceText: '会员 ¥0.096/秒起 (768P；2K ¥0.16/秒)',
       unit: '秒',
       durations: [
         { val: 4, label: '4 秒', tag: '轻量' },
@@ -611,29 +611,10 @@
         { val: 10, label: '10 秒', tag: '长片' },
         { val: 15, label: '15 秒', tag: '旗舰' }
       ],
-      desc: '768P 电影级光影，原生支持 4~15 秒生成时长，支持单首帧或最多 9 张全能多图参考驱动动态',
+      desc: '电影级光影，默认 768P；选 2K 尺寸即出 2K 超清（¥0.20/秒，会员 ¥0.16/秒）。原生支持 4~15 秒生成时长，支持单首帧或最多 9 张全能多图参考驱动动态',
       resolutions: [
         { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
-        { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' }
-      ]
-    },
-    {
-      id: 'MiniMax-H3-2K',
-      name: 'MiniMax H3 2K',
-      tag: '2K超清',
-      pricePerSecond: 0.20,
-      vipPricePerSecond: 0.16,
-      priceText: '原¥0.20/秒 (5秒基准 ¥1.00)',
-      vipPriceText: '会员 ¥0.16/秒 (5秒基准 ¥0.80)',
-      unit: '秒',
-      durations: [
-        { val: 5, label: '5 秒', tag: '标配' },
-        { val: 6, label: '6 秒', tag: '延展' },
-        { val: 10, label: '10 秒', tag: '长片' },
-        { val: 15, label: '15 秒', tag: '旗舰' }
-      ],
-      desc: '2K 超清电影级光影，原生支持 5~15 秒生成时长，支持单首帧或最多 9 张全能多图参考驱动动态',
-      resolutions: [
+        { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' },
         { label: '2K 横屏', icon: 'ratio16_9', val: '2560x1440' },
         { label: '2K 竖屏', icon: 'ratio9_16', val: '1440x2560' }
       ]
@@ -1604,7 +1585,7 @@ $owner.Dispose()
   function validateStudioVideoPrompt({ model, prompt, hasReference = false } = {}) {
     const isH3 = /minimax-h3/i.test(String(model || ''));
     if (isH3 && !hasReference && !String(prompt || '').trim()) {
-      return { valid: false, message: 'H3 / H3-2K 首帧模式必须填写视频描述提示词 (Prompt)' };
+      return { valid: false, message: 'H3 首帧模式必须填写视频描述提示词 (Prompt)' };
     }
     if (!String(prompt || '').trim() && !hasReference) {
       return { valid: false, message: '请输入视频描述提示词 (Prompt)，或上传参考图片' };
@@ -7885,8 +7866,9 @@ $owner.Dispose()
                     ])
                   ] : (item.type === 'video' ? (() => {
                     const chosenNodeModel = itemData.params?.model || (availableVideoModels[0]?.id) || 'MiniMax-H3';
-                    const is2KNode = /minimax-h3-2k/i.test(chosenNodeModel);
-                    const isH3Node = !is2KNode && /minimax/i.test(chosenNodeModel);
+                    // 单模型后 2K 由 resolution 参数区分，不再由模型名区分
+                    const isH3Node = /minimax/i.test(chosenNodeModel);
+                    const is2KNode = isH3Node && itemData.params?.resolution === '2K';
                     const nodeVideoCaps = (CanvasVideoUtils && CanvasVideoUtils.getVideoModelCapabilities)
                       ? CanvasVideoUtils.getVideoModelCapabilities(chosenNodeModel)
                       : { supportsMultiRef: /minimax-h3|^omni-1\.2-flash$/i.test(chosenNodeModel), maxRefImages: /minimax-h3/i.test(chosenNodeModel) ? 9 : (/^omni-1\.2-flash$/i.test(chosenNodeModel) ? 3 : 1) };
@@ -7924,12 +7906,12 @@ $owner.Dispose()
 
                     let nodeResolutionOpts;
                     let effectiveResolution;
-                    if (is2KNode) {
-                      nodeResolutionOpts = [{ val: '2K', label: '2K' }];
-                      effectiveResolution = '2K';
-                    } else if (isH3Node) {
-                      nodeResolutionOpts = [{ val: '720P', label: '720P' }];
-                      effectiveResolution = '720P';
+                    if (isH3Node) {
+                      nodeResolutionOpts = [
+                        { val: '720P', label: '720P' },
+                        { val: '2K', label: '2K' }
+                      ];
+                      effectiveResolution = itemData.params?.resolution === '2K' ? '2K' : '720P';
                     } else {
                       nodeResolutionOpts = [
                         { val: '720P', label: '720P' },
@@ -7972,16 +7954,12 @@ $owner.Dispose()
                           onPointerDown: (ev) => ev.stopPropagation(),
                           onChange: (e) => {
                             const val = e.target.value;
-                            const nextIs2K = /minimax-h3-2k/i.test(val);
-                            const nextIsH3 = !nextIs2K && /minimax/i.test(val);
+                            const nextIsH3 = /minimax/i.test(val);
                             let nextRes = itemData.params?.resolution || '720P';
                             let nextDuration = itemData.params?.duration || 5;
-                            if (nextIs2K) {
-                              nextRes = '2K';
-                              if (nextDuration === 4) nextDuration = 5;
-                            } else if ((nextIsH3 && nextRes === '1080P') || nextRes === '2K') {
-                              nextRes = '720P';
-                            }
+                            // 2K 现由 resolution 参数承载；切到非 H3 模型时 2K 不合法，收敛为 720P
+                            if (!nextIsH3 && nextRes === '2K') nextRes = '720P';
+                            if (nextIsH3 && nextRes === '2K' && nextDuration === 4) nextDuration = 5;
                             const nextSize = resolveNodeSize(nextRes, itemData.params?.aspectRatio || '16:9');
                             setCanvasItems(prev => prev.map(x => x.id === item.id ? { ...x, data: { ...x.data, params: { ...(x.data?.params || {}), model: val, resolution: nextRes, duration: nextDuration, size: nextSize } } } : x));
                           },
@@ -9124,7 +9102,7 @@ $owner.Dispose()
             const hasVideoFrame = !isVideoMultiRefActive && Boolean(firstFrame && firstFrame.dataUrl);
             if (mode === 'video') {
               if (isH3StudioModel && videoRefType !== 'reference' && !prompt.trim()) {
-                alert('H3 / H3-2K 首帧模式必须填写视频描述提示词 (Prompt)');
+                alert('H3 首帧模式必须填写视频描述提示词 (Prompt)');
                 return;
               }
               if (isH3StudioModel && videoRefType === 'reference') {
@@ -9990,7 +9968,7 @@ $owner.Dispose()
                     )
                   ]),
 
-                  // H3 / H3-2K 专属分段开关: 首帧画面 vs 全能参考 (二者互斥)
+                  // H3 专属分段开关: 首帧画面 vs 全能参考 (二者互斥)
                   mode === 'video' && isH3StudioModel && h('div', {
                     style: {
                       display: 'grid',

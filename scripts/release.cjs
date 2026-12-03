@@ -61,13 +61,14 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 更正：MiniMax 直调端点为 /v1/videos`;
+  const releaseTitle = `Release ${version} - 模型规格全面校正 + MiniMax-H3 合并 2K`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 更正 v2.5.26 的直调端点错误：v2.5.26 契约把 MiniMax 直调端点误写为 \`/v1/videos/generations\`（该端点只接 grok-imagine-video-1.5、omni-1.2-flash 等模型，不接 MiniMax），本版更正为 \`/v1/videos\`，并写明端点分工——MiniMax 系列走 \`POST /v1/videos\` + 老格式请求体 \`{model, prompt, duration, resolution, first_frame_image}\`（首帧图可选）、\`GET /v1/videos/{task_id}\` 轮询；grok/omni 直调才走 \`/v1/videos/generations\`（\`GET /v1/videos/generations/{task_id}\` 轮询）
-- 误判纠正：在 \`/v1/videos/generations\` 上直调 MiniMax 会被回 \`is not served by this plugin\`，那是走错端点，不是站方没接视频通道，不得据此误判；systemPrompt 第 4 条同步补端点分工提醒
-- 保留原有纪律：必须走工具、禁 content 数组格式（服务端 400 拒收）、参数边界（MiniMax-H3 仅 768P / 5、6、10、15 秒，2K 必选 MiniMax-H3-2K）、先授权/单轮仅 1 次/失败原样报告/不得换模型；仅改动模型可见提示文本，不含任何请求实现变更
-- 测试：扩展契约断言用例（视频工具 description 含 MiniMax 走 \`/v1/videos\` 的指向），用例总数保持 230，全量测试 230/230 通过
+- 模型规格全面校正：按各模型厂商官方数据，逐个修正插件内模型的思考档位、多模态（图片输入）支持、上下文窗口与输出上限。典型修正：glm-5.4 现已正确标注支持图片输入；Claude 系列补齐 max 档；多款模型的上下文/输出数值纠正到官方值。原先档位或数值标错会导致可选档位不对、图片发不了或长度判断偏差，本版一并对齐
+- MiniMax-H3 合并 2K：不再有单独的 MiniMax-H3-2K 模型，统一使用 MiniMax-H3；需要 2K 时在请求里传 \`resolution: "2K"\`（不传默认 768P）。工具提示词已同步更新
+- 下线模型：gpt-5.6-luna、gpt-5.6-terra、gpt-6-luna、doubao-seed-2.1-lite 已从插件移除（站内同步下架）
+- 保留原有纪律：视频必须走工具、禁 content 数组格式、先授权/单轮仅 1 次/失败原样报告/不得换模型；MiniMax 直调端点仍为 \`POST /v1/videos\`（v2.5.27 的更正不变）
+- 测试：全量测试 230/230 通过（双树一致）
 
 ---
 
