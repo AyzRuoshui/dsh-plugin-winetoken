@@ -61,12 +61,11 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 新增免费生图 nova-u1-lite 与大陆入口切换`;
+  const releaseTitle = `Release ${version} - 生图模型名称修正为 sensenova-u1.6-lite`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 新增免费生图模型 nova-u1-lite：插件默认免费生图模型切换为它，限时免费，文字描述即可出图，擅长中文文字排版
-- 旧生图模型 sensenova-u1.5-lite 下线，由 nova-u1-lite 替换
-- 新增服务器入口切换：底部余额（钱包）区可切换「主站 www / 大陆」两个入口，默认主站；直连主站不稳定的用户可切到大陆入口，清单与模型调用都走所选入口，同步不会把选择冲回主站
+- 名称修正：v2.5.30 新增的免费生图模型改回其正式名称 sensenova-u1.6-lite（功能与 v2.5.30 一致，限时免费，擅长中文文字排版）
+- 其余内容与 v2.5.30 一致：sensenova-u1.5-lite 下线、底部余额区新增「主站 www / 大陆」入口切换（默认主站）
 - 测试：全量测试 236/236 通过（双树一致）
 
 ---

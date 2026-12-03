@@ -602,8 +602,8 @@
       resolutions: IMAGE_RESOLUTIONS_5
     },
     {
-      id: 'nova-u1-lite',
-      name: 'Nova U1 Lite',
+      id: 'sensenova-u1.6-lite',
+      name: 'SenseNova U1.6 Lite',
       tag: '限免',
       price: 0.00,
       vipPrice: 0.00,
@@ -878,7 +878,7 @@
     getFreeImageModel() {
       const imgs = this.getImageModels();
       const free = imgs.find(m => m.price === 0 || (m.tag && m.tag.includes('限免')));
-      return free ? free.id : (imgs[0]?.id || 'nova-u1-lite');
+      return free ? free.id : (imgs[0]?.id || 'sensenova-u1.6-lite');
     },
 
     subscribe(listener) {
@@ -3795,7 +3795,7 @@ $owner.Dispose()
           });
 
           // 漫剧画布生图模型状态与原图全屏预览灯箱
-          const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite');
+          const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.6-lite');
           const [availableImageModels, setAvailableImageModels] = React.useState(WineTokenManifestManager.getImageModels());
           const [availableVideoModels, setAvailableVideoModels] = React.useState(() => WineTokenManifestManager.getVideoModels());
           // AI 拆镜用对话模型列表 (与图片模型共用 Manifest SWR 热更新)
@@ -5010,7 +5010,7 @@ $owner.Dispose()
             } else if (type === 'character') {
               handleAddCharacter();
             } else if (type === 'image') {
-              const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
+              const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.6-lite';
               const it = {
                 id: `item_${Date.now()}`,
                 type: 'image',
@@ -5551,7 +5551,7 @@ $owner.Dispose()
               }
               return ref.startsWith('asset:') ? null : ref;
             };
-            const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
+            const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.6-lite';
             const refSlots = upstreamRefs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean).map(dataUrl => ({ dataUrl }));
             const support = validateImageModelSupport(chosenModel, refSlots.length > 0);
             if (!support.supported) {
@@ -5644,7 +5644,7 @@ $owner.Dispose()
               }
               return ref.startsWith('asset:') ? null : ref;
             };
-            const chosenModel = (item.data?.params?.model) || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
+            const chosenModel = (item.data?.params?.model) || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.6-lite';
             const resolvedRefs = refs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean);
             const support = validateImageModelSupport(chosenModel, resolvedRefs.length > 0);
             if (!support.supported) {
@@ -7583,7 +7583,7 @@ $owner.Dispose()
                 // 计价数据 (明码标价，来自真实 Manifest，不许编造)
                 let priceBadge = '';
                 if (item.type === 'image') {
-                  const chosenImgModel = (itemData.params?.model) || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
+                  const chosenImgModel = (itemData.params?.model) || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.6-lite';
                   const modelObj = availableImageModels.find(m => m.id === chosenImgModel) || { id: chosenImgModel };
                   const pInfo = CanvasPricingUtils
                     ? CanvasPricingUtils.calculateImagePrice(modelObj, { count: itemData.params?.count || 1, isVip, isSvip, isSuper })
@@ -7783,7 +7783,7 @@ $owner.Dispose()
                       }
                     }, [
                       h('select', {
-                        value: itemData.params?.model || canvasModel || 'nova-u1-lite',
+                        value: itemData.params?.model || canvasModel || 'sensenova-u1.6-lite',
                         onPointerDown: (ev) => ev.stopPropagation(),
                         onChange: (e) => {
                           const val = e.target.value;
@@ -8721,7 +8721,7 @@ $owner.Dispose()
           const [mode, setMode] = React.useState('image'); // 'image' | 'video' | 'canvas'
           const [showTutorial, setShowTutorial] = React.useState(false);
           // 初始模型从 manifest 可用清单动态取首个，避免写死已下架 ID 造成首帧闪错
-          const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || 'nova-u1-lite');
+          const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || 'sensenova-u1.6-lite');
           const [selectedVideoModel, setSelectedVideoModel] = React.useState(() => (WineTokenManifestManager.getVideoModels()[0] || {}).id || 'grok-imagine-video-1.5');
           const selectedModel = mode === 'image' ? selectedImageModel : selectedVideoModel;
           const setSelectedModel = (mId) => {

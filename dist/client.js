@@ -7951,7 +7951,7 @@
       ];
       var MAX_IMAGE_REF_IMAGES = 5;
       var DEFAULT_IMAGE_MODELS_FALLBACK = [
-        { id: "nova-u1-lite", name: "Nova U1 Lite", tag: "\u9650\u514D", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "sensenova-u1.6-lite", name: "SenseNova U1.6 Lite", tag: "\u9650\u514D", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.2, vipPrice: 0.16, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.3, vipPrice: 0.24, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.4, singleNOnly: true, qualities: ["1K"] },
@@ -7983,7 +7983,7 @@
         const free = list.find((m) => m && (m.price === 0 || typeof m.tag === "string" && m.tag.includes("\u9650\u514D")));
         if (free && free.id) return free.id;
         if (list[0] && list[0].id) return list[0].id;
-        return "nova-u1-lite";
+        return "sensenova-u1.6-lite";
       }
       function inferImageRatio(size) {
         const match = String(size || "").match(/^(\d{2,5})\s*[xX]\s*(\d{2,5})$/);
@@ -8006,7 +8006,7 @@
         const declaredRatios = Array.isArray(modelObj.aspectRatios) ? modelObj.aspectRatios : Array.isArray(modelObj.ratios) ? modelObj.ratios : [];
         const values = Array.isArray(modelObj.resolutions) ? modelObj.resolutions.map((r) => typeof r === "string" ? r : r && r.val).filter(Boolean) : [];
         const derived = values.map(inferImageRatio).filter(Boolean);
-        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /nova-u1-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
+        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /sensenova-u1\.6-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
         const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : derived.length ? derived : fallbackRatios)];
         let qualityOptions = Array.isArray(modelObj.qualities) ? modelObj.qualities : Array.isArray(modelObj.qualityLevels) ? modelObj.qualityLevels : null;
         if (!qualityOptions) {
@@ -10010,7 +10010,7 @@
               pushImageFailure("\u751F\u56FE\u8BF7\u6C42\u6A21\u5757\u672A\u6CE8\u5165");
               return;
             }
-            const chosenModel = node.data?.params?.model || node.data?.model || ctx.params?.model || defaultImageModel || "nova-u1-lite";
+            const chosenModel = node.data?.params?.model || node.data?.model || ctx.params?.model || defaultImageModel || "sensenova-u1.6-lite";
             const modelObj = liveImageModels.find((m) => m && m.id === chosenModel) || { id: chosenModel };
             const imageCaps = getImageModelCapabilities(modelObj, chosenModel);
             const rawRefs = Array.isArray(ctx.referenceImages) ? ctx.referenceImages.filter((r) => typeof r === "string" && r.trim()) : [];
@@ -11215,8 +11215,8 @@ refs:
             resolutions: IMAGE_RESOLUTIONS_5
           },
           {
-            id: "nova-u1-lite",
-            name: "Nova U1 Lite",
+            id: "sensenova-u1.6-lite",
+            name: "SenseNova U1.6 Lite",
             tag: "\u9650\u514D",
             price: 0,
             vipPrice: 0,
@@ -11474,7 +11474,7 @@ refs:
           getFreeImageModel() {
             const imgs = this.getImageModels();
             const free = imgs.find((m) => m.price === 0 || m.tag && m.tag.includes("\u9650\u514D"));
-            return free ? free.id : imgs[0]?.id || "nova-u1-lite";
+            return free ? free.id : imgs[0]?.id || "sensenova-u1.6-lite";
           },
           subscribe(listener) {
             this._listeners.add(listener);
@@ -14276,7 +14276,7 @@ $owner.Dispose()
                   else next.add(id);
                   return next;
                 });
-                const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite");
+                const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.6-lite");
                 const [availableImageModels, setAvailableImageModels] = React.useState(WineTokenManifestManager.getImageModels());
                 const [availableVideoModels, setAvailableVideoModels] = React.useState(() => WineTokenManifestManager.getVideoModels());
                 const [availableChatModels, setAvailableChatModels] = React.useState(() => WineTokenManifestManager.getChatModels());
@@ -15389,7 +15389,7 @@ ${script}` }
                   } else if (type === "character") {
                     handleAddCharacter();
                   } else if (type === "image") {
-                    const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
+                    const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.6-lite";
                     const it = {
                       id: `item_${Date.now()}`,
                       type: "image",
@@ -15896,7 +15896,7 @@ ${script}` }
                     }
                     return ref.startsWith("asset:") ? null : ref;
                   };
-                  const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
+                  const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.6-lite";
                   const refSlots = upstreamRefs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean).map((dataUrl) => ({ dataUrl }));
                   const support = validateImageModelSupport(chosenModel, refSlots.length > 0);
                   if (!support.supported) {
@@ -15973,7 +15973,7 @@ ${script}` }
                     }
                     return ref.startsWith("asset:") ? null : ref;
                   };
-                  const chosenModel = item.data?.params?.model || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
+                  const chosenModel = item.data?.params?.model || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.6-lite";
                   const resolvedRefs = refs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean);
                   const support = validateImageModelSupport(chosenModel, resolvedRefs.length > 0);
                   if (!support.supported) {
@@ -18047,7 +18047,7 @@ ${script}` }
                       }
                       let priceBadge = "";
                       if (item.type === "image") {
-                        const chosenImgModel = itemData.params?.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
+                        const chosenImgModel = itemData.params?.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.6-lite";
                         const modelObj = availableImageModels.find((m) => m.id === chosenImgModel) || { id: chosenImgModel };
                         const pInfo = CanvasPricingUtils ? CanvasPricingUtils.calculateImagePrice(modelObj, { count: itemData.params?.count || 1, isVip, isSvip, isSuper }) : { priceText: "" };
                         priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : "";
@@ -18284,7 +18284,7 @@ ${script}` }
                             }
                           }, [
                             h("select", {
-                              value: itemData.params?.model || canvasModel || "nova-u1-lite",
+                              value: itemData.params?.model || canvasModel || "sensenova-u1.6-lite",
                               onPointerDown: (ev) => ev.stopPropagation(),
                               onChange: (e) => {
                                 const val = e.target.value;
@@ -19263,7 +19263,7 @@ ${script}` }
                 const theme = useTheme();
                 const [mode, setMode] = React.useState("image");
                 const [showTutorial, setShowTutorial] = React.useState(false);
-                const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || "nova-u1-lite");
+                const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || "sensenova-u1.6-lite");
                 const [selectedVideoModel, setSelectedVideoModel] = React.useState(() => (WineTokenManifestManager.getVideoModels()[0] || {}).id || "grok-imagine-video-1.5");
                 const selectedModel = mode === "image" ? selectedImageModel : selectedVideoModel;
                 const setSelectedModel = (mId) => {

@@ -539,8 +539,8 @@ test('CanvasReactFlow - ImageNode 与 PanelNode 模型下拉、参考图缩略�
   const fallbackPanelHtml = ReactDOMServer.renderToString(
     React.createElement(PanelNode, { id: 'panel_fb', selected: false, data: { num: 2, prompt: 'p' } })
   );
-  assert.ok(fallbackImgHtml.includes('Nova U1 Lite [限免]'));
-  assert.ok(fallbackPanelHtml.includes('Nova U1 Lite [限免]'));
+  assert.ok(fallbackImgHtml.includes('SenseNova U1.6 Lite [限免]'));
+  assert.ok(fallbackPanelHtml.includes('SenseNova U1.6 Lite [限免]'));
 });
 
 test('CanvasReactFlow - generateNode imageNode 真实提交文生图与带参考图路径并回写节点状态 (Mock fetchFn)', async () => {

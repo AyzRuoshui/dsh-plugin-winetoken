@@ -9,7 +9,7 @@ test('ModelParser - 8 款生图与视频模型必须被 isNonChatModel 准确识
     'gpt-image-2.6-sunburst',
     'grok-imagine-image-2.0',
     'gemini-imagen-3',
-    'nova-u1-lite',
+    'sensenova-u1.6-lite',
     'MiniMax-H3',
     'MiniMax-H3-2K',
     'grok-imagine-video-1.5'

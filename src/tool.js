@@ -39,7 +39,7 @@ function resolveDefaultImageModel() {
       if (picked) return picked.id;
     }
   } catch (_) {}
-  return 'nova-u1-lite';
+  return 'sensenova-u1.6-lite';
 }
 
 /**
@@ -421,7 +421,7 @@ function registerWineTokenTools(ctx) {
           },
           model: {
             type: 'string',
-            description: '生图基底模型：留空则自动使用工坊当前可用列表中的首个限免/默认模型；也可显式指定服务端 manifest 中已上架的模型 ID（如 gpt-image-2.6-flare、gpt-image-2.6-sunburst、nova-u1-lite、grok-imagine-image-2.0、nano-banana-2.1）。用户已指定模型时只能用该模型，不得自行替换；仅在用户未指定时才可留空自动选用',
+            description: '生图基底模型：留空则自动使用工坊当前可用列表中的首个限免/默认模型；也可显式指定服务端 manifest 中已上架的模型 ID（如 gpt-image-2.6-flare、gpt-image-2.6-sunburst、sensenova-u1.6-lite、grok-imagine-image-2.0、nano-banana-2.1）。用户已指定模型时只能用该模型，不得自行替换；仅在用户未指定时才可留空自动选用',
             default: ''
           },
           size: {
