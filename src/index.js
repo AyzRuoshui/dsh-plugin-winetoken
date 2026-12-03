@@ -2,7 +2,7 @@ const { existsSync, readFileSync } = require('fs');
 const { homedir } = require('os');
 const { join } = require('path');
 
-const { resolveApiKey } = require('./credentials.js');
+const { resolveApiKey, getEntryOrigin } = require('./credentials.js');
 const { buildManifestModels, syncWithHarness, ensureBaselineProviderInPatch } = require('./sync.js');
 
 const name = 'dsh-plugin-winetoken';
@@ -15,8 +15,10 @@ const inject = ['tools', 'systemPrompt'];
 async function backgroundModelSync(apiKey, ctx = null) {
   try {
     const fs = require('fs');
-    const manifestUrl = 'https://www.winetoken.asia/api/subscription/models/manifest';
-    const gatewayUrl = 'https://www.winetoken.asia/v1/models';
+    // 整站（含清单接口与 /v1/models）都跟随用户在底部钱包区选定的入口。
+    const entryOrigin = getEntryOrigin();
+    const manifestUrl = entryOrigin + '/api/subscription/models/manifest';
+    const gatewayUrl = entryOrigin + '/v1/models';
     const cacheFile = join(homedir(), '.dsh', 'storages', 'winetoken_manifest.json');
 
     // 1. 优先尝试拉取高精度 Manifest (包含精准 tags、上下文、视觉/推理标记与 Super 隔离)

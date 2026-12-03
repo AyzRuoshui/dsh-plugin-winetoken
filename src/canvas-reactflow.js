@@ -242,7 +242,7 @@ const DEFAULT_VIDEO_MODELS_FALLBACK = [
 const MAX_IMAGE_REF_IMAGES = 5;
 
 const DEFAULT_IMAGE_MODELS_FALLBACK = [
-  { id: 'sensenova-u1.5-lite', name: '商汤 SenseNova U1.5 Lite', tag: '限免4K', price: 0, vipPrice: 0, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'nova-u1-lite', name: 'Nova U1 Lite', tag: '限免', price: 0, vipPrice: 0, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.16, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.30, vipPrice: 0.24, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.40, singleNOnly: true, qualities: ['1K'] },
@@ -278,7 +278,7 @@ function pickDefaultImageModel(models, manifestMgr) {
   const free = list.find((m) => m && (m.price === 0 || (typeof m.tag === 'string' && m.tag.includes('限免'))));
   if (free && free.id) return free.id;
   if (list[0] && list[0].id) return list[0].id;
-  return 'sensenova-u1.5-lite';
+  return 'nova-u1-lite';
 }
 
 function inferImageRatio(size) {
@@ -302,7 +302,7 @@ function getImageModelCapabilities(modelObj = {}, modelId = '') {
   const derived = values.map(inferImageRatio).filter(Boolean);
   const fallbackRatios = /grok-imagine-image/.test(id)
     ? ['1:1', '16:9', '9:16']
-    : (/sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id)
+    : (/nova-u1-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id)
       ? ['1:1', '16:9', '9:16', '4:3', '3:4', '2:3', '3:2']
       : ['1:1', '16:9', '9:16']);
   const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : (derived.length ? derived : fallbackRatios))];
@@ -2428,7 +2428,7 @@ function createReactFlowWorkspace(deps = {}) {
         || node.data?.model
         || ctx.params?.model
         || defaultImageModel
-        || 'sensenova-u1.5-lite';
+        || 'nova-u1-lite';
       const modelObj = liveImageModels.find((m) => m && m.id === chosenModel) || { id: chosenModel };
       const imageCaps = getImageModelCapabilities(modelObj, chosenModel);
 

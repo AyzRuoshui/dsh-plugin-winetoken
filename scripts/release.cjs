@@ -61,15 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 规格复核修正：档位补齐与阵容调整`;
+  const releaseTitle = `Release ${version} - 新增免费生图 nova-u1-lite 与大陆入口切换`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 档位补齐：glm-5.2、glm-5.3-flash、glm-5.4、kimi-k3.1-pro、mimo-v2.6-flash、mimo-v2.6-pro、qwen4-max 补上 max 档，现均为低/中/高/max 四档可选
-- Gemini 档位修正：gemini-4-hydrogen、gemini-4-neon 改为低/中/高三档（官方档位里的 xhigh 不在插件内提供）
-- 重新上架并更新规格：gpt-5.6-luna、gpt-6-luna 回归，规格按官方更新为四档、支持图片输入、上下文 1.05M、输出 128K
-- 下线模型：claude-opus-4-6-thinking、gpt-oss-120b-medium、王者荣耀灵宝 已移除（站内同步下架）
-- 其余内容与 v2.5.28 一致（模型规格全面校正、MiniMax-H3 合并 2K）
-- 测试：全量测试 230/230 通过（双树一致）
+- 新增免费生图模型 nova-u1-lite：插件默认免费生图模型切换为它，限时免费，文字描述即可出图，擅长中文文字排版
+- 旧生图模型 sensenova-u1.5-lite 下线，由 nova-u1-lite 替换
+- 新增服务器入口切换：底部余额（钱包）区可切换「主站 www / 大陆」两个入口，默认主站；直连主站不稳定的用户可切到大陆入口，清单与模型调用都走所选入口，同步不会把选择冲回主站
+- 测试：全量测试 236/236 通过（双树一致）
 
 ---
 

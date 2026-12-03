@@ -5,6 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { getResolvedBaseUrl } = require('./credentials.js');
 
 const MANAGED_START_PREFIX = '# >>> winetoken-managed:start';
 const MANAGED_END_LINE = '# <<< winetoken-managed:end <<<';
@@ -760,7 +761,7 @@ function serializeProviderYaml(providerConfig, indent = '      ') {
     `${indent}${pId}:`,
     `${indent}  displayName: "${(providerConfig.displayName || 'WineToken (全平台推理模型)').replace(/"/g, '\\"')}"`,
     `${indent}  api: ${providerConfig.api || 'openai-completions'}`,
-    `${indent}  baseURL: ${providerConfig.baseURL || 'https://www.winetoken.asia/v1'}`,
+    `${indent}  baseURL: ${providerConfig.baseURL || getResolvedBaseUrl()}`,
     `${indent}  apiKeyEnv: ${providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY'}`,
     `${indent}  defaultContextWindow: ${providerConfig.defaultContextWindow || 1000000}`,
     `${indent}  defaultMaxTokens: ${providerConfig.defaultMaxTokens || 128000}`,

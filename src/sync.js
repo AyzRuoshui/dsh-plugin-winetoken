@@ -14,6 +14,8 @@ const {
   CREDENTIALS_FILE,
   CORDIS_PATCH_FILE,
   DEFAULT_BASE_URL,
+  getResolvedBaseUrl,
+  hasExplicitBaseEntry,
   resolveApiKey,
   saveApiKey,
   saveCredentialsRef
@@ -91,7 +93,7 @@ async function applyProviderModelsWithConfigEditor(ctx, models) {
       ...existing,
       displayName: 'WineToken (全平台推理模型)',
       api: 'openai-completions',
-      baseURL: DEFAULT_BASE_URL,
+      baseURL: getResolvedBaseUrl(),
       apiKeyEnv: 'WINETOKEN_API_KEY',
       defaultContextWindow: 1000000,
       defaultMaxTokens: 128000,
@@ -148,7 +150,7 @@ function fetchModels(baseUrl, apiKey) {
 function loadConfig() {
   let cfg = {
     apiKey: '',
-    baseUrl: DEFAULT_BASE_URL,
+    baseUrl: getResolvedBaseUrl(),
     providerId: 'winetoken',
     providerDisplayName: 'WineToken (全平台推理模型)',
     syncIntervalMinutes: 1,
@@ -162,6 +164,12 @@ function loadConfig() {
     } catch (e) {
       console.warn('警告: 读取 config.json 失败，使用默认配置:', e.message);
     }
+  }
+
+  // 用户选定入口优先于历史 config.json 回写：防止同步/补丁把「大陆」选择冲回主站。
+  // 显式命令行 --url 仍在下方解析，保留最高优先级。
+  if (hasExplicitBaseEntry()) {
+    cfg.baseUrl = getResolvedBaseUrl();
   }
 
   // 支持命令行参数覆盖: --key sk-xxx, --url https://...
@@ -263,7 +271,7 @@ function updateCordisPatch(providerConfig, options = {}) {
     id: providerConfig.id || 'winetoken',
     displayName: providerConfig.displayName || 'WineToken (全平台推理模型)',
     api: 'openai-completions',
-    baseURL: providerConfig.baseURL || DEFAULT_BASE_URL,
+    baseURL: providerConfig.baseURL || getResolvedBaseUrl(),
     apiKeyEnv: providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY',
     defaultContextWindow: providerConfig.defaultContextWindow || 1000000,
     defaultMaxTokens: providerConfig.defaultMaxTokens || 128000,
@@ -318,7 +326,7 @@ function ensureBaselineProviderInPatch(options = {}) {
     updateCordisPatch({
       id: 'winetoken',
       displayName: 'WineToken (全平台推理模型)',
-      baseURL: DEFAULT_BASE_URL,
+      baseURL: getResolvedBaseUrl(),
       apiKeyEnv: 'WINETOKEN_API_KEY',
       models: baselineModels
     }, { patchFile: targetPatchFile });
@@ -477,7 +485,7 @@ function syncWithHarness(parsedModels, options = {}) {
   const providerConfig = {
     id: cfg.providerId || 'winetoken',
     displayName: cfg.providerDisplayName || 'WineToken 聚合平台',
-    baseURL: cfg.baseUrl || DEFAULT_BASE_URL,
+    baseURL: cfg.baseUrl || getResolvedBaseUrl(),
     apiKeyEnv: envKeyName,
     models: parsedModels
   };

@@ -19,7 +19,40 @@
 
 (function () {
   const DEFAULT_KEY = "";
-  const BASE_URL = "https://www.winetoken.asia";
+  // 内置服务器入口：仅两个预设，默认主站；不做自动探活/自动切换。
+  // 大陆入口为杭州反代回东京的裸 IP + 80 HTTP，整站（含清单接口）都从它走。
+  const BASE_ENTRY_PRESETS = {
+    www: { label: '主站 www', origin: 'https://www.winetoken.asia' },
+    cn: { label: '大陆', origin: 'http://8.136.29.218' },
+  };
+  const BASE_URL_REF_KEY = 'WINETOKEN_BASE_URL';
+  function getBaseEntry() {
+    try {
+      const raw = String((typeof localStorage !== 'undefined' && localStorage.getItem(BASE_URL_REF_KEY)) || '')
+        .trim().replace(/\/+$/, '');
+      for (const key of Object.keys(BASE_ENTRY_PRESETS)) {
+        const origin = BASE_ENTRY_PRESETS[key].origin;
+        if (raw === origin || raw === origin + '/v1') return key;
+      }
+    } catch (_) {}
+    return 'www';
+  }
+  function setBaseEntry(entry) {
+    const key = Object.prototype.hasOwnProperty.call(BASE_ENTRY_PRESETS, entry) ? entry : 'www';
+    const url = BASE_ENTRY_PRESETS[key].origin;
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(BASE_URL_REF_KEY, url); } catch (_) {}
+    // 清掉旧入口的清单缓存，切换后立即从新入口重新拉取
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem('WINETOKEN_MANIFEST_CACHE_V1'); } catch (_) {}
+    // 跨进程持久化：Node 侧 sync/index/tool 从 ~/.dsh/.credentials.yaml 读回，
+    // 回写 provider baseURL 时以用户选定入口为准，不会被冲回 www。
+    try {
+      const credFace = (typeof window !== 'undefined' && window) ? window.__winetoken_remote_credentials : null;
+      if (credFace && typeof credFace.set === 'function') credFace.set(BASE_URL_REF_KEY, url);
+    } catch (_) {}
+    BASE_URL = url;
+    return key;
+  }
+  let BASE_URL = BASE_ENTRY_PRESETS[getBaseEntry()].origin;
   const CACHE_KEY = "WINETOKEN_BILLING_CACHE_V3";
 
   // 顶层全局内存单例保活 (CANVAS-01, CANVAS-02 跨卸载水合保活)
@@ -569,15 +602,15 @@
       resolutions: IMAGE_RESOLUTIONS_5
     },
     {
-      id: 'sensenova-u1.5-lite',
-      name: '商汤 SenseNova U1.5 Lite',
-      tag: '限免4K',
+      id: 'nova-u1-lite',
+      name: 'Nova U1 Lite',
+      tag: '限免',
       price: 0.00,
       vipPrice: 0.00,
       enabled: true,
       singleNOnly: true,
       unit: '张',
-      desc: '4K超清直出，中英文字排版与概念艺术',
+      desc: '图片创作模型，支持文字排版与自修正，限时免费体验',
       resolutions: IMAGE_RESOLUTIONS_5
     },
     {
@@ -845,7 +878,7 @@
     getFreeImageModel() {
       const imgs = this.getImageModels();
       const free = imgs.find(m => m.price === 0 || (m.tag && m.tag.includes('限免')));
-      return free ? free.id : (imgs[0]?.id || 'sensenova-u1.5-lite');
+      return free ? free.id : (imgs[0]?.id || 'nova-u1-lite');
     },
 
     subscribe(listener) {
@@ -2713,6 +2746,51 @@ $owner.Dispose()
               ])
             ]),
 
+            // 服务器入口切换（底部钱包区，与余额同区；仅「主站 www / 大陆」两项，默认 www）
+            h('div', {
+              style: {
+                background: theme.bgCardSubtle,
+                border: `1px solid ${theme.borderSubtle}`,
+                borderRadius: '8px',
+                padding: '10px 12px',
+                marginBottom: '12px'
+              }
+            }, [
+              h('div', {
+                style: { fontSize: '11px', color: theme.textMuted, marginBottom: '7px' }
+              }, '服务器入口'),
+              h('div', { style: { display: 'flex', gap: '6px' } },
+                Object.keys(BASE_ENTRY_PRESETS).map((key) => {
+                  const active = getBaseEntry() === key;
+                  return h('button', {
+                    type: 'button',
+                    key,
+                    style: {
+                      flex: 1,
+                      background: active ? theme.btnPrimaryBg : 'transparent',
+                      border: `1px solid ${active ? theme.btnPrimaryBg : theme.borderSubtle}`,
+                      borderRadius: '5px',
+                      color: active ? theme.btnPrimaryText : theme.textSecondary,
+                      fontSize: '11px',
+                      fontWeight: active ? '600' : '500',
+                      padding: '5px 0',
+                      cursor: 'pointer'
+                    },
+                    onClick: () => {
+                      if (active) return;
+                      setBaseEntry(key);
+                      setStatusTip('已切换至' + BASE_ENTRY_PRESETS[key].label + '入口，正在重连');
+                      try { updateBilling(); } catch (_) {}
+                      setTimeout(() => setStatusTip(''), 3000);
+                    }
+                  }, BASE_ENTRY_PRESETS[key].label);
+                })
+              ),
+              h('div', {
+                style: { fontSize: '9px', color: theme.textMuted, marginTop: '6px', opacity: 0.8 }
+              }, '默认主站 www；切换后清单、模型与网关请求统一走所选入口')
+            ]),
+
             // API 密钥管理卡片
             h('div', {
               style: {
@@ -3717,7 +3795,7 @@ $owner.Dispose()
           });
 
           // 漫剧画布生图模型状态与原图全屏预览灯箱
-          const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.5-lite');
+          const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite');
           const [availableImageModels, setAvailableImageModels] = React.useState(WineTokenManifestManager.getImageModels());
           const [availableVideoModels, setAvailableVideoModels] = React.useState(() => WineTokenManifestManager.getVideoModels());
           // AI 拆镜用对话模型列表 (与图片模型共用 Manifest SWR 热更新)
@@ -4932,7 +5010,7 @@ $owner.Dispose()
             } else if (type === 'character') {
               handleAddCharacter();
             } else if (type === 'image') {
-              const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.5-lite';
+              const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
               const it = {
                 id: `item_${Date.now()}`,
                 type: 'image',
@@ -5473,7 +5551,7 @@ $owner.Dispose()
               }
               return ref.startsWith('asset:') ? null : ref;
             };
-            const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.5-lite';
+            const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
             const refSlots = upstreamRefs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean).map(dataUrl => ({ dataUrl }));
             const support = validateImageModelSupport(chosenModel, refSlots.length > 0);
             if (!support.supported) {
@@ -5566,7 +5644,7 @@ $owner.Dispose()
               }
               return ref.startsWith('asset:') ? null : ref;
             };
-            const chosenModel = (item.data?.params?.model) || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.5-lite';
+            const chosenModel = (item.data?.params?.model) || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
             const resolvedRefs = refs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean);
             const support = validateImageModelSupport(chosenModel, resolvedRefs.length > 0);
             if (!support.supported) {
@@ -7505,7 +7583,7 @@ $owner.Dispose()
                 // 计价数据 (明码标价，来自真实 Manifest，不许编造)
                 let priceBadge = '';
                 if (item.type === 'image') {
-                  const chosenImgModel = (itemData.params?.model) || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.5-lite';
+                  const chosenImgModel = (itemData.params?.model) || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'nova-u1-lite';
                   const modelObj = availableImageModels.find(m => m.id === chosenImgModel) || { id: chosenImgModel };
                   const pInfo = CanvasPricingUtils
                     ? CanvasPricingUtils.calculateImagePrice(modelObj, { count: itemData.params?.count || 1, isVip, isSvip, isSuper })
@@ -7705,7 +7783,7 @@ $owner.Dispose()
                       }
                     }, [
                       h('select', {
-                        value: itemData.params?.model || canvasModel || 'sensenova-u1.5-lite',
+                        value: itemData.params?.model || canvasModel || 'nova-u1-lite',
                         onPointerDown: (ev) => ev.stopPropagation(),
                         onChange: (e) => {
                           const val = e.target.value;
@@ -8643,7 +8721,7 @@ $owner.Dispose()
           const [mode, setMode] = React.useState('image'); // 'image' | 'video' | 'canvas'
           const [showTutorial, setShowTutorial] = React.useState(false);
           // 初始模型从 manifest 可用清单动态取首个，避免写死已下架 ID 造成首帧闪错
-          const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || 'sensenova-u1.5-lite');
+          const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || 'nova-u1-lite');
           const [selectedVideoModel, setSelectedVideoModel] = React.useState(() => (WineTokenManifestManager.getVideoModels()[0] || {}).id || 'grok-imagine-video-1.5');
           const selectedModel = mode === 'image' ? selectedImageModel : selectedVideoModel;
           const setSelectedModel = (mId) => {
@@ -11418,6 +11496,11 @@ $owner.Dispose()
   if (typeof module !== 'undefined') {
     module.exports = {
       updateBilling,
+      // 服务器入口切换（底部钱包区）
+      BASE_ENTRY_PRESETS,
+      getBaseEntry,
+      setBaseEntry,
+      getBaseUrl: () => BASE_URL,
       validateImageModelSupport,
       buildImageRequest,
       sendImageRequest,

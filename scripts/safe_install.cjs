@@ -19,7 +19,7 @@ const PROFILE_DIR = path.join(DSH_HOME, 'profiles', 'desktop');
 const PKG_FILE = path.join(PROFILE_DIR, 'package.json');
 const PATCH_FILE = path.join(PROFILE_DIR, 'cordis.patch.yml');
 
-const { DEFAULT_BASE_URL } = require(path.join(PLUGIN_DIR, 'src', 'credentials.js'));
+const { DEFAULT_BASE_URL, getResolvedBaseUrl } = require(path.join(PLUGIN_DIR, 'src', 'credentials.js'));
 const {
   cleanWineTokenFromPatchContent,
   mergeProviderIntoPatchContent,
@@ -133,7 +133,7 @@ function safeInstall(options = {}) {
     id: 'winetoken',
     displayName: 'WineToken (全平台推理模型)',
     api: 'openai-completions',
-    baseURL: DEFAULT_BASE_URL,
+    baseURL: getResolvedBaseUrl(),
     apiKeyEnv: 'WINETOKEN_API_KEY',
     defaultContextWindow: 1000000,
     defaultMaxTokens: 128000,

@@ -12,6 +12,65 @@ const CREDENTIALS_FILE = path.join(DSH_HOME, '.credentials.yaml');
 const CORDIS_PATCH_FILE = path.join(DSH_HOME, 'profiles', 'desktop', 'cordis.patch.yml');
 const DEFAULT_BASE_URL = 'https://www.winetoken.asia/v1';
 
+// 内置服务器入口预设：仅两个，默认主站；不做自动探活/自动切换。
+// 大陆入口为杭州反代回东京的裸 IP + 80 HTTP，整站（含清单接口）都从它走。
+const BASE_ENTRY_PRESETS = {
+  www: { label: '主站 www', origin: 'https://www.winetoken.asia' },
+  cn: { label: '大陆', origin: 'http://8.136.29.218' },
+};
+const DEFAULT_BASE_ENTRY = 'www';
+// 跨进程持久化的 ref 键：渲染进程经 ctx.remote.credentials.set 写入，
+// Node 侧 sync/index/tool 从 ~/.dsh/.credentials.yaml 读回，回写以此为准。
+const BASE_URL_REF_KEY = 'WINETOKEN_BASE_URL';
+
+function getBaseUrlForEntry(entry) {
+  const key = Object.prototype.hasOwnProperty.call(BASE_ENTRY_PRESETS, entry)
+    ? entry : DEFAULT_BASE_ENTRY;
+  return BASE_ENTRY_PRESETS[key].origin + '/v1';
+}
+
+function normalizeEntryValue(value) {
+  const raw = String(value || '').trim().replace(/\/+$/, '');
+  for (const key of Object.keys(BASE_ENTRY_PRESETS)) {
+    const origin = BASE_ENTRY_PRESETS[key].origin;
+    if (raw === origin || raw === origin + '/v1') return key;
+  }
+  return '';
+}
+
+/** 读取用户当前选定的入口；无有效持久化值 → 默认 www。 */
+function getBaseEntry() {
+  return normalizeEntryValue(readCredentialsRefs()[BASE_URL_REF_KEY]) || DEFAULT_BASE_ENTRY;
+}
+
+/** 是否已有用户显式选定的入口(ref 命中预设之一)。 */
+function hasExplicitBaseEntry() {
+  return Boolean(normalizeEntryValue(readCredentialsRefs()[BASE_URL_REF_KEY]));
+}
+
+/**
+ * 解析 Node 侧应使用的网关 baseURL：用户选定入口优先；未选时保留旧的
+ * patch provider / 默认主站行为，避免兼容回归。
+ */
+function getResolvedBaseUrl() {
+  if (hasExplicitBaseEntry()) return getBaseUrlForEntry(getBaseEntry());
+  const patchInfo = inspectProvidersFromPatch();
+  if (patchInfo.baseURL) return patchInfo.baseURL;
+  return DEFAULT_BASE_URL;
+}
+
+function saveBaseEntry(entry) {
+  const key = Object.prototype.hasOwnProperty.call(BASE_ENTRY_PRESETS, entry)
+    ? entry
+    : (normalizeEntryValue(entry) || DEFAULT_BASE_ENTRY);
+  return saveCredentialsRef(BASE_URL_REF_KEY, getBaseUrlForEntry(key));
+}
+
+/** 供 index.js 使用：当前入口的站根 origin（清单与 /v1/models 都从它走）。 */
+function getEntryOrigin() {
+  return BASE_ENTRY_PRESETS[getBaseEntry()].origin;
+}
+
 // 支持的凭据别名列表 (按优先级排序)
 const KNOWN_KEY_ALIASES = [
   'WINETOKEN_API_KEY',
@@ -233,22 +292,20 @@ function saveApiKey(newKey) {
   }
 }
 
-/**
- * 获取精准的 Base URL (优先探测目标 provider，保底默认网关)
- */
-function getResolvedBaseUrl() {
-  const patchInfo = inspectProvidersFromPatch();
-  if (patchInfo.baseURL) {
-    return patchInfo.baseURL;
-  }
-  return DEFAULT_BASE_URL;
-}
-
 module.exports = {
   DSH_HOME,
   CREDENTIALS_FILE,
   CORDIS_PATCH_FILE,
   DEFAULT_BASE_URL,
+  BASE_ENTRY_PRESETS,
+  DEFAULT_BASE_ENTRY,
+  BASE_URL_REF_KEY,
+  getBaseUrlForEntry,
+  normalizeEntryValue,
+  getBaseEntry,
+  hasExplicitBaseEntry,
+  getEntryOrigin,
+  saveBaseEntry,
   KNOWN_KEY_ALIASES,
   readCredentialsRefs,
   inspectProvidersFromPatch,

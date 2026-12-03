@@ -7951,7 +7951,7 @@
       ];
       var MAX_IMAGE_REF_IMAGES = 5;
       var DEFAULT_IMAGE_MODELS_FALLBACK = [
-        { id: "sensenova-u1.5-lite", name: "\u5546\u6C64 SenseNova U1.5 Lite", tag: "\u9650\u514D4K", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "nova-u1-lite", name: "Nova U1 Lite", tag: "\u9650\u514D", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.2, vipPrice: 0.16, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.3, vipPrice: 0.24, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.4, singleNOnly: true, qualities: ["1K"] },
@@ -7983,7 +7983,7 @@
         const free = list.find((m) => m && (m.price === 0 || typeof m.tag === "string" && m.tag.includes("\u9650\u514D")));
         if (free && free.id) return free.id;
         if (list[0] && list[0].id) return list[0].id;
-        return "sensenova-u1.5-lite";
+        return "nova-u1-lite";
       }
       function inferImageRatio(size) {
         const match = String(size || "").match(/^(\d{2,5})\s*[xX]\s*(\d{2,5})$/);
@@ -8006,7 +8006,7 @@
         const declaredRatios = Array.isArray(modelObj.aspectRatios) ? modelObj.aspectRatios : Array.isArray(modelObj.ratios) ? modelObj.ratios : [];
         const values = Array.isArray(modelObj.resolutions) ? modelObj.resolutions.map((r) => typeof r === "string" ? r : r && r.val).filter(Boolean) : [];
         const derived = values.map(inferImageRatio).filter(Boolean);
-        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
+        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /nova-u1-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
         const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : derived.length ? derived : fallbackRatios)];
         let qualityOptions = Array.isArray(modelObj.qualities) ? modelObj.qualities : Array.isArray(modelObj.qualityLevels) ? modelObj.qualityLevels : null;
         if (!qualityOptions) {
@@ -10010,7 +10010,7 @@
               pushImageFailure("\u751F\u56FE\u8BF7\u6C42\u6A21\u5757\u672A\u6CE8\u5165");
               return;
             }
-            const chosenModel = node.data?.params?.model || node.data?.model || ctx.params?.model || defaultImageModel || "sensenova-u1.5-lite";
+            const chosenModel = node.data?.params?.model || node.data?.model || ctx.params?.model || defaultImageModel || "nova-u1-lite";
             const modelObj = liveImageModels.find((m) => m && m.id === chosenModel) || { id: chosenModel };
             const imageCaps = getImageModelCapabilities(modelObj, chosenModel);
             const rawRefs = Array.isArray(ctx.referenceImages) ? ctx.referenceImages.filter((r) => typeof r === "string" && r.trim()) : [];
@@ -10692,7 +10692,42 @@
     "src/client.js"(exports, module) {
       (function() {
         const DEFAULT_KEY = "";
-        const BASE_URL = "https://www.winetoken.asia";
+        const BASE_ENTRY_PRESETS = {
+          www: { label: "\u4E3B\u7AD9 www", origin: "https://www.winetoken.asia" },
+          cn: { label: "\u5927\u9646", origin: "http://8.136.29.218" }
+        };
+        const BASE_URL_REF_KEY = "WINETOKEN_BASE_URL";
+        function getBaseEntry() {
+          try {
+            const raw = String(typeof localStorage !== "undefined" && localStorage.getItem(BASE_URL_REF_KEY) || "").trim().replace(/\/+$/, "");
+            for (const key of Object.keys(BASE_ENTRY_PRESETS)) {
+              const origin = BASE_ENTRY_PRESETS[key].origin;
+              if (raw === origin || raw === origin + "/v1") return key;
+            }
+          } catch (_) {
+          }
+          return "www";
+        }
+        function setBaseEntry(entry) {
+          const key = Object.prototype.hasOwnProperty.call(BASE_ENTRY_PRESETS, entry) ? entry : "www";
+          const url = BASE_ENTRY_PRESETS[key].origin;
+          try {
+            if (typeof localStorage !== "undefined") localStorage.setItem(BASE_URL_REF_KEY, url);
+          } catch (_) {
+          }
+          try {
+            if (typeof localStorage !== "undefined") localStorage.removeItem("WINETOKEN_MANIFEST_CACHE_V1");
+          } catch (_) {
+          }
+          try {
+            const credFace = typeof window !== "undefined" && window ? window.__winetoken_remote_credentials : null;
+            if (credFace && typeof credFace.set === "function") credFace.set(BASE_URL_REF_KEY, url);
+          } catch (_) {
+          }
+          BASE_URL = url;
+          return key;
+        }
+        let BASE_URL = BASE_ENTRY_PRESETS[getBaseEntry()].origin;
         const CACHE_KEY = "WINETOKEN_BILLING_CACHE_V3";
         if (typeof window !== "undefined") {
           window.__WINETOKEN_CANVAS_MEMORY_STORE__ = window.__WINETOKEN_CANVAS_MEMORY_STORE__ || {
@@ -11180,15 +11215,15 @@ refs:
             resolutions: IMAGE_RESOLUTIONS_5
           },
           {
-            id: "sensenova-u1.5-lite",
-            name: "\u5546\u6C64 SenseNova U1.5 Lite",
-            tag: "\u9650\u514D4K",
+            id: "nova-u1-lite",
+            name: "Nova U1 Lite",
+            tag: "\u9650\u514D",
             price: 0,
             vipPrice: 0,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
-            desc: "4K\u8D85\u6E05\u76F4\u51FA\uFF0C\u4E2D\u82F1\u6587\u5B57\u6392\u7248\u4E0E\u6982\u5FF5\u827A\u672F",
+            desc: "\u56FE\u7247\u521B\u4F5C\u6A21\u578B\uFF0C\u652F\u6301\u6587\u5B57\u6392\u7248\u4E0E\u81EA\u4FEE\u6B63\uFF0C\u9650\u65F6\u514D\u8D39\u4F53\u9A8C",
             resolutions: IMAGE_RESOLUTIONS_5
           },
           {
@@ -11439,7 +11474,7 @@ refs:
           getFreeImageModel() {
             const imgs = this.getImageModels();
             const free = imgs.find((m) => m.price === 0 || m.tag && m.tag.includes("\u9650\u514D"));
-            return free ? free.id : imgs[0]?.id || "sensenova-u1.5-lite";
+            return free ? free.id : imgs[0]?.id || "nova-u1-lite";
           },
           subscribe(listener) {
             this._listeners.add(listener);
@@ -13206,6 +13241,55 @@ $owner.Dispose()
                       ])
                     ])
                   ]),
+                  // 服务器入口切换（底部钱包区，与余额同区；仅「主站 www / 大陆」两项，默认 www）
+                  h("div", {
+                    style: {
+                      background: theme.bgCardSubtle,
+                      border: `1px solid ${theme.borderSubtle}`,
+                      borderRadius: "8px",
+                      padding: "10px 12px",
+                      marginBottom: "12px"
+                    }
+                  }, [
+                    h("div", {
+                      style: { fontSize: "11px", color: theme.textMuted, marginBottom: "7px" }
+                    }, "\u670D\u52A1\u5668\u5165\u53E3"),
+                    h(
+                      "div",
+                      { style: { display: "flex", gap: "6px" } },
+                      Object.keys(BASE_ENTRY_PRESETS).map((key) => {
+                        const active = getBaseEntry() === key;
+                        return h("button", {
+                          type: "button",
+                          key,
+                          style: {
+                            flex: 1,
+                            background: active ? theme.btnPrimaryBg : "transparent",
+                            border: `1px solid ${active ? theme.btnPrimaryBg : theme.borderSubtle}`,
+                            borderRadius: "5px",
+                            color: active ? theme.btnPrimaryText : theme.textSecondary,
+                            fontSize: "11px",
+                            fontWeight: active ? "600" : "500",
+                            padding: "5px 0",
+                            cursor: "pointer"
+                          },
+                          onClick: () => {
+                            if (active) return;
+                            setBaseEntry(key);
+                            setStatusTip("\u5DF2\u5207\u6362\u81F3" + BASE_ENTRY_PRESETS[key].label + "\u5165\u53E3\uFF0C\u6B63\u5728\u91CD\u8FDE");
+                            try {
+                              updateBilling();
+                            } catch (_) {
+                            }
+                            setTimeout(() => setStatusTip(""), 3e3);
+                          }
+                        }, BASE_ENTRY_PRESETS[key].label);
+                      })
+                    ),
+                    h("div", {
+                      style: { fontSize: "9px", color: theme.textMuted, marginTop: "6px", opacity: 0.8 }
+                    }, "\u9ED8\u8BA4\u4E3B\u7AD9 www\uFF1B\u5207\u6362\u540E\u6E05\u5355\u3001\u6A21\u578B\u4E0E\u7F51\u5173\u8BF7\u6C42\u7EDF\u4E00\u8D70\u6240\u9009\u5165\u53E3")
+                  ]),
                   // API 密钥管理卡片
                   h("div", {
                     style: {
@@ -14192,7 +14276,7 @@ $owner.Dispose()
                   else next.add(id);
                   return next;
                 });
-                const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.5-lite");
+                const [canvasModel, setCanvasModel] = React.useState(initialProject.activeModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite");
                 const [availableImageModels, setAvailableImageModels] = React.useState(WineTokenManifestManager.getImageModels());
                 const [availableVideoModels, setAvailableVideoModels] = React.useState(() => WineTokenManifestManager.getVideoModels());
                 const [availableChatModels, setAvailableChatModels] = React.useState(() => WineTokenManifestManager.getChatModels());
@@ -15305,7 +15389,7 @@ ${script}` }
                   } else if (type === "character") {
                     handleAddCharacter();
                   } else if (type === "image") {
-                    const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.5-lite";
+                    const defaultImageModel = canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
                     const it = {
                       id: `item_${Date.now()}`,
                       type: "image",
@@ -15812,7 +15896,7 @@ ${script}` }
                     }
                     return ref.startsWith("asset:") ? null : ref;
                   };
-                  const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.5-lite";
+                  const chosenModel = genContext.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
                   const refSlots = upstreamRefs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean).map((dataUrl) => ({ dataUrl }));
                   const support = validateImageModelSupport(chosenModel, refSlots.length > 0);
                   if (!support.supported) {
@@ -15889,7 +15973,7 @@ ${script}` }
                     }
                     return ref.startsWith("asset:") ? null : ref;
                   };
-                  const chosenModel = item.data?.params?.model || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.5-lite";
+                  const chosenModel = item.data?.params?.model || ctx.params.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
                   const resolvedRefs = refs.slice(0, IMAGE_REFERENCE_MAX).map(resolveRef).filter(Boolean);
                   const support = validateImageModelSupport(chosenModel, resolvedRefs.length > 0);
                   if (!support.supported) {
@@ -17963,7 +18047,7 @@ ${script}` }
                       }
                       let priceBadge = "";
                       if (item.type === "image") {
-                        const chosenImgModel = itemData.params?.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.5-lite";
+                        const chosenImgModel = itemData.params?.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "nova-u1-lite";
                         const modelObj = availableImageModels.find((m) => m.id === chosenImgModel) || { id: chosenImgModel };
                         const pInfo = CanvasPricingUtils ? CanvasPricingUtils.calculateImagePrice(modelObj, { count: itemData.params?.count || 1, isVip, isSvip, isSuper }) : { priceText: "" };
                         priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : "";
@@ -18200,7 +18284,7 @@ ${script}` }
                             }
                           }, [
                             h("select", {
-                              value: itemData.params?.model || canvasModel || "sensenova-u1.5-lite",
+                              value: itemData.params?.model || canvasModel || "nova-u1-lite",
                               onPointerDown: (ev) => ev.stopPropagation(),
                               onChange: (e) => {
                                 const val = e.target.value;
@@ -19179,7 +19263,7 @@ ${script}` }
                 const theme = useTheme();
                 const [mode, setMode] = React.useState("image");
                 const [showTutorial, setShowTutorial] = React.useState(false);
-                const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || "sensenova-u1.5-lite");
+                const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || "nova-u1-lite");
                 const [selectedVideoModel, setSelectedVideoModel] = React.useState(() => (WineTokenManifestManager.getVideoModels()[0] || {}).id || "grok-imagine-video-1.5");
                 const selectedModel = mode === "image" ? selectedImageModel : selectedVideoModel;
                 const setSelectedModel = (mId) => {
@@ -21801,6 +21885,11 @@ ${script}` }
         if (typeof module !== "undefined") {
           module.exports = {
             updateBilling,
+            // 服务器入口切换（底部钱包区）
+            BASE_ENTRY_PRESETS,
+            getBaseEntry,
+            setBaseEntry,
+            getBaseUrl: () => BASE_URL,
             validateImageModelSupport,
             buildImageRequest,
             sendImageRequest,

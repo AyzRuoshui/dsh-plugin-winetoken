@@ -13,7 +13,7 @@ const NON_CHAT_PATTERNS = [
   /imagen-3/i,
   /gemini-veo/i,
   /-tts$/i,
-  /sensenova-u1.5-lite/i,
+  /nova-u1-lite/i,
   /minimax-h3/i,       // MiniMax H3 视频生成模型
   /-h3$/i,             // 视频模型变体
   /video/i             // 任何显式包含 video 的视频模型
