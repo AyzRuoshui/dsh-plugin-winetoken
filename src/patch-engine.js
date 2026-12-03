@@ -1086,8 +1086,6 @@ function getBaselineModels() {
     { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'grok-4.7', name: 'Grok 4.7', contextWindow: 500000, maxTokens: 16384, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
-    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', contextWindow: 1000000, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
-    { id: 'gemini-4-neon', name: 'Gemini 4 Neon', contextWindow: 1000000, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'doubao-seed-2.1-lite', name: 'Doubao Seed 2.1 Lite', contextWindow: 256000, maxTokens: 32768, input: ['text'] },
     { id: 'hy4', name: '腾讯混元 Hy4', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'hy4-flash', name: '腾讯混元 Hy4 Flash', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
