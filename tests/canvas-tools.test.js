@@ -84,6 +84,7 @@ test('CanvasTools - 生视频工具 description 与 systemPrompt 含防绕过直
   const video = tools.find(t => t.name === 'winetoken_generate_video');
   assert.match(video.description, /POST \/v1\/videos\/generations/);
   assert.match(video.description, /GET \/v1\/videos\/generations\/\{task_id\}/);
+  assert.match(video.description, /MiniMax[^\n]{0,80}\/v1\/videos(?!\/generations)/);
   assert.match(video.description, /禁止.*content.*数组|content 数组/);
   const text = typeof sections[0].text === 'function' ? sections[0].text() : sections[0].text;
   assert.match(text, /禁止绕过工具直调 API/);

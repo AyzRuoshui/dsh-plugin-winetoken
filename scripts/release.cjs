@@ -61,12 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 生视频调用契约写入工具提示词，杜绝绕过工具直调 API 导致的 400 误判`;
+  const releaseTitle = `Release ${version} - 更正：MiniMax 直调端点为 /v1/videos`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 生视频调用契约写入工具提示词：视频工具 description 新增直调端点与请求格式说明——\`POST /v1/videos/generations\` 老格式请求体 \`{model, prompt, duration, resolution, first_frame_image}\`（首帧图可选），\`GET /v1/videos/generations/{task_id}\` 轮询结果，并写明 MiniMax-H3 仅 768P / 5、6、10、15 秒、2K 必选 MiniMax-H3-2K 的参数边界
-- 防绕过直调：工具 description 与 systemPrompt 同步新增禁止用 shell/curl 或自行拼 HTTP 请求绕过工具直调视频 API 的条款，明确禁止 MiniMax 新版 \`content\` 数组格式（服务端 400 拒收），不得把 400 误判为站方未接视频通道；仅改动模型可见提示文本，不含任何请求实现变更
-- 参数提示补强：\`model\` 提示补充"需要 2K 必须选 MiniMax-H3-2K"，\`size\` 提示补充 H3 传 2K 会被拒收并自动改选 768P；新增 1 条契约断言测试，全量测试 230/230 通过
+- 更正 v2.5.26 的直调端点错误：v2.5.26 契约把 MiniMax 直调端点误写为 \`/v1/videos/generations\`（该端点只接 grok-imagine-video-1.5、omni-1.2-flash 等模型，不接 MiniMax），本版更正为 \`/v1/videos\`，并写明端点分工——MiniMax 系列走 \`POST /v1/videos\` + 老格式请求体 \`{model, prompt, duration, resolution, first_frame_image}\`（首帧图可选）、\`GET /v1/videos/{task_id}\` 轮询；grok/omni 直调才走 \`/v1/videos/generations\`（\`GET /v1/videos/generations/{task_id}\` 轮询）
+- 误判纠正：在 \`/v1/videos/generations\` 上直调 MiniMax 会被回 \`is not served by this plugin\`，那是走错端点，不是站方没接视频通道，不得据此误判；systemPrompt 第 4 条同步补端点分工提醒
+- 保留原有纪律：必须走工具、禁 content 数组格式（服务端 400 拒收）、参数边界（MiniMax-H3 仅 768P / 5、6、10、15 秒，2K 必选 MiniMax-H3-2K）、先授权/单轮仅 1 次/失败原样报告/不得换模型；仅改动模型可见提示文本，不含任何请求实现变更
+- 测试：扩展契约断言用例（视频工具 description 含 MiniMax 走 \`/v1/videos\` 的指向），用例总数保持 230，全量测试 230/230 通过
 
 ---
 
