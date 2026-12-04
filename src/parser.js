@@ -16,6 +16,7 @@ const NON_CHAT_PATTERNS = [
   /sensenova-u1\.6-lite/i,
   /minimax-h3/i,       // MiniMax H3 视频生成模型
   /-h3$/i,             // 视频模型变体
+  /kling/i,            // 可灵 Kling-V3 视频生成模型
   /video/i             // 任何显式包含 video 的视频模型
 ];
 

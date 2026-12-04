@@ -61,12 +61,12 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 生图模型名称修正为 sensenova-u1.6-lite`;
+  const releaseTitle = `Release ${version} - 新增视频模型 Kling-V3`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 名称修正：v2.5.30 新增的免费生图模型改回其正式名称 sensenova-u1.6-lite（功能与 v2.5.30 一致，限时免费，擅长中文文字排版）
-- 其余内容与 v2.5.30 一致：sensenova-u1.5-lite 下线、底部余额区新增「主站 www / 大陆」入口切换（默认主站）
-- 测试：全量测试 236/236 通过（双树一致）
+- 新增视频生成模型 Kling-V3：运动表现与画面一致性见长，支持文字、首帧、尾帧与参考图驱动，两种画质档位（768P / 2K，按画面尺寸选择），时长 5~15 秒
+- 其余内容与 v2.5.31 一致：免费生图 sensenova-u1.6-lite、底部余额区「主站 www / 大陆」入口切换
+- 测试：全量测试 239/239 通过（双树一致）
 
 ---
 

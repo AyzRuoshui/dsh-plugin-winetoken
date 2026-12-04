@@ -33,7 +33,7 @@ function normalizeV1Base(url) {
 
 function resolveVideoEndpoints(baseUrl, model = '') {
   const v1 = normalizeV1Base(baseUrl);
-  const isMiniMax = /minimax|hailuo/i.test(model) || /^omni-1\.2-flash$/i.test(model);
+  const isMiniMax = /minimax|hailuo|kling/i.test(model) || /^omni-1\.2-flash$/i.test(model);
   if (isMiniMax) {
     return {
       submitUrl: `${v1}/videos`,
@@ -521,6 +521,10 @@ function buildVideoPayload({
     // hailuo 协议: seconds 保持数字; 画幅靠 size 表达 (中转层据此选横竖屏), 分辨率固定 720P
     payload.size = typeof size === 'string' && size ? size : '1280x720';
     payload.resolution = '720P';
+  } else if (/kling/i.test(chosenModel)) {
+    // Kling 没有原生 resolution 字段，档位由下游插件按 size 短边归一；载荷必须带 size。
+    payload.size = typeof size === 'string' && size ? size : '1280x720';
+    payload.resolution = (typeof size === 'string' && /2K|4K|1440|1080/i.test(size)) ? '2K' : '768P';
   }
 
   const first = typeof firstFrameUrl === 'string' ? firstFrameUrl.trim() : '';

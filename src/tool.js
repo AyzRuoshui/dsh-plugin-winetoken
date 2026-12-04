@@ -22,6 +22,19 @@ try {
 
 const DEFAULT_BASE_URL = 'https://www.winetoken.asia/v1';
 
+// Kling 没有原生 resolution 字段：按 size 短边归一出 768P / 2K 两档，
+// 缺失或无法识别时保守落在低档。与 kling 任务插件的 facts 归一规则一致。
+function klingResolutionFromSize(size) {
+  const s = String(size || '').trim().toUpperCase();
+  if (!s) return '768P';
+  if (/2K|4K|2160|1440|1080/.test(s)) return '2K';
+  if (/768|720|512|480|576/.test(s)) return '768P';
+  const m = s.match(/(\d{2,5})\s*[X×*]\s*(\d{2,5})/);
+  if (m) return Math.min(Number(m[1]), Number(m[2])) > 832 ? '2K' : '768P';
+  const n = Number(s);
+  return Number.isFinite(n) && n > 832 ? '2K' : '768P';
+}
+
 /**
  * 解析 Tool Calling 的默认生图模型。
  * host 端读不到渲染进程的 WineTokenManifestManager，只能读客户端落盘的 manifest 缓存；
@@ -254,13 +267,16 @@ async function requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_
 /**
  * 视频生成请求与异步轮询任务
  */
-async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, fetchFn = (typeof fetch !== 'undefined' ? fetch : null) }) {
+async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, fetchFn = (typeof fetch !== 'undefined' ? fetch : null) }) {
   if (!fetchFn) throw new Error('全局 fetch 未就绪');
   const chosenModel = model || 'MiniMax-H3';
+  const isKlingVideo = /kling/i.test(chosenModel);
   const isGrokVideo = /grok-imagine-video/i.test(chosenModel);
   let resolution;
   if (/minimax-h3-2k/i.test(chosenModel)) {
     resolution = '2K'; // 旧模型名向后兼容；新配置只用 MiniMax-H3
+  } else if (isKlingVideo) {
+    resolution = klingResolutionFromSize(size);
   } else if (/minimax/i.test(chosenModel)) {
     // 2K 由 size 决定：2560x1440 / 1440x2560 -> resolution=2K，默认 768P
     const sz = String(size || '');
@@ -282,6 +298,14 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     duration: duration || 5,
     resolution
   };
+  if (isKlingVideo) {
+    // Kling 插件只认 size 做档位归一；不下发原生 resolution 之外的额外字段。
+    payload.size = size || '1280x720';
+    if (last_frame) payload.last_frame = last_frame;
+    if (Array.isArray(reference_images) && reference_images.length) {
+      payload.reference_images = reference_images.filter(Boolean);
+    }
+  }
   if (/^omni-1\.2-flash$/i.test(chosenModel)) {
     // Omni 走 hailuo 协议: seconds 保持数字, 画幅靠 size 表达 (中转层据此选横竖屏)
     payload.size = size || '1280x720';
@@ -309,6 +333,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     payload.image = finalImageUrl;
     payload.image_url = finalImageUrl;
     payload.first_frame_image = finalImageUrl;
+    if (isKlingVideo) payload.input_reference = finalImageUrl;
     if (/minimax|hailuo/i.test(chosenModel) || /^omni-1\.2-flash$/i.test(chosenModel)) {
       payload.metadata = { ...(payload.metadata || {}), first_frame_image: finalImageUrl };
     }
@@ -319,7 +344,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     : (() => {
         const clean = (baseUrl || '').trim().replace(/\/+$/, '');
         const v1 = clean.endsWith('/v1') ? clean : `${clean}/v1`;
-        const isMiniMax = /minimax|hailuo/i.test(chosenModel) || /^omni-1\.2-flash$/i.test(chosenModel);
+        const isMiniMax = /minimax|hailuo|kling/i.test(chosenModel) || /^omni-1\.2-flash$/i.test(chosenModel);
         return isMiniMax ? {
           submitUrl: `${v1}/videos`,
           pollUrl: (taskId) => `${v1}/videos/${taskId}`,
@@ -555,7 +580,7 @@ function registerWineTokenTools(ctx) {
       name: 'winetoken_generate_video',
       label: 'WineToken 创作工坊·AI视频生成',
       category: 'creative',
-      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。',
+      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。',
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -566,25 +591,38 @@ function registerWineTokenTools(ctx) {
           },
           model: {
             type: 'string',
-            enum: ['MiniMax-H3', 'grok-imagine-video-1.5', 'omni-1.2-flash'],
-            description: '视频基底模型：MiniMax-H3 (电影感/默认 768P，选 2K 尺寸即出 2K/支持5~15秒)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (谷歌出品/原生音频/720P/支持3~15秒任意整数秒)。只能用用户指定的模型，不得自行替换。需要 2K 画质时仍选 MiniMax-H3，并把 size 设为 2560x1440 / 1440x2560（工具传 resolution=2K，默认 768P）。',
+            enum: ['MiniMax-H3', 'Kling-V3', 'grok-imagine-video-1.5', 'omni-1.2-flash'],
+            description: '视频基底模型：MiniMax-H3 (电影感/默认 768P，选 2K 尺寸即出 2K/支持5~15秒)，Kling-V3 (可灵 V3/默认 768P，size 短边更大即 2K/支持整数秒/首帧、尾帧与参考图)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (谷歌出品/原生音频/720P/支持3~15秒任意整数秒)。只能用用户指定的模型，不得自行替换。需要 2K 画质时仍选 MiniMax-H3，并把 size 设为 2560x1440 / 1440x2560（工具传 resolution=2K，默认 768P）；Kling-V3 同样按 size 选择 768P/2K 两档。',
             default: 'MiniMax-H3'
           },
           duration: {
             type: 'number',
             enum: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-            description: '视频生成时长秒数（omni-1.2-flash 支持 3~15 秒任意整数；MiniMax-H3 支持 5, 6, 10, 15 秒；Grok 支持 5, 10 秒）',
+            description: '视频生成时长秒数，下发为 seconds（omni-1.2-flash 支持 3~15 秒任意整数；MiniMax-H3 支持 5, 6, 10, 15 秒；Kling-V3 用整数秒，默认 5 秒；Grok 支持 5, 10 秒）',
             default: 5
           },
           size: {
             type: 'string',
             enum: ['1280x720', '720x1280', '1920x1080', '1080x1920', '2560x1440', '1440x2560'],
-            description: '视频画面分辨率与横竖屏，默认为 1280x720 (720P 横屏)。MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时选 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）。不推荐使用 1080P。',
+            description: '视频画面分辨率与横竖屏，默认为 1280x720 (720P 横屏)。MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时选 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）。Kling-V3 按 size 短边选择档位：短边 ≤832 为 768P，更大为 2K，未传默认 768P；不推荐使用 1080P。',
             default: '1280x720'
           },
           image_url: {
             type: 'string',
             description: '首帧参考图（可选，用于首帧图生视频）：可传公网 http/https 直链，也可直接传用户本机图片的完整文件路径，本地文件会自动读取并随请求发送，无需先传图床'
+          },
+          input_reference: {
+            type: 'string',
+            description: '首帧图（可选，Kling-V3 下发给 input_reference）；与 image_url 等价，可传公网直链或本机图片完整路径'
+          },
+          last_frame: {
+            type: 'string',
+            description: '尾帧图（可选，仅 Kling-V3 支持，下发给 last_frame）；可传公网直链或本机图片完整路径'
+          },
+          reference_images: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '参考图数组（可选，仅 Kling-V3 支持，下发给 reference_images）；每项为公网直链或本机图片路径'
           },
           aspect_ratio: {
             type: 'string',
@@ -635,9 +673,11 @@ function registerWineTokenTools(ctx) {
         const baseUrl = getBaseUrl();
         const model = args.model || 'MiniMax-H3';
         const prompt = args.prompt || '';
-        const duration = Number(args.duration) || 5;
+        const duration = Number(args.seconds || args.duration) || 5;
         const size = args.size || '1280x720';
-        const imageUrl = args.image_url || null;
+        const imageUrl = args.image_url || args.input_reference || null;
+        const lastFrame = args.last_frame || null;
+        const referenceImages = Array.isArray(args.reference_images) ? args.reference_images : null;
 
         try {
           console.log(`[WineToken Tool] 大模型触发 AI 视频生成: model=${model}, duration=${duration}s, size=${size}`);
@@ -648,7 +688,9 @@ function registerWineTokenTools(ctx) {
             duration,
             size,
             aspect_ratio: args.aspect_ratio || '',
-            image_url: imageUrl
+            image_url: imageUrl,
+            last_frame: lastFrame,
+            reference_images: referenceImages
           });
 
           // 自动沉淀至本地工坊画廊历史

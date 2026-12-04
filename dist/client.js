@@ -1663,7 +1663,7 @@
       }
       function resolveVideoEndpoints(baseUrl, model = "") {
         const v1 = normalizeV1Base(baseUrl);
-        const isMiniMax = /minimax|hailuo/i.test(model) || /^omni-1\.2-flash$/i.test(model);
+        const isMiniMax = /minimax|hailuo|kling/i.test(model) || /^omni-1\.2-flash$/i.test(model);
         if (isMiniMax) {
           return {
             submitUrl: `${v1}/videos`,
@@ -2096,6 +2096,9 @@
         if (/^omni-1\.2-flash$/i.test(chosenModel)) {
           payload.size = typeof size === "string" && size ? size : "1280x720";
           payload.resolution = "720P";
+        } else if (/kling/i.test(chosenModel)) {
+          payload.size = typeof size === "string" && size ? size : "1280x720";
+          payload.resolution = typeof size === "string" && /2K|4K|1440|1080/i.test(size) ? "2K" : "768P";
         }
         const first = typeof firstFrameUrl === "string" ? firstFrameUrl.trim() : "";
         const refs = Array.isArray(referenceImages) ? referenceImages.map((s) => typeof s === "string" ? s.trim() : "").filter(Boolean) : [];
@@ -11265,6 +11268,29 @@ refs:
             ]
           },
           {
+            id: "Kling-V3",
+            name: "Kling V3",
+            tag: "\u53EF\u7075",
+            pricePerSecond: 0.12,
+            vipPricePerSecond: 0.096,
+            priceText: "\u539F\xA50.12/\u79D2\u8D77 (768P\uFF1B2K \xA50.20/\u79D2)",
+            vipPriceText: "\u4F1A\u5458 \xA50.096/\u79D2\u8D77 (768P\uFF1B2K \xA50.16/\u79D2)",
+            unit: "\u79D2",
+            durations: [
+              { val: 5, label: "5 \u79D2", tag: "\u6807\u914D" },
+              { val: 6, label: "6 \u79D2", tag: "\u5EF6\u5C55" },
+              { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" },
+              { val: 15, label: "15 \u79D2", tag: "\u65D7\u8230" }
+            ],
+            desc: "\u9ED8\u8BA4 768P\uFF1B\u6309 size \u77ED\u8FB9\u9009\u62E9\u6863\u4F4D\uFF08\u2264832 \u4E3A 768P\uFF0C\u66F4\u5927\u4E3A 2K\uFF09\uFF0C\u672A\u4F20 size \u9ED8\u8BA4 768P\u3002\u652F\u6301\u6587\u751F/\u9996\u5E27\u56FE\u751F\u89C6\u9891\u3001\u5C3E\u5E27\u4E0E\u53C2\u8003\u56FE\uFF0C\u6574\u6570\u79D2\u65F6\u957F",
+            resolutions: [
+              { label: "768P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
+              { label: "768P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" },
+              { label: "2K \u6A2A\u5C4F", icon: "ratio16_9", val: "2560x1440" },
+              { label: "2K \u7AD6\u5C4F", icon: "ratio9_16", val: "1440x2560" }
+            ]
+          },
+          {
             id: "grok-imagine-video-1.5",
             name: "Grok Imagine \u89C6\u9891\u65D7\u8230",
             tag: "\u7269\u7406\u8FDE\u8D2F",
@@ -12196,6 +12222,7 @@ $owner.Dispose()
           const m = String(model || "").trim().toLowerCase();
           if (/minimax-h3-2k/.test(m)) return "2K";
           if (/minimax/.test(m)) return "768P";
+          if (/kling/.test(m)) return "768P";
           if (m === "omni-1.2-flash") return "720P";
           return "720P";
         }
@@ -19810,7 +19837,7 @@ ${script}` }
                       const endpoints = CanvasVideoUtils ? CanvasVideoUtils.resolveVideoEndpoints(BASE_URL, videoPayload.model) : (() => {
                         const clean = (BASE_URL || "").trim().replace(/\/+$/, "");
                         const v1 = clean.endsWith("/v1") ? clean : `${clean}/v1`;
-                        const isMiniMax = /minimax|hailuo/i.test(videoPayload.model || "") || /^omni-1\.2-flash$/i.test(videoPayload.model || "");
+                        const isMiniMax = /minimax|hailuo|kling/i.test(videoPayload.model || "") || /^omni-1\.2-flash$/i.test(videoPayload.model || "");
                         return isMiniMax ? {
                           submitUrl: `${v1}/videos`,
                           pollUrl: (id) => `${v1}/videos/${id}`,

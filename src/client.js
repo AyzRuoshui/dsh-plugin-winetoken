@@ -653,6 +653,29 @@
       ]
     },
     {
+      id: 'Kling-V3',
+      name: 'Kling V3',
+      tag: '可灵',
+      pricePerSecond: 0.12,
+      vipPricePerSecond: 0.096,
+      priceText: '原¥0.12/秒起 (768P；2K ¥0.20/秒)',
+      vipPriceText: '会员 ¥0.096/秒起 (768P；2K ¥0.16/秒)',
+      unit: '秒',
+      durations: [
+        { val: 5, label: '5 秒', tag: '标配' },
+        { val: 6, label: '6 秒', tag: '延展' },
+        { val: 10, label: '10 秒', tag: '长片' },
+        { val: 15, label: '15 秒', tag: '旗舰' }
+      ],
+      desc: '默认 768P；按 size 短边选择档位（≤832 为 768P，更大为 2K），未传 size 默认 768P。支持文生/首帧图生视频、尾帧与参考图，整数秒时长',
+      resolutions: [
+        { label: '768P 横屏', icon: 'ratio16_9', val: '1280x720' },
+        { label: '768P 竖屏', icon: 'ratio9_16', val: '720x1280' },
+        { label: '2K 横屏', icon: 'ratio16_9', val: '2560x1440' },
+        { label: '2K 竖屏', icon: 'ratio9_16', val: '1440x2560' }
+      ]
+    },
+    {
       id: 'grok-imagine-video-1.5',
       name: 'Grok Imagine 视频旗舰',
       tag: '物理连贯',
@@ -1658,6 +1681,7 @@ $owner.Dispose()
     const m = String(model || '').trim().toLowerCase();
     if (/minimax-h3-2k/.test(m)) return '2K';
     if (/minimax/.test(m)) return '768P';
+    if (/kling/.test(m)) return '768P'; // Kling 无原生档位字段，短边 >832 时由 size 归一为 2K
     if (m === 'omni-1.2-flash') return '720P';
     return '720P';
   }
@@ -9341,7 +9365,7 @@ $owner.Dispose()
                   : (() => {
                       const clean = (BASE_URL || '').trim().replace(/\/+$/, '');
                       const v1 = clean.endsWith('/v1') ? clean : `${clean}/v1`;
-                      const isMiniMax = /minimax|hailuo/i.test(videoPayload.model || '') || /^omni-1\.2-flash$/i.test(videoPayload.model || '');
+                      const isMiniMax = /minimax|hailuo|kling/i.test(videoPayload.model || '') || /^omni-1\.2-flash$/i.test(videoPayload.model || '');
                       return isMiniMax ? {
                         submitUrl: `${v1}/videos`,
                         pollUrl: (id) => `${v1}/videos/${id}`,
