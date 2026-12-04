@@ -85,7 +85,6 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'claude-opus-5-5': 'Claude 5.5 Opus',
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
     'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
-    'glm-5.2': 'GLM-5.2',
     'glm-5.4': 'GLM-5.4',
     'glm-5.3-flash': 'GLM-5.3 Flash',
     'gpt-6.2-astra': 'GPT-6.2 Astra',
@@ -105,8 +104,9 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
     'gemini-4-neon': 'Gemini 4 Neon',
     'nemotron-3.5-super-vl': 'Nemotron 3.5 Super VL',
-    'claude-sonnet-4-6': 'Claude 4.6 Sonnet',
-    'deepseek-v4-flash': 'DeepSeek V4 Flash'
+    'doubao-seed-lite': 'doubao-seed-lite',
+    'minimax-m4': 'minimax-m4',
+    'qwen-3.8-flash': 'qwen-3.8-flash'
   };
 
   const modelIds = new Set(models.map(m => m.id));
@@ -133,7 +133,10 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'gemini-3.8-flash',
     'mimo-v2-omni',
     'deepseek-chat',
-    'deepseek-reasoner'
+    'deepseek-reasoner',
+    'glm-5.2',
+    'claude-sonnet-4-6',
+    'deepseek-v4-flash'
   ];
   for (const id of removedModels) {
     assert.ok(!modelIds.has(id), `已下架模型严禁出现: ${id}`);
@@ -186,6 +189,21 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
       high: 'high',
       max: 'max'
     });
+  }
+
+  // 5. 验证补齐的 3 款基线规格（minimax-m4 / qwen-3.8-flash 按站长 2026-12-04 官方核对更正）
+  const specs = {
+    'doubao-seed-lite': { contextWindow: 1024000, maxTokens: 256000, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high' } },
+    'minimax-m4': { contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    'qwen-3.8-flash': { contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high' } }
+  };
+  for (const [id, spec] of Object.entries(specs)) {
+    const m = models.find(x => x.id === id);
+    assert.ok(m, `基线必须包含补齐模型: ${id}`);
+    assert.equal(m.contextWindow, spec.contextWindow);
+    assert.equal(m.maxTokens, spec.maxTokens);
+    assert.deepEqual(m.input, spec.input, `${id} 输入形态须与基线一致`);
+    assert.deepEqual(m.reasoningEfforts, spec.efforts, `${id} 档位须与基线一致`);
   }
 });
 

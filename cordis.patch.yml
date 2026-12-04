@@ -60,17 +60,6 @@
               medium: medium
               high: high
               max: max
-          - id: glm-5.2
-            name: GLM-5.2
-            contextWindow: 1048576
-            maxTokens: 131072
-            input:
-              - text
-            reasoningEfforts:
-              low: low
-              medium: medium
-              high: high
-              max: max
           - id: glm-5.4
             name: GLM-5.4
             contextWindow: 1048576
@@ -289,10 +278,21 @@
             input:
               - text
               - image
-          - id: claude-sonnet-4-6
-            name: Claude 4.6 Sonnet
+          - id: doubao-seed-lite
+            name: doubao-seed-lite
+            contextWindow: 1024000
+            maxTokens: 256000
+            input:
+              - text
+              - image
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+          - id: minimax-m4
+            name: minimax-m4
             contextWindow: 1048576
-            maxTokens: 131072
+            maxTokens: 262144
             input:
               - text
               - image
@@ -301,14 +301,14 @@
               medium: medium
               high: high
               max: max
-          - id: deepseek-v4-flash
-            name: DeepSeek V4 Flash
-            contextWindow: 1048576
-            maxTokens: 393216
+          - id: qwen-3.8-flash
+            name: qwen-3.8-flash
+            contextWindow: 1000000
+            maxTokens: 131072
             input:
               - text
+              - image
             reasoningEfforts:
               low: low
               medium: medium
               high: high
-              max: max

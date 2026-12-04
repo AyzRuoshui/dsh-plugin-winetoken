@@ -79,19 +79,6 @@ const EXACT_MODEL_SPECS = {
   },
 
   // 智谱 GLM 系列
-  'glm-5.2': {
-    name: 'GLM-5.2',
-    contextWindow: 1048576, // 1M 上下文 (智谱官方 GLM-5.2/5.3 规格，最大输出 128K)
-    maxTokens: 131072,
-    input: ['text'],        // 纯文本
-    isReasoning: true,
-    reasoningEfforts: {
-      low: 'low',
-      medium: 'medium',
-      high: 'high',
-      max: 'max'
-    }
-  },
   'glm-5.4': {
     name: 'GLM-5.4',
     contextWindow: 1048576, // 1M 上下文 (智谱官方 GLM-5.4 规格，Loop Transformer，最大输出 128K)
@@ -326,21 +313,32 @@ const EXACT_MODEL_SPECS = {
     // 档位存疑待站长定，暂不声明
     isReasoning: false
   },
-  'claude-sonnet-4-6': {
-    name: 'Claude 4.6 Sonnet',
+  // 字节豆包 Doubao
+  'doubao-seed-lite': {
+    name: 'doubao-seed-lite',
+    contextWindow: 1024000,
+    maxTokens: 256000,
+    input: ['text', 'image'], // vision=true
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+  },
+  // MiniMax
+  'minimax-m4': {
+    name: 'minimax-m4',
     contextWindow: 1048576,
-    maxTokens: 131072,
+    maxTokens: 262144,
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
-  'deepseek-v4-flash': {
-    name: 'DeepSeek V4 Flash',
-    contextWindow: 1048576,
-    maxTokens: 393216,
-    input: ['text'], // vision 存疑待站长定，暂保持不支持
+  // 千问 Qwen
+  'qwen-3.8-flash': {
+    name: 'qwen-3.8-flash',
+    contextWindow: 1000000,
+    maxTokens: 131072,
+    input: ['text', 'image'],
     isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
   }
 };
 
