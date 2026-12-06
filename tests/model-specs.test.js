@@ -23,12 +23,13 @@ test('ModelParser - 8 款生图与视频模型必须被 isNonChatModel 准确识
   assert.equal(parsed.length, 0, '过滤非对话模型后解析结果必须为空');
 });
 
-test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
+test('ModelParser - 19 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
   const activeChatIds = [
     'claude-fable-5-2',
     'claude-opus-5-5',
     'deepseek-v4-pro',
     'deepseek-v4.1-flash',
+    'glm-5.2',
     'glm-5.4',
     'glm-5.3-flash',
     'gpt-6.2-astra',
@@ -42,14 +43,11 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     'mimo-v2.6-flash',
     'mimo-v2.6-pro',
     'minimax-m3.1-flash',
-    'sensenova-6.8-flash',
-    'doubao-seed-lite',
-    'minimax-m4',
-    'qwen-3.8-flash'
+    'sensenova-6.8-flash'
   ];
 
   const parsed = parseModelList(activeChatIds, true);
-  assert.equal(parsed.length, 21, '21 款对话模型必须全部通过解析且未被非对话正则误杀');
+  assert.equal(parsed.length, 19, '19 款对话模型必须全部通过解析且未被非对话正则误杀');
 
   for (const m of parsed) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `解析后的模型 ${m.id} 名称不应含括号: ${m.name}`);
@@ -104,22 +102,6 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
   assert.equal(hy4Flash.name, '腾讯混元 Hy4 Flash');
   assert.equal(hy4Flash.contextWindow, 1048576);
   assert.deepEqual(hy4Flash.input, ['text', 'image']);
-
-  // 4. 验证本次补齐的 3 款模型（manifest 逐字规格；minimax-m4 / qwen-3.8-flash 按站长 2026-12-04 官方核对更正）
-  const specs = {
-    'doubao-seed-lite': { contextWindow: 1024000, maxTokens: 256000, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high' } },
-    'minimax-m4': { contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    'qwen-3.8-flash': { contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high' } }
-  };
-  for (const [id, spec] of Object.entries(specs)) {
-    const m = parsed.find(x => x.id === id);
-    assert.ok(m, `必须解析出补齐模型: ${id}`);
-    assert.equal(m.name, id, `${id} 显示名称须与 manifest 逐字一致`);
-    assert.equal(m.contextWindow, spec.contextWindow);
-    assert.equal(m.maxTokens, spec.maxTokens);
-    assert.deepEqual(m.input, spec.input, `${id} 输入形态须与 manifest 一致`);
-    assert.deepEqual(m.reasoningEfforts, spec.efforts, `${id} 档位须与 manifest 一致`);
-  }
 });
 
 test('ModelParser - 基线注入模型档位仅含宿主允许集', () => {

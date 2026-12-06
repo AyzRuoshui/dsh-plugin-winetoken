@@ -3,7 +3,13 @@ const { homedir } = require('os');
 const { join } = require('path');
 
 const { resolveApiKey, getEntryOrigin } = require('./credentials.js');
-const { buildManifestModels, syncWithHarness, ensureBaselineProviderInPatch } = require('./sync.js');
+const {
+  buildManifestModels,
+  syncWithHarness,
+  ensureBaselineProviderInPatch,
+  setManifestChatModels,
+  filterAllowedChatModels
+} = require('./sync.js');
 
 const name = 'dsh-plugin-winetoken';
 const inject = ['tools', 'systemPrompt'];
@@ -41,6 +47,8 @@ async function backgroundModelSync(apiKey, ctx = null) {
             }
           } catch (_) {}
 
+          // v2.5.34：先把线上分区写入 allowlist 闸门，再构建宿主模型（未分区 id 一律不准入）
+          setManifestChatModels(mfData.chatModels);
           const models = buildManifestModels(mfData.chatModels);
           syncWithHarness(models, { quiet: true, apiKey, ctx });
           console.log(`[WineToken Plugin] Manifest dynamic sync: ${models.length} chat models active.`);
@@ -54,6 +62,7 @@ async function backgroundModelSync(apiKey, ctx = null) {
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
       if (cached && cached.ok && Array.isArray(cached.chatModels) && cached.chatModels.length > 0) {
+        setManifestChatModels(cached.chatModels);
         const models = buildManifestModels(cached.chatModels);
         syncWithHarness(models, { quiet: true, apiKey, ctx });
         console.log(`[WineToken Plugin] Manifest cache fallback: ${models.length} chat models active.`);
@@ -70,10 +79,13 @@ async function backgroundModelSync(apiKey, ctx = null) {
       const data = await res.json();
       if (!data.data || !Array.isArray(data.data)) return;
       const { parseModels } = require('./parser.js');
-      const models = parseModels(data.data);
+      // v2.5.34：网关 /v1/models 是未分区全量列表，必须过闸门；过滤为空则整块跳过写入。
+      const models = filterAllowedChatModels(parseModels(data.data));
       if (models && models.length > 0) {
         syncWithHarness(models, { quiet: true, apiKey, ctx });
         console.log(`[WineToken Plugin] Gateway model fallback: ${models.length} reasoning models active.`);
+      } else {
+        console.warn('[WineToken Plugin] Gateway fallback 经 allowlist 闸门后为空，跳过宿主写入');
       }
     } catch (fallbackErr) {
       console.warn('[WineToken Plugin] Gateway model fallback failed:', fallbackErr.message);
@@ -204,4 +216,4 @@ function apply(ctx) {
   timers.push(updateTimer);
 }
 
-module.exports = { name, inject, apply };
+module.exports = { name, inject, apply, backgroundModelSync };

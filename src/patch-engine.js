@@ -763,6 +763,9 @@ function serializeProviderYaml(providerConfig, indent = '      ') {
     `${indent}  api: ${providerConfig.api || 'openai-completions'}`,
     `${indent}  baseURL: ${providerConfig.baseURL || getResolvedBaseUrl()}`,
     `${indent}  apiKeyEnv: ${providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY'}`,
+    // v2.5.34：明文 key 写进宿主 provider 配置（三秋拍板的方案 A），三处保活之一。
+    // 始终发射该行以保证幂等比较稳定；无 key 时为空串，不覆盖读取路径。
+    `${indent}  apiKey: "${String(providerConfig.apiKey || '').replace(/[\r\n]/g, '').replace(/"/g, '\\"')}"`,
     `${indent}  defaultContextWindow: ${providerConfig.defaultContextWindow || 1000000}`,
     `${indent}  defaultMaxTokens: ${providerConfig.defaultMaxTokens || 128000}`,
     `${indent}  models:`
@@ -1079,6 +1082,7 @@ function getBaselineModels() {
     { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', contextWindow: 1048576, maxTokens: 393216, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', contextWindow: 1048576, maxTokens: 393216, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.4', name: 'GLM-5.4', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    { id: 'glm-5.3', name: 'glm-5.3', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
@@ -1087,6 +1091,7 @@ function getBaselineModels() {
     { id: 'grok-4.7', name: 'Grok 4.7', contextWindow: 500000, maxTokens: 16384, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'hy4', name: '腾讯混元 Hy4', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'hy4-flash', name: '腾讯混元 Hy4 Flash', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
+    { id: 'kimi-k3', name: 'kimi-k3', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'kimi-k3.1-pro', name: 'Kimi K3.1 Pro', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'mimo-v2.6-flash', name: 'MiMo V2.6 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'mimo-v2.6-pro', name: 'MiMo V2.6 Pro', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },

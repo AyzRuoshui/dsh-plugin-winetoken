@@ -32,7 +32,7 @@ const {
 const BASE_DIR = __dirname;
 const CONFIG_PATH = path.join(BASE_DIR, 'config.json');
 
-const { parseModelList } = require('./parser');
+const { parseModelList, isNonChatModel } = require('./parser');
 
 const EFFORT_KEYS = ['low', 'medium', 'high', 'max'];
 
@@ -46,9 +46,66 @@ function sanitizeServerEfforts(raw) {
   return Object.keys(out).length ? out : null;
 }
 
+/**
+ * v2.5.34 allowlist 闸门：宿主 chat 列表的唯一准入依据。
+ * 数据源优先级：index.js 拉取到的 manifest.chatModels（内存）→
+ * ~/.dsh/storages/winetoken_manifest.json 缓存 → 插件自带离线基线（getBaselineModels）。
+ * 只有 allowlist 内、且未被非对话黑名单命中的 id 才能写进 llm-pi-ai provider 的 models。
+ */
+let _manifestChatIdCache = null;
+
+function extractChatIds(chatModels) {
+  return (Array.isArray(chatModels) ? chatModels : [])
+    .filter(m => m && typeof m.id === 'string' && m.enabled !== false && !isNonChatModel(m.id))
+    .map(m => m.id);
+}
+
+/** index.js 拿到线上/缓存 manifest 后调用，刷新内存 allowlist。传空数组等价重置。 */
+function setManifestChatModels(chatModels) {
+  const ids = extractChatIds(chatModels);
+  _manifestChatIdCache = ids.length ? ids : null;
+  return ids;
+}
+
+function getChatAllowlist() {
+  if (_manifestChatIdCache && _manifestChatIdCache.length) return new Set(_manifestChatIdCache);
+  try {
+    const cacheFile = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_manifest.json');
+    if (fs.existsSync(cacheFile)) {
+      const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+      const ids = extractChatIds(cached && cached.chatModels);
+      if (ids.length) {
+        _manifestChatIdCache = ids;
+        return new Set(ids);
+      }
+    }
+  } catch (_) {}
+  return new Set(getBaselineModels().map(m => m.id));
+}
+
+/** 唯一的宿主写入闸门：manifest allowlist + 非对话黑名单双保险。 */
+function filterAllowedChatModels(models) {
+  const allow = getChatAllowlist();
+  return (Array.isArray(models) ? models : []).filter(m => {
+    const id = (m && typeof m === 'object') ? m.id : m;
+    return typeof id === 'string' && allow.has(id) && !isNonChatModel(id);
+  });
+}
+
+/** 解析要写进宿主 provider 的明文 key：显式参数 > 环境变量/凭据 refs。 */
+function resolveProviderApiKey(explicit) {
+  const raw = typeof explicit === 'string' ? explicit.trim() : '';
+  if (raw) return raw;
+  try {
+    const info = resolveApiKey({ autoAlias: true });
+    if (info && info.apiKey) return String(info.apiKey).trim();
+  } catch (_) {}
+  return '';
+}
+
 function buildManifestModels(chatModels) {
   return (Array.isArray(chatModels) ? chatModels : [])
-    .filter(m => m && typeof m.id === 'string' && m.enabled !== false)
+    .filter(m => m && typeof m.id === 'string' && m.enabled !== false && !isNonChatModel(m.id))
     .map(m => {
       const item = {
         id: m.id,
@@ -76,15 +133,23 @@ function resolveLlmPiAiEntry(ctx) {
   return editor.entries().find(entry => entry && entry.options && entry.options.id === 'llm-pi-ai') || null;
 }
 
-async function applyProviderModelsWithConfigEditor(ctx, models) {
+async function applyProviderModelsWithConfigEditor(ctx, models, apiKey) {
   if (!ctx || typeof ctx.get !== 'function') return false;
   const editor = ctx.get('configEditor');
   const entry = resolveLlmPiAiEntry(ctx);
   if (!editor || typeof editor.edit !== 'function' || !entry || !entry.fiber) return false;
 
-  const sanitizedModels = Array.isArray(models)
-    ? models.map(m => (m && typeof m === 'object' ? { ...m, name: sanitizeModelDisplayName(m.name, m.id) } : m))
-    : models;
+  // v2.5.34：allowlist 闸门（主存活路径）。过滤为空则整块跳过，绝不用未分区模型污染宿主列表。
+  const allowedModels = filterAllowedChatModels(models);
+  if (!allowedModels.length) {
+    console.warn('[WineToken Sync] allowlist 闸门后无 chat 模型，跳过 configEditor 写入');
+    return false;
+  }
+
+  const sanitizedModels = allowedModels.map(m =>
+    (m && typeof m === 'object' ? { ...m, name: sanitizeModelDisplayName(m.name, m.id) } : m)
+  );
+  const key = resolveProviderApiKey(apiKey);
 
   await editor.edit(entry, (current) => {
     const providers = { ...(current.providers || {}) };
@@ -95,6 +160,9 @@ async function applyProviderModelsWithConfigEditor(ctx, models) {
       api: 'openai-completions',
       baseURL: getResolvedBaseUrl(),
       apiKeyEnv: 'WINETOKEN_API_KEY',
+      // v2.5.34 方案 A：明文 key 进宿主 provider 配置。key 为空时不发射该字段，
+      // 让前面的 ...existing 保留原值，绝不被空串覆盖。
+      ...(key ? { apiKey: key } : {}),
       defaultContextWindow: 1000000,
       defaultMaxTokens: 128000,
       models: sanitizedModels
@@ -245,6 +313,32 @@ function writeFileAtomic(targetPath, content) {
   }
 }
 
+/** 从已有 patch 里读取 winetoken provider 的 apiKey，供无显式 key 的同步保活使用。 */
+function readExistingApiKeyFromPatch(content) {
+  if (!content) return '';
+  const lines = content.split(/\r?\n/);
+  let inProvider = false;
+  let providerIndent = -1;
+  for (const line of lines) {
+    const m = line.match(/^([ \t]+)winetoken:\s*$/i);
+    if (m) {
+      inProvider = true;
+      providerIndent = m[1].length;
+      continue;
+    }
+    if (inProvider) {
+      const indent = (line.match(/^[ \t]*/) || [''])[0].length;
+      if (line.trim() && indent <= providerIndent) {
+        inProvider = false;
+        continue;
+      }
+      const km = line.match(/^[ \t]+apiKey:\s*['"]?([^'"\r\n#]+)['"]?\s*$/);
+      if (km) return km[1].trim();
+    }
+  }
+  return '';
+}
+
 /**
  * 更新 ~/.dsh/profiles/desktop/cordis.patch.yml
  * 采用原生 PatchEngine 实施增量合并，100% 保护用户现有 provider (如 zhaizhu) 与已有注释
@@ -267,15 +361,26 @@ function updateCordisPatch(providerConfig, options = {}) {
     }
   }
 
+  // v2.5.34：allowlist 闸门（patch 写入槽）。过滤为空则跳过整块写入，防未分区模型混入。
+  const allowedModels = filterAllowedChatModels(providerConfig.models);
+  if (!allowedModels.length) {
+    console.warn('[WineToken Sync] allowlist 闸门后无 chat 模型，跳过 cordis.patch.yml 写入');
+    return false;
+  }
+
   const targetConfig = {
     id: providerConfig.id || 'winetoken',
     displayName: providerConfig.displayName || 'WineToken (全平台推理模型)',
     api: 'openai-completions',
     baseURL: providerConfig.baseURL || getResolvedBaseUrl(),
     apiKeyEnv: providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY',
+    // v2.5.34：保活第二处。无显式 key 时沿用 patch 里已有的值，避免被空串清掉。
+    apiKey: (providerConfig.apiKey && String(providerConfig.apiKey).trim())
+      ? String(providerConfig.apiKey).trim()
+      : readExistingApiKeyFromPatch(originalContent),
     defaultContextWindow: providerConfig.defaultContextWindow || 1000000,
     defaultMaxTokens: providerConfig.defaultMaxTokens || 128000,
-    models: providerConfig.models || []
+    models: allowedModels
   };
 
   const newContent = mergeProviderIntoPatchContent(originalContent, targetConfig);
@@ -328,6 +433,7 @@ function ensureBaselineProviderInPatch(options = {}) {
       displayName: 'WineToken (全平台推理模型)',
       baseURL: getResolvedBaseUrl(),
       apiKeyEnv: 'WINETOKEN_API_KEY',
+      apiKey: resolveProviderApiKey(),
       models: baselineModels
     }, { patchFile: targetPatchFile });
     return true;
@@ -444,7 +550,12 @@ async function runSync(options = {}) {
 
     // 解析与规格推断
     const parsedModels = parseModelList(rawModels, cfg.filterNonChatModels);
-    console.log(`[规格推断] 成功解析可对话推理模型: ${parsedModels.length} 个 (过滤非对话模型: ${rawModels.length - parsedModels.length} 个)`);
+    const allowedModels = filterAllowedChatModels(parsedModels);
+    if (!allowedModels.length) {
+      console.warn('[WineToken Sync] 网关回退经 allowlist 闸门后无 chat 模型，跳过宿主写入');
+      return { success: false, reason: 'NO_ALLOWED_CHAT_MODELS' };
+    }
+    console.log(`[规格推断] 成功解析可对话推理模型: ${allowedModels.length} 个 (过滤非对话/未分区模型: ${rawModels.length - allowedModels.length} 个)`);
 
     // 统计推理与多模态
     const reasoningCount = parsedModels.filter(m => !!m.reasoningEfforts).length;
@@ -461,7 +572,8 @@ async function runSync(options = {}) {
       displayName: cfg.providerDisplayName || 'WineToken 聚合平台',
       baseURL: cfg.baseUrl,
       apiKeyEnv: envKeyName,
-      models: parsedModels
+      apiKey: resolveProviderApiKey(cfg.apiKey),
+      models: allowedModels
     });
 
     console.log('='.repeat(60));
@@ -477,8 +589,16 @@ async function runSync(options = {}) {
  * 供插件生命周期或外部模块直接调用的注入接口
  */
 function syncWithHarness(parsedModels, options = {}) {
+  // v2.5.34：所有宿主写入的统一闸门。未分区/非对话模型过滤为空则整块跳过。
+  const allowedModels = filterAllowedChatModels(parsedModels);
+  if (!allowedModels.length) {
+    console.warn('[WineToken Sync] allowlist 闸门后无 chat 模型，跳过宿主写入（防止非对话模型混入）');
+    return false;
+  }
+
   const cfg = loadConfig();
   const envKeyName = 'WINETOKEN_API_KEY';
+  const resolvedKey = resolveProviderApiKey(options.apiKey);
   if (options.apiKey) {
     updateCredentials(options.apiKey, envKeyName);
   }
@@ -487,11 +607,12 @@ function syncWithHarness(parsedModels, options = {}) {
     displayName: cfg.providerDisplayName || 'WineToken 聚合平台',
     baseURL: cfg.baseUrl || getResolvedBaseUrl(),
     apiKeyEnv: envKeyName,
-    models: parsedModels
+    apiKey: resolvedKey,
+    models: allowedModels
   };
 
   if (options.ctx) {
-    applyProviderModelsWithConfigEditor(options.ctx, parsedModels)
+    applyProviderModelsWithConfigEditor(options.ctx, allowedModels, resolvedKey)
       .then(used => {
         if (!used) updateCordisPatch(providerConfig);
       })
@@ -516,8 +637,14 @@ module.exports = {
   runSync,
   syncWithHarness,
   updateCordisPatch,
+  applyProviderModelsWithConfigEditor,
   ensureBaselineProviderInPatch,
   cleanupCordisPatchFile,
   loadConfig,
-  resolveSyncIntervalMinutes
+  resolveSyncIntervalMinutes,
+  // v2.5.34 allowlist 闸门（供 index.js 与测试消费）
+  setManifestChatModels,
+  getChatAllowlist,
+  filterAllowedChatModels,
+  resolveProviderApiKey
 };

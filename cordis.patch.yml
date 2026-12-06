@@ -72,6 +72,16 @@
               medium: medium
               high: high
               max: max
+          - id: glm-5.3
+            name: glm-5.3
+            contextWindow: 1048576
+            maxTokens: 131072
+            input:
+              - text
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
           - id: glm-5.3-flash
             name: GLM-5.3 Flash
             contextWindow: 1048576
@@ -158,6 +168,17 @@
             name: 腾讯混元 Hy4 Flash
             contextWindow: 1048576
             maxTokens: 65536
+            input:
+              - text
+              - image
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+          - id: kimi-k3
+            name: kimi-k3
+            contextWindow: 1048576
+            maxTokens: 131072
             input:
               - text
               - image

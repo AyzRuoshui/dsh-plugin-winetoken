@@ -1,0 +1,334 @@
+// -*- coding: utf-8 -*-
+/**
+ * v2.5.34 两处问题回归测试（14 用例）。
+ *
+ * 纪律：
+ *  - 客户端侧测试桩严格按真实宿主 makeRequire 建模：只有 11 个 seed word + 已登记包可用，
+ *    相对 require / 裸 fs,path,os 必抛宿主原文 "missed the module table"，绝不用万能 require 桩。
+ *  - 线上 manifest 清单为 2026-12-06 只读拉取 results（chat 28 / image 5 / video 4），
+ *    测试内固化 id 集合，不依赖网络。
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const sync = require('../src/sync.js');
+const index = require('../src/index.js');
+const { getBaselineModels } = require('../src/patch-engine.js');
+const { parseModelList, isNonChatModel } = require('../src/parser.js');
+const {
+  makeHostRequire,
+  HOST_RELATIVE_ERROR
+} = require('./helpers/host-require-stub.cjs');
+
+const LIVE_CHAT_IDS = [
+  'claude-fable-5-2', 'claude-opus-5-5', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
+  'doubao-seed-lite', 'gemini-4-hydrogen', 'gemini-4-neon', 'glm-5.3',
+  'glm-5.3-flash', 'glm-5.4', 'gpt-5.6-luna', 'gpt-6-luna', 'gpt-6.2-astra',
+  'gpt-6.2-sol', 'grok-4.7', 'hy4', 'hy4-flash', 'kimi-k3', 'kimi-k3.1-pro',
+  'mimo-v2.6-flash', 'mimo-v2.6-pro', 'minimax-m3.1-flash', 'minimax-m4',
+  'nemotron-3.5-super-vl', 'qwen-3.8-flash', 'qwen4-max', 'sensenova-6.8-flash', 'step-5'
+];
+const GENERATION_IDS = [
+  'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'grok-imagine-image-2.0',
+  'nano-banana-2.1', 'sensenova-u1.6-lite', 'Kling-V3', 'MiniMax-H3',
+  'grok-imagine-video-1.5', 'omni-1.2-flash'
+];
+const LIVE_IMAGE_IDS = ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'grok-imagine-image-2.0', 'nano-banana-2.1', 'sensenova-u1.6-lite'];
+const LIVE_VIDEO_IDS = ['Kling-V3', 'MiniMax-H3', 'grok-imagine-video-1.5', 'omni-1.2-flash'];
+const LIVE_MANIFEST = {
+  ok: true,
+  updatedAt: 1796563882,
+  chatModels: LIVE_CHAT_IDS.map(id => ({ id, name: id, enabled: true })),
+  imageModels: LIVE_IMAGE_IDS.map(id => ({ id, name: id, enabled: true })),
+  videoModels: LIVE_VIDEO_IDS.map(id => ({ id, name: id, enabled: true }))
+};
+const KEY_SAMPLE = 'sk-v2534-regression-key';
+
+/** 忠实宿主 require：相对 require / 未登记模块必抛原文错误，不做万能兜底。 */
+function makeFaithfulHostRequire() {
+  return makeHostRequire({ seedValues: {} });
+}
+
+/**
+ * 在无顶层 require / window.require 的 VM 沙箱里加载 src/client.js。
+ * 通过 module.exports 取凭据桥与 Manifest 管理器；宿主 require 走忠实桩。
+ */
+function loadClientBridge(opts = {}) {
+  const code = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'client.js'), 'utf8');
+  const store = new Map();
+  const localStorage = {
+    getItem(k) { return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) { store.set(k, String(v)); },
+    removeItem(k) { store.delete(k); },
+    clear() { store.clear(); }
+  };
+  const hostRequire = opts.hostRequire || makeFaithfulHostRequire();
+  const sandbox = {
+    console: { log() {}, warn() {}, error() {} },
+    localStorage,
+    setTimeout: () => ({ unref() {} }),
+    clearTimeout() {},
+    setInterval: () => ({ unref() {} }),
+    clearInterval() {},
+    process: { env: {} },
+    fetch: opts.fetch || (async () => ({ ok: false })),
+    window: {
+      __winetoken_remote_credentials: (opts.credentials === undefined ? null : opts.credentials),
+      __winetoken_provider_config_bridge: (opts.configBridge === undefined ? null : opts.configBridge)
+    },
+    module: { exports: {} }
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  vm.runInNewContext(code, sandbox, { filename: 'src/client.js' });
+  const exported = sandbox.module.exports || {};
+  assert.equal(typeof exported.WineTokenCredentialBridge?.saveKey, 'function', '客户端必须导出凭据桥供回归断言');
+  assert.ok(exported.WineTokenManifestManager, '客户端必须导出 Manifest 管理器');
+  return {
+    bridge: exported.WineTokenCredentialBridge,
+    manager: exported.WineTokenManifestManager,
+    sandbox,
+    localStorage,
+    hostRequire
+  };
+}
+
+function makeConfigEditorCtx(edits) {
+  const editor = {
+    entries: () => [{ options: { id: 'llm-pi-ai' }, fiber: {} }],
+    edit: async (_entry, fn) => { edits.push(fn); }
+  };
+  return { get: (name) => (name === 'configEditor' ? editor : null) };
+}
+
+function tmpPatchFile(tag) {
+  return path.join(os.tmpdir(), `v2534-${tag}-${process.pid}-${Date.now()}.yml`);
+}
+
+function resetAllowlist() {
+  sync.setManifestChatModels([]); // 清空内存 allowlist，回落基线
+}
+
+// ---------------------------------------------------------------------------
+// 问题 1：明文 apiKey 进宿主 provider 配置 / 清除 / 保活 / 误报
+// ---------------------------------------------------------------------------
+
+test('用例1 - saveKey 成功后必须经 configEditor 把明文 apiKey 写进 providers.winetoken', async () => {
+  const setCalls = [];
+  const configBridge = {
+    setApiKey: async (key) => { setCalls.push(key); return { ok: true }; }
+  };
+  const credentials = { set: async () => {}, unset: async () => {} };
+  const { bridge } = loadClientBridge({ credentials, configBridge });
+
+  const res = await bridge.saveKey(KEY_SAMPLE);
+  assert.equal(res.success, true);
+  assert.equal(res.hostReceived, true);
+  assert.equal(res.channel, 'configEditor');
+  assert.deepEqual(setCalls, [KEY_SAMPLE], 'setApiKey 必须以用户填入的 key 调用');
+});
+
+test('用例2 - clearKey 除删 ref 外必须一并删除宿主 provider 配置里的 apiKey', async () => {
+  let cleared = 0;
+  let unsetRef = 0;
+  const configBridge = {
+    clearApiKey: async () => { cleared++; return { ok: true }; }
+  };
+  const credentials = { set: async () => {}, unset: async () => { unsetRef++; } };
+  const { bridge } = loadClientBridge({ credentials, configBridge });
+
+  await bridge.clearKey();
+  assert.equal(cleared, 1, 'clearApiKey 必须被调用一次');
+  assert.equal(unsetRef, 1, 'ref 清除仍须执行');
+});
+
+test('用例3 - 宿主通道全缺失时必须明确标记「本地已存/宿主未收到」，不得伪装成成功', async () => {
+  const hostRequire = makeFaithfulHostRequire();
+  // 先证明桩是忠实的：相对 require 与 fs 都必抛宿主原文错误
+  assert.throws(() => hostRequire('./sync.js'), (e) => e.message.includes(HOST_RELATIVE_ERROR));
+  assert.throws(() => hostRequire('fs'), (e) => e.message.includes(HOST_RELATIVE_ERROR));
+
+  const { bridge, localStorage } = loadClientBridge({
+    credentials: null,
+    configBridge: null,
+    hostRequire
+  });
+  const res = await bridge.saveKey(KEY_SAMPLE);
+  assert.equal(res.success, false, '宿主未收到时绝不能返回 success:true');
+  assert.equal(res.status, 'local-only');
+  assert.equal(res.localSaved, true);
+  assert.equal(res.hostReceived, false);
+  assert.match(res.warning, /本地已保存，宿主未收到密钥/);
+  assert.equal(localStorage.getItem('WINETOKEN_API_KEY'), KEY_SAMPLE, '本地确实已存');
+});
+
+test('用例4 - 明文 apiKey 在 configEditor 与 cordis.patch.yml 两处保活且不被空值覆盖', async () => {
+  resetAllowlist();
+  sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
+  const chatModels = sync.buildManifestModels(LIVE_CHAT_IDS.map(id => ({ id })));
+
+  // configEditor 路径：显式 key 与环境变量解析都能写入
+  const edits = [];
+  await sync.applyProviderModelsWithConfigEditor(makeConfigEditorCtx(edits), chatModels, KEY_SAMPLE);
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0]({ providers: {} }).providers.winetoken.apiKey, KEY_SAMPLE);
+
+  const patched = tmpPatchFile('keepalive');
+  try {
+    sync.updateCordisPatch({ apiKey: KEY_SAMPLE, models: chatModels }, { patchFile: patched });
+    let text = fs.readFileSync(patched, 'utf8');
+    assert.match(text, /apiKey: "sk-v2534-regression-key"/, 'patch 保活第一处必须发射 apiKey');
+
+    // 再跑一次无显式 key 的同步：必须从已有 patch 读回 key，不能被空串清掉
+    sync.updateCordisPatch({ models: chatModels }, { patchFile: patched });
+    text = fs.readFileSync(patched, 'utf8');
+    assert.match(text, /apiKey: "sk-v2534-regression-key"/, '第二次同步后 apiKey 必须仍在');
+
+    // syncWithHarness 走 configEditor 时也带 key
+    const envEdits = [];
+    sync.syncWithHarness(chatModels, { ctx: makeConfigEditorCtx(envEdits), apiKey: KEY_SAMPLE });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(envEdits[0]({ providers: {} }).providers.winetoken.apiKey, KEY_SAMPLE);
+  } finally {
+    try { fs.unlinkSync(patched); } catch (_) {}
+  }
+  sync.setManifestChatModels([]);
+});
+
+// ---------------------------------------------------------------------------
+// 问题 2：宿主 chat 列表 allowlist 闸门 + 基线对齐 + 画布不受影响
+// ---------------------------------------------------------------------------
+
+test('用例5 - parseModelList 必须过滤全部 9 个生成模型，两个点名 id 显式命中黑名单', () => {
+  assert.equal(isNonChatModel('nano-banana-2.1'), true);
+  assert.equal(isNonChatModel('omni-1.2-flash'), true);
+  assert.equal(parseModelList(GENERATION_IDS, true).length, 0);
+  // heuristicInfer 不再伪装：即使绕过 parseModelList 入口也带 nonChat 标注
+  const forced = parseModelList(['nano-banana-2.1', 'omni-1.2-flash'], false);
+  assert.equal(forced.length, 0);
+});
+
+test('用例6 - buildManifestModels 混喂 28 chat + 9 生成模型时只产出 28 个 chat id', () => {
+  const dirty = LIVE_CHAT_IDS.map(id => ({ id })).concat(GENERATION_IDS.map(id => ({ id })));
+  const out = sync.buildManifestModels(dirty);
+  assert.equal(out.length, 28);
+  for (const gen of GENERATION_IDS) {
+    assert.ok(!out.some(m => m.id === gen), `生成模型 ${gen} 严禁混入`);
+  }
+});
+
+test('用例7 - syncWithHarness 的 configEditor payload 只含 allowlist 内的 chat id', async () => {
+  resetAllowlist();
+  sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
+  const dirty = sync.buildManifestModels(LIVE_CHAT_IDS.map(id => ({ id })).concat(GENERATION_IDS.map(id => ({ id }))));
+  const edits = [];
+  sync.syncWithHarness(dirty, { ctx: makeConfigEditorCtx(edits) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(edits.length, 1, '过滤后非空，必须正常写入');
+  const models = edits[0]({ providers: {} }).providers.winetoken.models;
+  assert.equal(models.length, 28);
+  for (const gen of GENERATION_IDS) {
+    assert.ok(!models.some(m => m.id === gen), `宿主列表严禁含 ${gen}`);
+  }
+  sync.setManifestChatModels([]);
+});
+
+test('用例8 - updateCordisPatch 写入临时 patch 后不含任何生成模型 id', () => {
+  resetAllowlist();
+  sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
+  const dirty = LIVE_CHAT_IDS.map(id => ({ id })).concat(GENERATION_IDS.map(id => ({ id })));
+  const patched = tmpPatchFile('gate');
+  try {
+    sync.updateCordisPatch({ models: dirty }, { patchFile: patched });
+    const text = fs.readFileSync(patched, 'utf8');
+    for (const gen of GENERATION_IDS) {
+      assert.ok(!text.includes(`id: ${gen}`), `patch 严禁含 ${gen}`);
+    }
+    assert.equal((text.match(/^\s+- id: /gm) || []).length, 28);
+  } finally {
+    try { fs.unlinkSync(patched); } catch (_) {}
+  }
+  sync.setManifestChatModels([]);
+});
+
+test('用例9 - 网关 /v1/models 回退经闸门过滤为空时整块跳过宿主写入', async () => {
+  resetAllowlist();
+  const origFetch = global.fetch;
+  const edits = [];
+  const ctx = makeConfigEditorCtx(edits);
+  global.fetch = async (url) => {
+    if (String(url).includes('/api/subscription/models/manifest')) return { ok: false };
+    if (String(url).includes('/v1/models')) {
+      return { ok: true, json: async () => ({ data: GENERATION_IDS.concat('ghost-flux-9').map(id => ({ id })) }) };
+    }
+    return { ok: false };
+  };
+  try {
+    await index.backgroundModelSync(KEY_SAMPLE, ctx);
+    assert.equal(edits.length, 0, '生成 id 与未分区 id 必须被闸门拦下，不得触发宿主写入');
+  } finally {
+    global.fetch = origFetch;
+    sync.setManifestChatModels([]);
+  }
+});
+
+test('用例10 - getBaselineModels 必须为 28 个 chat id 且零生成模型', () => {
+  const models = getBaselineModels();
+  assert.equal(models.length, 28);
+  const ids = new Set(models.map(m => m.id));
+  for (const gen of GENERATION_IDS) {
+    assert.ok(!ids.has(gen), `基线严禁含 ${gen}`);
+  }
+  for (const id of ['glm-5.3', 'kimi-k3']) {
+    assert.ok(ids.has(id), `基线必须含线上新增 chat ${id}`);
+  }
+});
+
+test('用例11 - manifest happy path：喂线上 28 个 chatModels 时宿主列表恰为 28', async () => {
+  resetAllowlist();
+  sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
+  const models = sync.buildManifestModels(LIVE_MANIFEST.chatModels);
+  const edits = [];
+  sync.syncWithHarness(models, { ctx: makeConfigEditorCtx(edits) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(edits.length, 1, '合法 manifest 不得被闸门误杀');
+  assert.equal(edits[0]({ providers: {} }).providers.winetoken.models.length, 28);
+  sync.setManifestChatModels([]);
+});
+
+test('用例12 - 闸门生效前后生图/视频下拉仍含 nano-banana-2.1 与 omni-1.2-flash', async () => {
+  const { manager } = loadClientBridge({ fetch: async () => ({ ok: true, json: async () => LIVE_MANIFEST }) });
+  // 闸门生效前：离线兜底表
+  assert.ok(manager.getImageModels().some(m => m.id === 'nano-banana-2.1'));
+  assert.ok(manager.getVideoModels().some(m => m.id === 'omni-1.2-flash'));
+  // 一次 manifest 拉取后：在线映射仍保留
+  await manager.fetchManifest(true);
+  assert.ok(manager.getImageModels().some(m => m.id === 'nano-banana-2.1'));
+  assert.ok(manager.getVideoModels().some(m => m.id === 'omni-1.2-flash'));
+});
+
+test('用例13 - 工坊下拉对齐线上 manifest：imageModels=5、videoModels=4', async () => {
+  const { manager } = loadClientBridge({ fetch: async () => ({ ok: true, json: async () => LIVE_MANIFEST }) });
+  await manager.fetchManifest(true);
+  const snap = manager.getSnapshot();
+  assert.equal(snap.imageModels.length, 5);
+  assert.equal(snap.videoModels.length, 4);
+});
+
+test('用例14 - 宿主文本列表与生图/生视频下拉互斥且都非空', async () => {
+  resetAllowlist();
+  sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
+  const chatIds = new Set(sync.buildManifestModels(LIVE_CHAT_IDS.map(id => ({ id }))).map(m => m.id));
+  const { manager } = loadClientBridge({ fetch: async () => ({ ok: true, json: async () => LIVE_MANIFEST }) });
+  await manager.fetchManifest(true);
+  const genIds = new Set(manager.getImageModels().concat(manager.getVideoModels()).map(m => m.id));
+  assert.ok(chatIds.size > 0);
+  assert.ok(genIds.size > 0);
+  const overlap = [...chatIds].filter(id => genIds.has(id));
+  assert.deepEqual(overlap, [], '两个面不得有交集');
+  sync.setManifestChatModels([]);
+});

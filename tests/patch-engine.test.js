@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 26, '基线模型数量必须严格为 26 个');
+  assert.equal(models.length, 28, '基线模型数量必须严格为 28 个（v2.5.34 对齐线上补 glm-5.3 / kimi-k3）');
 
   const expectedNames = {
     'claude-fable-5-2': 'Claude 5.2 Fable',
@@ -86,6 +86,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
     'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
     'glm-5.4': 'GLM-5.4',
+    'glm-5.3': 'glm-5.3',
     'glm-5.3-flash': 'GLM-5.3 Flash',
     'gpt-6.2-astra': 'GPT-6.2 Astra',
     'gpt-6.2-sol': 'GPT-6.2 Sol',
@@ -94,6 +95,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'grok-4.7': 'Grok 4.7',
     'hy4': '腾讯混元 Hy4',
     'hy4-flash': '腾讯混元 Hy4 Flash',
+    'kimi-k3': 'kimi-k3',
     'kimi-k3.1-pro': 'Kimi K3.1 Pro',
     'mimo-v2.6-flash': 'MiMo V2.6 Flash',
     'mimo-v2.6-pro': 'MiMo V2.6 Pro',
@@ -113,7 +115,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   assert.deepEqual(
     [...modelIds].sort(),
     Object.keys(expectedNames).sort(),
-    '基线模型 ID 集合必须与 26 款预期阵容完全一致'
+    '基线模型 ID 集合必须与 28 款预期阵容完全一致'
   );
 
   for (const m of models) {
@@ -209,7 +211,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
 
 test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码兜底完全一致', () => {
   const fromPatch = getBaselineModels();
-  assert.equal(fromPatch.length, 26);
+  assert.equal(fromPatch.length, 28);
   for (const m of fromPatch) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `基线模型 ${m.id} 名称不应包含括号: ${m.name}`);
   }

@@ -391,6 +391,22 @@
         console.warn('[WineToken] 官方凭据通道写入失败:', remoteError);
       }
 
+      // 3a-2. v2.5.34 方案 A：经宿主 configEditor 把明文 key 写进
+      // providers.winetoken.apiKey（设置页输入框对应字段）。桥由 apply(ctx) 挂载。
+      let providerKeySaved = false;
+      let providerKeyError = '';
+      try {
+        const bridge = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
+        if (bridge && typeof bridge.setApiKey === 'function') {
+          const r = await bridge.setApiKey(trimmed);
+          providerKeySaved = Boolean(r && r.ok);
+          if (!providerKeySaved) providerKeyError = (r && r.reason) || '宿主配置编辑通道拒绝写入';
+        }
+      } catch (e) {
+        providerKeyError = (e && e.message) ? e.message : String(e);
+        console.warn('[WineToken] provider apiKey 写入失败:', providerKeyError);
+      }
+
       // 3b. 直写磁盘 ~/.dsh/.credentials.yaml (旧版桌面端 / Node 集成可用时)
       const nodeRequire = typeof require === 'function' ? require
         : (typeof window !== 'undefined' && window && typeof window.require === 'function' ? window.require : null);
@@ -457,15 +473,26 @@
         } catch (_) {}
       }
 
-      if (remoteSaved || fsWriteSuccess) {
-        return { success: true, channel: remoteSaved ? 'remote' : 'fs' };
+      const hostReceived = Boolean(remoteSaved || fsWriteSuccess || providerKeySaved);
+      if (hostReceived) {
+        return {
+          success: true,
+          channel: providerKeySaved ? 'configEditor' : (remoteSaved ? 'remote' : 'fs'),
+          hostReceived: true
+        };
       }
       if (localSaved) {
-        // 双通道皆不可达：客户端全链路 (工坊/画布/账单/模型清单) 仍已生效
-        const reason = remoteError ? ('凭据服务响应: ' + remoteError) : '当前桌面端未暴露凭据写入通道';
-        return { success: true, partial: true, warning: reason };
+        // v2.5.34：明确区分「本地已存 / 宿主未收到」，绝不把通道缺失伪装成成功。
+        const reason = providerKeyError || remoteError || fsErrorMessage || '当前桌面端未暴露任何凭据写入通道';
+        return {
+          success: false,
+          status: 'local-only',
+          localSaved: true,
+          hostReceived: false,
+          warning: '本地已保存，宿主未收到密钥：' + reason
+        };
       }
-      return { success: false, error: fsErrorMessage || remoteError || '写入失败' };
+      return { success: false, error: fsErrorMessage || remoteError || providerKeyError || '写入失败' };
     },
 
     // 清除凭据
@@ -483,7 +510,13 @@
         const credFace = (typeof window !== 'undefined' && window) ? window.__winetoken_remote_credentials : null;
         if (credFace && typeof credFace.unset === 'function') {
           await credFace.unset('WINETOKEN_API_KEY');
-          return;
+        }
+      } catch (_) {}
+      // v2.5.34 方案 A：一并删除宿主 provider 配置里的 apiKey，杜绝重置后残留旧 key
+      try {
+        const bridge = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
+        if (bridge && typeof bridge.clearApiKey === 'function') {
+          await bridge.clearApiKey();
         }
       } catch (_) {}
       try {
@@ -2376,6 +2409,11 @@ $owner.Dispose()
             }
             const saveRes = await WineTokenCredentialBridge.saveKey(trimmed);
             if (saveRes && saveRes.success === false) {
+              if (saveRes.status === 'local-only') {
+                setStatusTip(saveRes.warning || '本地已保存，宿主未收到密钥，请检查桌面端凭据通道');
+                setTimeout(() => setStatusTip(''), 8000);
+                return;
+              }
               setStatusTip(`保存异常: ${saveRes.error || '写入失败'}`);
               return;
             }
@@ -11487,6 +11525,46 @@ $owner.Dispose()
               window.__winetoken_remote_credentials = null;
             }
 
+            // v2.5.34 方案 A：宿主 configEditor 桥。saveKey/clearKey 经它把明文 key
+            // 写进 / 清出 providers.winetoken.apiKey（设置页输入框对应字段）。
+            // 与 src/sync.js 的 applyProviderModelsWithConfigEditor 走同一条 ctx.get('configEditor') 路径。
+            if (typeof window !== 'undefined') {
+              try {
+                const editor = (ctx && typeof ctx.get === 'function') ? ctx.get('configEditor') : null;
+                const editProvider = async (makeNext) => {
+                  if (!editor || typeof editor.edit !== 'function') {
+                    return { ok: false, reason: '宿主 configEditor 不可用' };
+                  }
+                  const entry = (typeof editor.entries === 'function')
+                    ? (editor.entries().find(e => e && e.options && e.options.id === 'llm-pi-ai') || null)
+                    : null;
+                  if (!entry || !entry.fiber) return { ok: false, reason: '未找到 llm-pi-ai 配置项' };
+                  await editor.edit(entry, (current) => {
+                    const providers = { ...(current.providers || {}) };
+                    providers.winetoken = makeNext(providers.winetoken || {});
+                    return { ...current, providers };
+                  });
+                  return { ok: true };
+                };
+                window.__winetoken_provider_config_bridge = {
+                  setApiKey(key) {
+                    const trimmed = String(key || '').trim();
+                    if (!trimmed) return Promise.resolve({ ok: false, reason: 'Key 不能为空' });
+                    return editProvider(existing => ({ ...existing, apiKey: trimmed }));
+                  },
+                  clearApiKey() {
+                    return editProvider(existing => {
+                      const next = { ...existing };
+                      delete next.apiKey;
+                      return next;
+                    });
+                  }
+                };
+              } catch (_) {
+                window.__winetoken_provider_config_bridge = null;
+              }
+            }
+
             // 1. 状态栏余额与账户中心
             ctx.slots.inject('conversation.composer.dock', function* () {
               yield ctx.slots.register({
@@ -11520,6 +11598,9 @@ $owner.Dispose()
   if (typeof module !== 'undefined') {
     module.exports = {
       updateBilling,
+      // v2.5.34：凭据桥与 Manifest 管理器导出，供回归测试直接断言（浏览器侧行为不变）
+      WineTokenCredentialBridge,
+      WineTokenManifestManager,
       // 服务器入口切换（底部钱包区）
       BASE_ENTRY_PRESETS,
       getBaseEntry,

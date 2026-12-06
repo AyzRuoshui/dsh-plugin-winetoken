@@ -17,7 +17,9 @@ const NON_CHAT_PATTERNS = [
   /minimax-h3/i,       // MiniMax H3 视频生成模型
   /-h3$/i,             // 视频模型变体
   /kling/i,            // 可灵 Kling-V3 视频生成模型
-  /video/i             // 任何显式包含 video 的视频模型
+  /video/i,            // 任何显式包含 video 的视频模型
+  /nano-banana/i,      // Nano Banana 2.1 生图模型（双保险：allowlist 先在 sync.js 闸门拦截）
+  /^omni-1\.2-flash$/i // Omni 1.2 Flash 生视频模型（双保险，锚定全 id 避免误伤 chat）
 ];
 
 // 已知模型的精确规格库（100% 对齐 WineToken 线上生产数据库与离线基线）
@@ -91,6 +93,14 @@ const EXACT_MODEL_SPECS = {
       high: 'high',
       max: 'max'
     }
+  },
+  'glm-5.3': {
+    name: 'glm-5.3',
+    contextWindow: 1048576,
+    maxTokens: 131072,
+    input: ['text'], // 线上 manifest vision=false
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
   },
   'glm-5.3-flash': {
     name: 'GLM-5.3 Flash',
@@ -200,6 +210,14 @@ const EXACT_MODEL_SPECS = {
   },
 
   // 月之暗面 Kimi
+  'kimi-k3': {
+    name: 'kimi-k3',
+    contextWindow: 1048576,
+    maxTokens: 131072,
+    input: ['text', 'image'], // 线上 manifest vision=true
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+  },
   'kimi-k3.1-pro': {
     name: 'Kimi K3.1 Pro',
     contextWindow: 1048576, // 1M 上下文
@@ -353,6 +371,11 @@ function isNonChatModel(modelId) {
  * 启发式推断未知模型规格
  */
 function heuristicInfer(modelId) {
+  // 双保险（显式标注）：非对话模型绝不在此伪装出 chat 规格。
+  // parseModelList 入口已用 isNonChatModel 拦截；此处再拒绝一次，防止未来调用方绕过闸门。
+  if (isNonChatModel(modelId)) {
+    return { name: modelId, contextWindow: 0, maxTokens: 0, input: ['text'], isReasoning: false, nonChat: true };
+  }
   const lower = modelId.toLowerCase();
   
   // 上下文判断
@@ -417,6 +440,7 @@ function parseModelList(rawModels, filterNonChat = true) {
     }
 
     const spec = EXACT_MODEL_SPECS[id] || heuristicInfer(id);
+    if (spec.nonChat) continue; // 显式标注的非对话模型，绝不进入宿主 chat 列表
 
     const modelObj = {
       id: id,
