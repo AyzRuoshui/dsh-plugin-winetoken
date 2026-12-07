@@ -117,7 +117,7 @@ function resetAllowlist() {
 // 问题 1：明文 apiKey 进宿主 provider 配置 / 清除 / 保活 / 误报
 // ---------------------------------------------------------------------------
 
-test('用例1 - saveKey 成功后必须经 configEditor 把明文 apiKey 写进 providers.winetoken', async () => {
+test('用例1 - saveKey 成功后必须经客户端凭据桥把 key 写进 WINETOKEN_API_KEY refs', async () => {
   const setCalls = [];
   const configBridge = {
     setApiKey: async (key) => { setCalls.push(key); return { ok: true }; }
@@ -128,7 +128,7 @@ test('用例1 - saveKey 成功后必须经 configEditor 把明文 apiKey 写进 
   const res = await bridge.saveKey(KEY_SAMPLE);
   assert.equal(res.success, true);
   assert.equal(res.hostReceived, true);
-  assert.equal(res.channel, 'configEditor');
+  assert.equal(res.channel, 'credentials');
   assert.deepEqual(setCalls, [KEY_SAMPLE], 'setApiKey 必须以用户填入的 key 调用');
 });
 
@@ -162,7 +162,10 @@ test('用例3 - 宿主通道全缺失时必须明确标记「本地已存/宿主
   assert.equal(res.status, 'local-only');
   assert.equal(res.localSaved, true);
   assert.equal(res.hostReceived, false);
-  assert.match(res.warning, /本地已保存，宿主未收到密钥/);
+  assert.equal(res.hostKeyStillOld, true);
+  assert.match(res.warning, /宿主仍在用旧密钥/);
+  assert.match(res.warning, /对话不会切换/);
+  assert.equal(res.warning.split('\n').length, 2, '提示必须是两行：现状 + 补救');
   assert.equal(localStorage.getItem('WINETOKEN_API_KEY'), KEY_SAMPLE, '本地确实已存');
 });
 

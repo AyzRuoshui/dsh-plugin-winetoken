@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.2.0)
+ * WineToken DSH Client Module (v2.5.35)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -15,6 +15,9 @@
  *    - 底部状态栏胶囊与工坊顶栏一键弹出原生自适应账户卡片
  *    - Key 安全脱敏、一键复制、内嵌输入框换 Key、即时校验保存与一键重置
  *    - 冷启动 0 秒恢复历史真实余额，告别初始 "--" 白屏闪烁
+ * 6. v2.5.35 账户中心密钥回填修复 (Remote Credentials Bridge)
+ *    - 客户端凭据桥改走 ctx.remote.credentials（configEditor 只在宿主/boot 侧存在）
+ *    - 宿主仍在用旧密钥时如实提示并给出补救动作；清除失败不再静默
  */
 
 (function () {
@@ -391,20 +394,28 @@
         console.warn('[WineToken] 官方凭据通道写入失败:', remoteError);
       }
 
-      // 3a-2. v2.5.34 方案 A：经宿主 configEditor 把明文 key 写进
-      // providers.winetoken.apiKey（设置页输入框对应字段）。桥由 apply(ctx) 挂载。
-      let providerKeySaved = false;
-      let providerKeyError = '';
+      // 3a-2. v2.5.35：客户端凭据桥（ctx.remote.credentials）。桥由 apply(ctx) 挂载，
+      // 每次调用现解析 ctx.remote.credentials，写入 ~/.dsh/.credentials.yaml 的 refs。
+      // 这是客户端侧与宿主 credentials 等价的官方通道（configEditor 只在宿主/boot 侧存在）。
+      let credentialsSaved = false;
+      let credentialsReason = '';
+      let credentialsErrorMessage = '';
       try {
         const bridge = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
         if (bridge && typeof bridge.setApiKey === 'function') {
           const r = await bridge.setApiKey(trimmed);
-          providerKeySaved = Boolean(r && r.ok);
-          if (!providerKeySaved) providerKeyError = (r && r.reason) || '宿主配置编辑通道拒绝写入';
+          credentialsSaved = Boolean(r && r.ok);
+          if (!credentialsSaved) {
+            credentialsReason = (r && r.reason) || 'unknown';
+            credentialsErrorMessage = (r && r.message) || '';
+          }
+        } else {
+          credentialsReason = 'no-bridge';
         }
       } catch (e) {
-        providerKeyError = (e && e.message) ? e.message : String(e);
-        console.warn('[WineToken] provider apiKey 写入失败:', providerKeyError);
+        credentialsReason = 'bridge-threw';
+        credentialsErrorMessage = (e && e.message) ? e.message : String(e);
+        console.warn('[WineToken] 客户端凭据桥写入失败:', credentialsErrorMessage);
       }
 
       // 3b. 直写磁盘 ~/.dsh/.credentials.yaml (旧版桌面端 / Node 集成可用时)
@@ -473,64 +484,119 @@
         } catch (_) {}
       }
 
-      const hostReceived = Boolean(remoteSaved || fsWriteSuccess || providerKeySaved);
+      const hostReceived = Boolean(remoteSaved || fsWriteSuccess || credentialsSaved);
       if (hostReceived) {
         return {
           success: true,
-          channel: providerKeySaved ? 'configEditor' : (remoteSaved ? 'remote' : 'fs'),
-          hostReceived: true
+          channel: credentialsSaved ? 'credentials' : (remoteSaved ? 'remote' : 'fs'),
+          hostReceived: true,
+          hostKeyStillOld: false
         };
       }
       if (localSaved) {
-        // v2.5.34：明确区分「本地已存 / 宿主未收到」，绝不把通道缺失伪装成成功。
-        const reason = providerKeyError || remoteError || fsErrorMessage || '当前桌面端未暴露任何凭据写入通道';
+        // v2.5.35：明确区分「本地已存 / 宿主仍在用旧密钥」。所有宿主通道都失败时
+        // hostKeyStillOld 才为 true；UI 按该字段渲染两行如实提示与补救动作。
+        const reason = credentialsReason
+          || (remoteError ? 'remote-threw' : '')
+          || (fsErrorMessage ? 'fs-failed' : '')
+          || 'no-host-channel';
         return {
           success: false,
           status: 'local-only',
           localSaved: true,
           hostReceived: false,
-          warning: '本地已保存，宿主未收到密钥：' + reason
+          hostKeyStillOld: true,
+          reason,
+          reasonMessage: credentialsErrorMessage || remoteError || fsErrorMessage || '',
+          warning: '本地已保存，但宿主仍在用旧密钥，对话不会切换。\n'
+            + '补救：重启客户端后宿主会重新同步；若仍不生效，请在宿主设置页手动填写 API Key。'
         };
       }
-      return { success: false, error: fsErrorMessage || remoteError || providerKeyError || '写入失败' };
+      return { success: false, error: fsErrorMessage || remoteError || credentialsErrorMessage || credentialsReason || '写入失败' };
     },
 
     // 清除凭据
     async clearKey() {
+      let localCleared = false;
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem('WINETOKEN_API_KEY');
+          localCleared = true;
         }
       } catch (_) {}
       if (typeof process !== 'undefined' && process.env) {
         try { delete process.env.WINETOKEN_API_KEY; } catch (_) {}
       }
       // 优先走 DSH 官方凭据 Remote 通道 (沙箱可用)，失败再尝试直写
+      let remoteCleared = false;
+      let remoteError = '';
       try {
         const credFace = (typeof window !== 'undefined' && window) ? window.__winetoken_remote_credentials : null;
         if (credFace && typeof credFace.unset === 'function') {
           await credFace.unset('WINETOKEN_API_KEY');
+          remoteCleared = true;
         }
-      } catch (_) {}
-      // v2.5.34 方案 A：一并删除宿主 provider 配置里的 apiKey，杜绝重置后残留旧 key
+      } catch (e) {
+        remoteError = (e && e.message) ? e.message : String(e);
+        console.warn('[WineToken] 官方凭据通道清除失败:', remoteError);
+      }
+      // v2.5.35：客户端凭据桥（ctx.remote.credentials）同步 unset。
+      // 失败不许静默 catch —— 必须把 warning 交回 UI 显示。
+      let credentialsCleared = false;
+      let credentialsReason = '';
+      let credentialsErrorMessage = '';
       try {
         const bridge = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
         if (bridge && typeof bridge.clearApiKey === 'function') {
-          await bridge.clearApiKey();
+          const r = await bridge.clearApiKey();
+          credentialsCleared = Boolean(r && r.ok);
+          if (!credentialsCleared) {
+            credentialsReason = (r && r.reason) || 'unknown';
+            credentialsErrorMessage = (r && r.message) || '';
+          }
+        } else {
+          credentialsReason = 'no-bridge';
         }
-      } catch (_) {}
+      } catch (e) {
+        credentialsReason = 'bridge-threw';
+        credentialsErrorMessage = (e && e.message) ? e.message : String(e);
+        console.warn('[WineToken] 客户端凭据桥清除失败:', credentialsErrorMessage);
+      }
+      // 旧版 Node 集成：直接清 ~/.dsh/.credentials.yaml 的 ref
+      let fsCleared = false;
+      let fsErrorMessage = '';
       try {
         const nodeRequire = typeof require === 'function' ? require
           : (typeof window !== 'undefined' && window && typeof window.require === 'function' ? window.require : null);
-        if (!nodeRequire) return;
-        const fs = nodeRequire('fs');
-        const credPath = this.getCredentialsPath();
-        if (credPath && fs.existsSync(credPath)) {
-          let content = fs.readFileSync(credPath, 'utf8');
-          content = content.replace(/(^|\n)[ \t]*WINETOKEN_API_KEY:[^\r\n]*/g, '');
-          fs.writeFileSync(credPath, content, { encoding: 'utf8', mode: 0o600 });
+        if (nodeRequire) {
+          const fs = nodeRequire('fs');
+          const credPath = this.getCredentialsPath();
+          if (credPath && fs.existsSync(credPath)) {
+            let content = fs.readFileSync(credPath, 'utf8');
+            content = content.replace(/(^|\n)[ \t]*WINETOKEN_API_KEY:[^\r\n]*/g, '');
+            fs.writeFileSync(credPath, content, { encoding: 'utf8', mode: 0o600 });
+            fsCleared = true;
+          }
         }
-      } catch (_) {}
+      } catch (e) {
+        fsErrorMessage = (e && e.message) ? e.message : String(e);
+        console.warn('[WineToken] 清除 .credentials.yaml 失败:', fsErrorMessage);
+      }
+      const hostCleared = Boolean(remoteCleared || credentialsCleared || fsCleared);
+      return {
+        success: true,
+        localCleared,
+        hostCleared,
+        hostKeyStillThere: !hostCleared,
+        reason: credentialsReason
+          || (remoteError ? 'remote-threw' : '')
+          || (fsErrorMessage ? 'fs-failed' : '')
+          || (hostCleared ? 'ok' : 'no-host-channel'),
+        reasonMessage: credentialsErrorMessage || remoteError || fsErrorMessage || '',
+        warning: hostCleared
+          ? ''
+          : '本地已清空，但宿主仍保留旧密钥；请重启客户端后重试，或到宿主设置页手动清除 API Key。'
+      };
     }
   };
 
@@ -2409,6 +2475,12 @@ $owner.Dispose()
             }
             const saveRes = await WineTokenCredentialBridge.saveKey(trimmed);
             if (saveRes && saveRes.success === false) {
+              // v2.5.35：按 hostKeyStillOld 字段渲染两行如实提示（本地已存 + 宿主仍用旧密钥 + 补救）。
+              if (saveRes.hostKeyStillOld) {
+                setStatusTip(saveRes.warning || '本地已保存，但宿主仍在用旧密钥，对话不会切换。\n补救：重启客户端后宿主会重新同步；若仍不生效，请在宿主设置页手动填写 API Key。');
+                setTimeout(() => setStatusTip(''), 8000);
+                return;
+              }
               if (saveRes.status === 'local-only') {
                 setStatusTip(saveRes.warning || '本地已保存，宿主未收到密钥，请检查桌面端凭据通道');
                 setTimeout(() => setStatusTip(''), 8000);
@@ -2436,12 +2508,18 @@ $owner.Dispose()
           };
 
           const handleResetKey = async () => {
-            await WineTokenCredentialBridge.clearKey();
+            const clearRes = await WineTokenCredentialBridge.clearKey();
             setCurrentKey(DEFAULT_KEY);
             setKeyInput('');
             setShowKeyInput(true);
             setStatusTip('已清空凭据，正在刷新...');
             await updateBilling();
+            if (clearRes && clearRes.hostKeyStillThere) {
+              // v2.5.35：宿主侧未能清除时必须出声，不再静默吞掉失败。
+              setStatusTip(clearRes.warning || '本地已清空，但宿主仍保留旧密钥；请重启客户端后重试，或到宿主设置页手动清除 API Key。');
+              setTimeout(() => setStatusTip(''), 8000);
+              return;
+            }
             setStatusTip('已恢复未配置状态！');
             setTimeout(() => setStatusTip(''), 3000);
           };
@@ -3004,6 +3082,7 @@ $owner.Dispose()
                 style: {
                   marginTop: '6px',
                   fontSize: '11px',
+                  whiteSpace: 'pre-line',
                   color: statusTip.includes('成功') ? '#22c55e' : '#f59e0b'
                 }
               }, statusTip)
@@ -11525,39 +11604,50 @@ $owner.Dispose()
               window.__winetoken_remote_credentials = null;
             }
 
-            // v2.5.34 方案 A：宿主 configEditor 桥。saveKey/clearKey 经它把明文 key
-            // 写进 / 清出 providers.winetoken.apiKey（设置页输入框对应字段）。
-            // 与 src/sync.js 的 applyProviderModelsWithConfigEditor 走同一条 ctx.get('configEditor') 路径。
+            // v2.5.35：客户端凭据桥改走 ctx.remote.credentials。
+            // configEditor 只在 boot/host 侧 provide，客户端 ctx.get('configEditor')
+            // 恒为 undefined（v2.5.34 的桥结构性不可用）；客户端唯一正解是
+            // ctx.remote.credentials.set('WINETOKEN_API_KEY', key)，写入
+            // ~/.dsh/.credentials.yaml 的 refs，宿主 provider 再按
+            // apiKeyEnv: WINETOKEN_API_KEY 解析新值。
+            // 关键：服务对象必须在每次调用时现解析，不许在 apply 时闭包缓存死。
             if (typeof window !== 'undefined') {
               try {
-                const editor = (ctx && typeof ctx.get === 'function') ? ctx.get('configEditor') : null;
-                const editProvider = async (makeNext) => {
-                  if (!editor || typeof editor.edit !== 'function') {
-                    return { ok: false, reason: '宿主 configEditor 不可用' };
+                const resolveCredentials = () => {
+                  try {
+                    const remote = (ctx && ctx.remote) || null;
+                    return (remote && remote.credentials) || null;
+                  } catch (_) {
+                    return null;
                   }
-                  const entry = (typeof editor.entries === 'function')
-                    ? (editor.entries().find(e => e && e.options && e.options.id === 'llm-pi-ai') || null)
-                    : null;
-                  if (!entry || !entry.fiber) return { ok: false, reason: '未找到 llm-pi-ai 配置项' };
-                  await editor.edit(entry, (current) => {
-                    const providers = { ...(current.providers || {}) };
-                    providers.winetoken = makeNext(providers.winetoken || {});
-                    return { ...current, providers };
-                  });
-                  return { ok: true };
+                };
+                const summarizeError = (e) => {
+                  const raw = (e && e.message) ? String(e.message) : String(e || '');
+                  return raw.length > 200 ? raw.slice(0, 200) + '…' : raw;
+                };
+                const callCredentials = async (method, ref, value) => {
+                  const credentials = resolveCredentials();
+                  if (!credentials) return { ok: false, reason: 'no-remote-credentials' };
+                  if (typeof credentials[method] !== 'function') return { ok: false, reason: 'no-entry' };
+                  try {
+                    if (method === 'set') {
+                      await credentials.set(ref, value);
+                    } else {
+                      await credentials.unset(ref);
+                    }
+                    return { ok: true, reason: 'ok' };
+                  } catch (e) {
+                    return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
+                  }
                 };
                 window.__winetoken_provider_config_bridge = {
                   setApiKey(key) {
                     const trimmed = String(key || '').trim();
-                    if (!trimmed) return Promise.resolve({ ok: false, reason: 'Key 不能为空' });
-                    return editProvider(existing => ({ ...existing, apiKey: trimmed }));
+                    if (!trimmed) return Promise.resolve({ ok: false, reason: 'empty-key' });
+                    return callCredentials('set', 'WINETOKEN_API_KEY', trimmed);
                   },
                   clearApiKey() {
-                    return editProvider(existing => {
-                      const next = { ...existing };
-                      delete next.apiKey;
-                      return next;
-                    });
+                    return callCredentials('unset', 'WINETOKEN_API_KEY');
                   }
                 };
               } catch (_) {

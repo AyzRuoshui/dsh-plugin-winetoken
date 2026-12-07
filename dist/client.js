@@ -11015,18 +11015,25 @@
               remoteError = e && e.message ? e.message : String(e);
               console.warn("[WineToken] \u5B98\u65B9\u51ED\u636E\u901A\u9053\u5199\u5165\u5931\u8D25:", remoteError);
             }
-            let providerKeySaved = false;
-            let providerKeyError = "";
+            let credentialsSaved = false;
+            let credentialsReason = "";
+            let credentialsErrorMessage = "";
             try {
               const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
               if (bridge && typeof bridge.setApiKey === "function") {
                 const r = await bridge.setApiKey(trimmed);
-                providerKeySaved = Boolean(r && r.ok);
-                if (!providerKeySaved) providerKeyError = r && r.reason || "\u5BBF\u4E3B\u914D\u7F6E\u7F16\u8F91\u901A\u9053\u62D2\u7EDD\u5199\u5165";
+                credentialsSaved = Boolean(r && r.ok);
+                if (!credentialsSaved) {
+                  credentialsReason = r && r.reason || "unknown";
+                  credentialsErrorMessage = r && r.message || "";
+                }
+              } else {
+                credentialsReason = "no-bridge";
               }
             } catch (e) {
-              providerKeyError = e && e.message ? e.message : String(e);
-              console.warn("[WineToken] provider apiKey \u5199\u5165\u5931\u8D25:", providerKeyError);
+              credentialsReason = "bridge-threw";
+              credentialsErrorMessage = e && e.message ? e.message : String(e);
+              console.warn("[WineToken] \u5BA2\u6237\u7AEF\u51ED\u636E\u6865\u5199\u5165\u5931\u8D25:", credentialsErrorMessage);
             }
             const nodeRequire = typeof __require === "function" ? __require : typeof window !== "undefined" && window && typeof window.require === "function" ? window.require : null;
             let fsWriteSuccess = false;
@@ -11095,31 +11102,37 @@ refs:
               } catch (_) {
               }
             }
-            const hostReceived = Boolean(remoteSaved || fsWriteSuccess || providerKeySaved);
+            const hostReceived = Boolean(remoteSaved || fsWriteSuccess || credentialsSaved);
             if (hostReceived) {
               return {
                 success: true,
-                channel: providerKeySaved ? "configEditor" : remoteSaved ? "remote" : "fs",
-                hostReceived: true
+                channel: credentialsSaved ? "credentials" : remoteSaved ? "remote" : "fs",
+                hostReceived: true,
+                hostKeyStillOld: false
               };
             }
             if (localSaved) {
-              const reason = providerKeyError || remoteError || fsErrorMessage || "\u5F53\u524D\u684C\u9762\u7AEF\u672A\u66B4\u9732\u4EFB\u4F55\u51ED\u636E\u5199\u5165\u901A\u9053";
+              const reason = credentialsReason || (remoteError ? "remote-threw" : "") || (fsErrorMessage ? "fs-failed" : "") || "no-host-channel";
               return {
                 success: false,
                 status: "local-only",
                 localSaved: true,
                 hostReceived: false,
-                warning: "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u5BBF\u4E3B\u672A\u6536\u5230\u5BC6\u94A5\uFF1A" + reason
+                hostKeyStillOld: true,
+                reason,
+                reasonMessage: credentialsErrorMessage || remoteError || fsErrorMessage || "",
+                warning: "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002"
               };
             }
-            return { success: false, error: fsErrorMessage || remoteError || providerKeyError || "\u5199\u5165\u5931\u8D25" };
+            return { success: false, error: fsErrorMessage || remoteError || credentialsErrorMessage || credentialsReason || "\u5199\u5165\u5931\u8D25" };
           },
           // 清除凭据
           async clearKey() {
+            let localCleared = false;
             try {
               if (typeof localStorage !== "undefined") {
                 localStorage.removeItem("WINETOKEN_API_KEY");
+                localCleared = true;
               }
             } catch (_) {
             }
@@ -11129,32 +11142,66 @@ refs:
               } catch (_) {
               }
             }
+            let remoteCleared = false;
+            let remoteError = "";
             try {
               const credFace = typeof window !== "undefined" && window ? window.__winetoken_remote_credentials : null;
               if (credFace && typeof credFace.unset === "function") {
                 await credFace.unset("WINETOKEN_API_KEY");
+                remoteCleared = true;
               }
-            } catch (_) {
+            } catch (e) {
+              remoteError = e && e.message ? e.message : String(e);
+              console.warn("[WineToken] \u5B98\u65B9\u51ED\u636E\u901A\u9053\u6E05\u9664\u5931\u8D25:", remoteError);
             }
+            let credentialsCleared = false;
+            let credentialsReason = "";
+            let credentialsErrorMessage = "";
             try {
               const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
               if (bridge && typeof bridge.clearApiKey === "function") {
-                await bridge.clearApiKey();
+                const r = await bridge.clearApiKey();
+                credentialsCleared = Boolean(r && r.ok);
+                if (!credentialsCleared) {
+                  credentialsReason = r && r.reason || "unknown";
+                  credentialsErrorMessage = r && r.message || "";
+                }
+              } else {
+                credentialsReason = "no-bridge";
               }
-            } catch (_) {
+            } catch (e) {
+              credentialsReason = "bridge-threw";
+              credentialsErrorMessage = e && e.message ? e.message : String(e);
+              console.warn("[WineToken] \u5BA2\u6237\u7AEF\u51ED\u636E\u6865\u6E05\u9664\u5931\u8D25:", credentialsErrorMessage);
             }
+            let fsCleared = false;
+            let fsErrorMessage = "";
             try {
               const nodeRequire = typeof __require === "function" ? __require : typeof window !== "undefined" && window && typeof window.require === "function" ? window.require : null;
-              if (!nodeRequire) return;
-              const fs = nodeRequire("fs");
-              const credPath = this.getCredentialsPath();
-              if (credPath && fs.existsSync(credPath)) {
-                let content = fs.readFileSync(credPath, "utf8");
-                content = content.replace(/(^|\n)[ \t]*WINETOKEN_API_KEY:[^\r\n]*/g, "");
-                fs.writeFileSync(credPath, content, { encoding: "utf8", mode: 384 });
+              if (nodeRequire) {
+                const fs = nodeRequire("fs");
+                const credPath = this.getCredentialsPath();
+                if (credPath && fs.existsSync(credPath)) {
+                  let content = fs.readFileSync(credPath, "utf8");
+                  content = content.replace(/(^|\n)[ \t]*WINETOKEN_API_KEY:[^\r\n]*/g, "");
+                  fs.writeFileSync(credPath, content, { encoding: "utf8", mode: 384 });
+                  fsCleared = true;
+                }
               }
-            } catch (_) {
+            } catch (e) {
+              fsErrorMessage = e && e.message ? e.message : String(e);
+              console.warn("[WineToken] \u6E05\u9664 .credentials.yaml \u5931\u8D25:", fsErrorMessage);
             }
+            const hostCleared = Boolean(remoteCleared || credentialsCleared || fsCleared);
+            return {
+              success: true,
+              localCleared,
+              hostCleared,
+              hostKeyStillThere: !hostCleared,
+              reason: credentialsReason || (remoteError ? "remote-threw" : "") || (fsErrorMessage ? "fs-failed" : "") || (hostCleared ? "ok" : "no-host-channel"),
+              reasonMessage: credentialsErrorMessage || remoteError || fsErrorMessage || "",
+              warning: hostCleared ? "" : "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u4FDD\u7559\u65E7\u5BC6\u94A5\uFF1B\u8BF7\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u8BD5\uFF0C\u6216\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u6E05\u9664 API Key\u3002"
+            };
           }
         };
         function getKey() {
@@ -12910,6 +12957,11 @@ $owner.Dispose()
                   }
                   const saveRes = await WineTokenCredentialBridge.saveKey(trimmed);
                   if (saveRes && saveRes.success === false) {
+                    if (saveRes.hostKeyStillOld) {
+                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002");
+                      setTimeout(() => setStatusTip(""), 8e3);
+                      return;
+                    }
                     if (saveRes.status === "local-only") {
                       setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u5BBF\u4E3B\u672A\u6536\u5230\u5BC6\u94A5\uFF0C\u8BF7\u68C0\u67E5\u684C\u9762\u7AEF\u51ED\u636E\u901A\u9053");
                       setTimeout(() => setStatusTip(""), 8e3);
@@ -12936,12 +12988,17 @@ $owner.Dispose()
                   }
                 };
                 const handleResetKey = async () => {
-                  await WineTokenCredentialBridge.clearKey();
+                  const clearRes = await WineTokenCredentialBridge.clearKey();
                   setCurrentKey(DEFAULT_KEY);
                   setKeyInput("");
                   setShowKeyInput(true);
                   setStatusTip("\u5DF2\u6E05\u7A7A\u51ED\u636E\uFF0C\u6B63\u5728\u5237\u65B0...");
                   await updateBilling();
+                  if (clearRes && clearRes.hostKeyStillThere) {
+                    setStatusTip(clearRes.warning || "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u4FDD\u7559\u65E7\u5BC6\u94A5\uFF1B\u8BF7\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u8BD5\uFF0C\u6216\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u6E05\u9664 API Key\u3002");
+                    setTimeout(() => setStatusTip(""), 8e3);
+                    return;
+                  }
                   setStatusTip("\u5DF2\u6062\u590D\u672A\u914D\u7F6E\u72B6\u6001\uFF01");
                   setTimeout(() => setStatusTip(""), 3e3);
                 };
@@ -13501,6 +13558,7 @@ $owner.Dispose()
                       style: {
                         marginTop: "6px",
                         fontSize: "11px",
+                        whiteSpace: "pre-line",
                         color: statusTip.includes("\u6210\u529F") ? "#22c55e" : "#f59e0b"
                       }
                     }, statusTip)
@@ -21922,32 +21980,41 @@ ${script}` }
                   }
                   if (typeof window !== "undefined") {
                     try {
-                      const editor = ctx && typeof ctx.get === "function" ? ctx.get("configEditor") : null;
-                      const editProvider = async (makeNext) => {
-                        if (!editor || typeof editor.edit !== "function") {
-                          return { ok: false, reason: "\u5BBF\u4E3B configEditor \u4E0D\u53EF\u7528" };
+                      const resolveCredentials = () => {
+                        try {
+                          const remote = ctx && ctx.remote || null;
+                          return remote && remote.credentials || null;
+                        } catch (_) {
+                          return null;
                         }
-                        const entry = typeof editor.entries === "function" ? editor.entries().find((e) => e && e.options && e.options.id === "llm-pi-ai") || null : null;
-                        if (!entry || !entry.fiber) return { ok: false, reason: "\u672A\u627E\u5230 llm-pi-ai \u914D\u7F6E\u9879" };
-                        await editor.edit(entry, (current) => {
-                          const providers = { ...current.providers || {} };
-                          providers.winetoken = makeNext(providers.winetoken || {});
-                          return { ...current, providers };
-                        });
-                        return { ok: true };
+                      };
+                      const summarizeError = (e) => {
+                        const raw = e && e.message ? String(e.message) : String(e || "");
+                        return raw.length > 200 ? raw.slice(0, 200) + "\u2026" : raw;
+                      };
+                      const callCredentials = async (method, ref, value) => {
+                        const credentials = resolveCredentials();
+                        if (!credentials) return { ok: false, reason: "no-remote-credentials" };
+                        if (typeof credentials[method] !== "function") return { ok: false, reason: "no-entry" };
+                        try {
+                          if (method === "set") {
+                            await credentials.set(ref, value);
+                          } else {
+                            await credentials.unset(ref);
+                          }
+                          return { ok: true, reason: "ok" };
+                        } catch (e) {
+                          return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
+                        }
                       };
                       window.__winetoken_provider_config_bridge = {
                         setApiKey(key) {
                           const trimmed = String(key || "").trim();
-                          if (!trimmed) return Promise.resolve({ ok: false, reason: "Key \u4E0D\u80FD\u4E3A\u7A7A" });
-                          return editProvider((existing) => ({ ...existing, apiKey: trimmed }));
+                          if (!trimmed) return Promise.resolve({ ok: false, reason: "empty-key" });
+                          return callCredentials("set", "WINETOKEN_API_KEY", trimmed);
                         },
                         clearApiKey() {
-                          return editProvider((existing) => {
-                            const next = { ...existing };
-                            delete next.apiKey;
-                            return next;
-                          });
+                          return callCredentials("unset", "WINETOKEN_API_KEY");
                         }
                       };
                     } catch (_) {
