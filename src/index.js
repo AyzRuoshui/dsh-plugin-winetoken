@@ -21,6 +21,21 @@ const inject = ['tools', 'systemPrompt'];
 async function backgroundModelSync(apiKey, ctx = null) {
   try {
     const fs = require('fs');
+
+    // v2.5.36：每轮先把 provider 的字面 key 镜像进 credentials，再重新解析当前 key。
+    // 不再使用 apply 时闭包捕获的旧 apiKey——换 key 后 1 分钟内即可收敛。
+    let currentKey = apiKey;
+    try {
+      const { syncProviderKeyToCredentials } = require('./sync.js');
+      syncProviderKeyToCredentials(ctx);
+      const info = resolveApiKey({ autoAlias: true });
+      if (info && info.apiKey) currentKey = info.apiKey;
+    } catch (_) {}
+    if (!currentKey) {
+      console.log('[WineToken Plugin] 暂无可用密钥，跳过网络同步（定时器/监视器保持安装，保存密钥后自动收敛）。');
+      return;
+    }
+
     // 整站（含清单接口与 /v1/models）都跟随用户在底部钱包区选定的入口。
     const entryOrigin = getEntryOrigin();
     const manifestUrl = entryOrigin + '/api/subscription/models/manifest';
@@ -30,7 +45,7 @@ async function backgroundModelSync(apiKey, ctx = null) {
     // 1. 优先尝试拉取高精度 Manifest (包含精准 tags、上下文、视觉/推理标记与 Super 隔离)
     try {
       const mfRes = await fetch(manifestUrl, {
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: { Authorization: `Bearer ${currentKey}` },
         signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
       });
       if (mfRes.ok) {
@@ -50,7 +65,7 @@ async function backgroundModelSync(apiKey, ctx = null) {
           // v2.5.34：先把线上分区写入 allowlist 闸门，再构建宿主模型（未分区 id 一律不准入）
           setManifestChatModels(mfData.chatModels);
           const models = buildManifestModels(mfData.chatModels);
-          syncWithHarness(models, { quiet: true, apiKey, ctx });
+          syncWithHarness(models, { quiet: true, apiKey: currentKey, ctx });
           console.log(`[WineToken Plugin] Manifest dynamic sync: ${models.length} chat models active.`);
           return;
         }
@@ -64,7 +79,7 @@ async function backgroundModelSync(apiKey, ctx = null) {
       if (cached && cached.ok && Array.isArray(cached.chatModels) && cached.chatModels.length > 0) {
         setManifestChatModels(cached.chatModels);
         const models = buildManifestModels(cached.chatModels);
-        syncWithHarness(models, { quiet: true, apiKey, ctx });
+        syncWithHarness(models, { quiet: true, apiKey: currentKey, ctx });
         console.log(`[WineToken Plugin] Manifest cache fallback: ${models.length} chat models active.`);
         return;
       }
@@ -72,7 +87,7 @@ async function backgroundModelSync(apiKey, ctx = null) {
 
     try {
       const res = await fetch(gatewayUrl, {
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: { Authorization: `Bearer ${currentKey}` },
         signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
       });
       if (!res.ok) return;
@@ -82,7 +97,7 @@ async function backgroundModelSync(apiKey, ctx = null) {
       // v2.5.34：网关 /v1/models 是未分区全量列表，必须过闸门；过滤为空则整块跳过写入。
       const models = filterAllowedChatModels(parseModels(data.data));
       if (models && models.length > 0) {
-        syncWithHarness(models, { quiet: true, apiKey, ctx });
+        syncWithHarness(models, { quiet: true, apiKey: currentKey, ctx });
         console.log(`[WineToken Plugin] Gateway model fallback: ${models.length} reasoning models active.`);
       } else {
         console.warn('[WineToken Plugin] Gateway fallback 经 allowlist 闸门后为空，跳过宿主写入');
@@ -175,20 +190,57 @@ function apply(ctx) {
         });
       }
     }
+
+    // v2.5.36 profile patch 目录监视器：客户端经 remote.settings 写入
+    // cordis.patch.yml 的瞬间就能被宿主感知并镜像，不依赖 1 分钟轮询。
+    // 只在镜像确实 changed 时同步模型；否则 configEditor 每轮重写 patch 会造成自激循环。
+    const profileDir = join(homedir(), '.dsh', 'profiles', 'desktop');
+    let profileDebounce = null;
+    const triggerProfileSync = () => {
+      if (profileDebounce) clearTimeout(profileDebounce);
+      profileDebounce = setTimeout(async () => {
+        try {
+          const { syncProviderKeyToCredentials, runSync } = require('./sync.js');
+          const mirror = syncProviderKeyToCredentials(ctx);
+          if (!mirror.changed) return;
+          const info = resolveApiKey({ autoAlias: true });
+          const currentKey = (info && info.apiKey) || '';
+          if (!currentKey) return;
+          console.log('[WineToken Plugin] 检测到 profile patch 鉴权变更，立即镜像并同步模型...');
+          await runSync({ ctx });
+        } catch (profileErr) {
+          console.warn('[WineToken Plugin] profile patch 变更后的处理失败:', profileErr && profileErr.message);
+        }
+      }, 1800);
+    };
+    if (existsSync(profileDir)) {
+      const profileWatcher = fsWatch.watch(profileDir, { persistent: false }, (eventType, filename) => {
+        if (filename && String(filename).indexOf('cordis.patch.yml') !== -1) {
+          triggerProfileSync();
+        }
+      });
+      profileWatcher.on('error', () => {});
+      if (ctx && typeof ctx.on === 'function') {
+        ctx.on('dispose', () => {
+          try { profileWatcher.close(); } catch (_) {}
+        });
+      }
+    }
   } catch (watchErr) {
-    console.warn('[WineToken Plugin] 凭据监视器初始化失败 (不影响其他功能):', watchErr.message);
+    console.warn('[WineToken Plugin] 凭据/profile 监视器初始化失败 (不影响其他功能):', watchErr.message);
   }
 
   // 3. 统一凭据中枢解析 API Key (兼容 WINETOKEN_API_KEY 与 ZHAIZHU_API_KEY 别名)
   const keyInfo = resolveApiKey({ autoAlias: true });
   const apiKey = keyInfo.apiKey;
 
+  // v2.5.36：定时器无条件安装。开机无 key 的新用户在账户中心保存密钥后，
+  // profile patch 监视器会拉起镜像与同步；不再因为「开机无 key」而永远不装定时器。
   if (!apiKey) {
-    console.log('[WineToken Plugin] 未检测到 API Key，已保底注入 20 个离线基线模型。配置 WINETOKEN_API_KEY 或 ZHAIZHU_API_KEY 即可激活动态 Manifest 同步。');
-    return;
+    console.log('[WineToken Plugin] 未检测到 API Key，已保底注入离线基线模型。定时器与监视器保持安装，账户中心保存密钥后自动收敛。');
+  } else {
+    console.log(`[WineToken Plugin] 成功识别凭据 (来源: ${keyInfo.keyName})，准备启动后台动态模型同步...`);
   }
-
-  console.log(`[WineToken Plugin] 成功识别凭据 (来源: ${keyInfo.keyName})，准备启动后台动态模型同步...`);
 
   // 延后 2 秒在后台静默检查模型 (优先对接 Manifest 热更新中枢，断网自动回退)
   const modelTimer = setTimeout(() => { backgroundModelSync(apiKey, ctx); }, 2000);
@@ -214,6 +266,15 @@ function apply(ctx) {
     } catch (_) {}
   }, 5000);
   timers.push(updateTimer);
+
+  // v2.5.36：apply 末尾立刻做一次镜像，重启后无需等 1 分钟即可把 provider 字面 key
+  // 同步到 credentials，让工具侧与对话侧同 key。
+  try {
+    const { syncProviderKeyToCredentials } = require('./sync.js');
+    syncProviderKeyToCredentials(ctx);
+  } catch (mirrorErr) {
+    console.warn('[WineToken Plugin] apply 末尾镜像失败:', mirrorErr && mirrorErr.message);
+  }
 }
 
 module.exports = { name, inject, apply, backgroundModelSync };

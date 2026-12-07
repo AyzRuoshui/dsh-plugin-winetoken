@@ -61,14 +61,15 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 账户中心密钥回填修复`;
+  const releaseTitle = `Release ${version} - 账户中心密钥改走 Remote Settings`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 修复账户中心保存 API Key 后、宿主对话仍使用旧密钥的问题：现在保存会同步到宿主凭据，重新保存一次即可让新密钥对对话生效
-- 保存提示如实化：若宿主通道全部失败，会明确提示「宿主仍在用旧密钥，对话不会切换」，并给出重启客户端 / 宿主设置页手动填写的补救动作
-- 清除密钥失败不再静默，会在面板给出提示
-- 其余内容与 v2.5.34 一致（聊天模型白名单门、生图/生视频工坊、漫剧画布）
-- 测试：全量测试 262/262 通过（双树一致）
+- 账户中心保存 API Key 改走宿主 remote.settings，直接写入 provider 的字面 apiKey 并移除 apiKeyEnv；宿主侧同步不再覆盖鉴权字段，换 key 后对话与工坊生图/生视频用同一把密钥
+- 保存成功只认「写入成功 + 回读逐字一致 + 无 apiKeyEnv + revision 前进」；回读脱敏时如实降级为 unverified，不报假成功
+- 账户中心打开时校验宿主当前密钥，不一致可一键同步到宿主；清除密钥失败不再静默
+- 模型基线补齐 glm-5.3 / kimi-k3 的 max 档（四档 low/medium/high/max）
+- 其余内容与 v2.5.35 一致（聊天模型白名单门、双账轨资产监控、生图/生视频工坊、漫剧画布）
+- 测试：全量测试双树全绿（具体条数见执行报告）
 
 ---
 

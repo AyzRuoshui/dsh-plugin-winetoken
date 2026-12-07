@@ -10931,6 +10931,13 @@
           return loadSiblingModules(factoryRequire, { force: false }).ready;
         }
         loadSiblingModules(outerRequire);
+        function maskKey(value) {
+          const s = String(value || "");
+          if (!s) return "";
+          if (s.length <= 6) return "******";
+          if (s.length <= 12) return s.slice(0, 2) + "\xB7\xB7\xB7\xB7" + s.slice(-2);
+          return s.slice(0, 7) + "\xB7\xB7\xB7\xB7\xB7\xB7\xB7\xB7" + s.slice(-4);
+        }
         const WineTokenCredentialBridge = {
           getCredentialsPath() {
             try {
@@ -10983,9 +10990,8 @@
             }
             return key;
           },
-          // 全链路即时同步写入 (双向别名同步、严格回读验证与基线模型自愈注入)
-          // 写入通道优先级：① DSH 官方 credentials Remote 服务 (沙箱版唯一正解) ② 直写磁盘 (旧版 Node 集成)
-          // ③ 仅 localStorage 降级 —— 绝不让保存整体失败
+          // 全链路即时同步写入 (v2.5.36：唯一宿主通道 = remote.settings)
+          // 本地即时态写 localStorage / process.env；绝不写 credentials.yaml，绝不用 remote.credentials。
           async saveKey(key) {
             const trimmed = (key || "").trim();
             if (!trimmed) return { success: false, error: "Key \u4E0D\u80FD\u4E3A\u7A7A" };
@@ -11003,130 +11009,45 @@
               } catch (_) {
               }
             }
-            let remoteSaved = false;
-            let remoteError = "";
-            try {
-              const credFace = typeof window !== "undefined" && window ? window.__winetoken_remote_credentials : null;
-              if (credFace && typeof credFace.set === "function") {
-                await credFace.set("WINETOKEN_API_KEY", trimmed);
-                remoteSaved = true;
-              }
-            } catch (e) {
-              remoteError = e && e.message ? e.message : String(e);
-              console.warn("[WineToken] \u5B98\u65B9\u51ED\u636E\u901A\u9053\u5199\u5165\u5931\u8D25:", remoteError);
-            }
-            let credentialsSaved = false;
-            let credentialsReason = "";
-            let credentialsErrorMessage = "";
+            let saved = { ok: false, reason: "no-bridge" };
+            let reasonMessage = "";
             try {
               const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
               if (bridge && typeof bridge.setApiKey === "function") {
-                const r = await bridge.setApiKey(trimmed);
-                credentialsSaved = Boolean(r && r.ok);
-                if (!credentialsSaved) {
-                  credentialsReason = r && r.reason || "unknown";
-                  credentialsErrorMessage = r && r.message || "";
-                }
-              } else {
-                credentialsReason = "no-bridge";
+                saved = await bridge.setApiKey(trimmed);
               }
+              if (saved && !saved.ok) reasonMessage = saved && saved.message || "";
             } catch (e) {
-              credentialsReason = "bridge-threw";
-              credentialsErrorMessage = e && e.message ? e.message : String(e);
-              console.warn("[WineToken] \u5BA2\u6237\u7AEF\u51ED\u636E\u6865\u5199\u5165\u5931\u8D25:", credentialsErrorMessage);
+              saved = { ok: false, reason: "settings-threw", message: e && e.message ? e.message : String(e) };
+              reasonMessage = saved.message;
             }
-            const nodeRequire = typeof __require === "function" ? __require : typeof window !== "undefined" && window && typeof window.require === "function" ? window.require : null;
-            let fsWriteSuccess = false;
-            let fsErrorMessage = "";
-            if (!remoteSaved && nodeRequire) {
-              try {
-                const fs = nodeRequire("fs");
-                const path = nodeRequire("path");
-                const credPath = this.getCredentialsPath();
-                if (credPath) {
-                  const dir = path.dirname(credPath);
-                  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-                  let content = fs.existsSync(credPath) ? fs.readFileSync(credPath, "utf8") : "";
-                  const hasZhaizhu = /(?:^|\n)[ \t]*ZHAIZHU_API_KEY:\s*/.test(content);
-                  const writeOneKey = (rawContent, keyName, val) => {
-                    const keyRegex = new RegExp(`(^|\\n)([ \\t]*${keyName}:\\s*)([^\\r\\n#]*)`, "m");
-                    const emptyRefsRegex = /(^|\n)([ \t]*refs:\s*\{\s*\})/m;
-                    const refsBlockRegex = /(^|\n)([ \t]*refs:\s*(?:\r?\n|$))/m;
-                    if (keyRegex.test(rawContent)) {
-                      return rawContent.replace(keyRegex, `$1  ${keyName}: ${val}`);
-                    } else if (emptyRefsRegex.test(rawContent)) {
-                      return rawContent.replace(emptyRefsRegex, `$1refs:
-  ${keyName}: ${val}`);
-                    } else if (refsBlockRegex.test(rawContent)) {
-                      return rawContent.replace(refsBlockRegex, `$1refs:
-  ${keyName}: ${val}
-`);
-                    } else {
-                      return rawContent.trimEnd() + `
-refs:
-  ${keyName}: ${val}
-`;
-                    }
-                  };
-                  if (!content || !content.trim()) {
-                    content = `version: 1
-records: {}
-refs:
-  WINETOKEN_API_KEY: ${trimmed}
-`;
-                  } else {
-                    content = writeOneKey(content, "WINETOKEN_API_KEY", trimmed);
-                    if (hasZhaizhu) {
-                      content = writeOneKey(content, "ZHAIZHU_API_KEY", trimmed);
-                    }
-                  }
-                  fs.writeFileSync(credPath, content, { encoding: "utf8", mode: 384 });
-                  const verifyContent = fs.readFileSync(credPath, "utf8");
-                  if (verifyContent.includes(trimmed)) {
-                    fsWriteSuccess = true;
-                  } else {
-                    fsErrorMessage = "\u5199\u5165\u51ED\u636E\u6587\u4EF6\u540E\u56DE\u8BFB\u672A\u627E\u5230\u6709\u6548\u5BC6\u94A5";
-                  }
-                }
-              } catch (e) {
-                fsErrorMessage = e.message;
-                console.warn("[WineToken] \u5199\u5165 .credentials.yaml \u5931\u8D25:", e.message);
-              }
-            }
-            if (nodeRequire) {
-              try {
-                const { ensureBaselineProviderInPatch } = nodeRequire("./sync.js");
-                if (typeof ensureBaselineProviderInPatch === "function") {
-                  ensureBaselineProviderInPatch();
-                }
-              } catch (_) {
-              }
-            }
-            const hostReceived = Boolean(remoteSaved || fsWriteSuccess || credentialsSaved);
-            if (hostReceived) {
+            if (saved && saved.ok) {
               return {
                 success: true,
-                channel: credentialsSaved ? "credentials" : remoteSaved ? "remote" : "fs",
+                channel: "settings",
                 hostReceived: true,
-                hostKeyStillOld: false
+                hostKeyStillOld: false,
+                reason: "ok",
+                revision: saved.revision
               };
             }
+            const reason = saved && saved.reason || "no-host-channel";
             if (localSaved) {
-              const reason = credentialsReason || (remoteError ? "remote-threw" : "") || (fsErrorMessage ? "fs-failed" : "") || "no-host-channel";
+              const unverified = Boolean(saved && saved.status === "unverified");
               return {
                 success: false,
-                status: "local-only",
+                status: unverified ? "unverified" : "local-only",
                 localSaved: true,
                 hostReceived: false,
-                hostKeyStillOld: true,
+                hostKeyStillOld: !unverified,
                 reason,
-                reasonMessage: credentialsErrorMessage || remoteError || fsErrorMessage || "",
-                warning: "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002"
+                reasonMessage,
+                warning: unverified ? saved && saved.warning || "\u5BBF\u4E3B\u5DF2\u63A5\u53D7\u5199\u5165\uFF0C\u4F46\u56DE\u8BFB\u88AB\u8131\u654F\uFF0C\u65E0\u6CD5\u6838\u9A8C\u3002\n\u8BF7\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u786E\u8BA4\uFF0C\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u65B0\u4FDD\u5B58\u3002" : "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002"
               };
             }
-            return { success: false, error: fsErrorMessage || remoteError || credentialsErrorMessage || credentialsReason || "\u5199\u5165\u5931\u8D25" };
+            return { success: false, error: reasonMessage || reason };
           },
-          // 清除凭据
+          // 清除凭据：只走 remote.settings 的 cleared 态（apiKey: '' + 无 apiKeyEnv）。
           async clearKey() {
             let localCleared = false;
             try {
@@ -11142,66 +11063,59 @@ refs:
               } catch (_) {
               }
             }
-            let remoteCleared = false;
-            let remoteError = "";
-            try {
-              const credFace = typeof window !== "undefined" && window ? window.__winetoken_remote_credentials : null;
-              if (credFace && typeof credFace.unset === "function") {
-                await credFace.unset("WINETOKEN_API_KEY");
-                remoteCleared = true;
-              }
-            } catch (e) {
-              remoteError = e && e.message ? e.message : String(e);
-              console.warn("[WineToken] \u5B98\u65B9\u51ED\u636E\u901A\u9053\u6E05\u9664\u5931\u8D25:", remoteError);
-            }
-            let credentialsCleared = false;
-            let credentialsReason = "";
-            let credentialsErrorMessage = "";
+            let cleared = { ok: false, reason: "no-bridge" };
+            let reasonMessage = "";
             try {
               const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
               if (bridge && typeof bridge.clearApiKey === "function") {
-                const r = await bridge.clearApiKey();
-                credentialsCleared = Boolean(r && r.ok);
-                if (!credentialsCleared) {
-                  credentialsReason = r && r.reason || "unknown";
-                  credentialsErrorMessage = r && r.message || "";
-                }
-              } else {
-                credentialsReason = "no-bridge";
+                cleared = await bridge.clearApiKey();
               }
+              if (cleared && !cleared.ok) reasonMessage = cleared && cleared.message || "";
             } catch (e) {
-              credentialsReason = "bridge-threw";
-              credentialsErrorMessage = e && e.message ? e.message : String(e);
-              console.warn("[WineToken] \u5BA2\u6237\u7AEF\u51ED\u636E\u6865\u6E05\u9664\u5931\u8D25:", credentialsErrorMessage);
+              cleared = { ok: false, reason: "settings-threw", message: e && e.message ? e.message : String(e) };
+              reasonMessage = cleared.message;
             }
-            let fsCleared = false;
-            let fsErrorMessage = "";
-            try {
-              const nodeRequire = typeof __require === "function" ? __require : typeof window !== "undefined" && window && typeof window.require === "function" ? window.require : null;
-              if (nodeRequire) {
-                const fs = nodeRequire("fs");
-                const credPath = this.getCredentialsPath();
-                if (credPath && fs.existsSync(credPath)) {
-                  let content = fs.readFileSync(credPath, "utf8");
-                  content = content.replace(/(^|\n)[ \t]*WINETOKEN_API_KEY:[^\r\n]*/g, "");
-                  fs.writeFileSync(credPath, content, { encoding: "utf8", mode: 384 });
-                  fsCleared = true;
-                }
-              }
-            } catch (e) {
-              fsErrorMessage = e && e.message ? e.message : String(e);
-              console.warn("[WineToken] \u6E05\u9664 .credentials.yaml \u5931\u8D25:", fsErrorMessage);
-            }
-            const hostCleared = Boolean(remoteCleared || credentialsCleared || fsCleared);
+            const hostCleared = Boolean(cleared && cleared.ok);
             return {
               success: true,
               localCleared,
               hostCleared,
               hostKeyStillThere: !hostCleared,
-              reason: credentialsReason || (remoteError ? "remote-threw" : "") || (fsErrorMessage ? "fs-failed" : "") || (hostCleared ? "ok" : "no-host-channel"),
-              reasonMessage: credentialsErrorMessage || remoteError || fsErrorMessage || "",
+              reason: hostCleared ? "ok" : cleared && cleared.reason || "no-host-channel",
+              reasonMessage,
               warning: hostCleared ? "" : "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u4FDD\u7559\u65E7\u5BC6\u94A5\uFF1B\u8BF7\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u8BD5\uFF0C\u6216\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u6E05\u9664 API Key\u3002"
             };
+          },
+          // 账户中心打开时的持续校验：宿主当前密钥 vs 本地当前密钥（脱敏则跳过，不误报）。
+          async verifyHostKey() {
+            let localKey = "";
+            try {
+              if (typeof localStorage !== "undefined") {
+                localKey = (localStorage.getItem("WINETOKEN_API_KEY") || localStorage.getItem("ZHAIZHU_API_KEY") || "").trim();
+              }
+            } catch (_) {
+            }
+            const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
+            if (!bridge || typeof bridge.readHostKey !== "function") {
+              return { status: "skipped", reason: "no-remote-settings", localKey: maskKey(localKey) };
+            }
+            let host;
+            try {
+              host = await bridge.readHostKey();
+            } catch (e) {
+              return { status: "skipped", reason: "read-threw", localKey: maskKey(localKey) };
+            }
+            if (!host || host.status === "redacted") {
+              return { status: "skipped", reason: "redacted", localKey: maskKey(localKey) };
+            }
+            if (!host.found || host.status === "no-provider" || host.status === "no-settings") {
+              return { status: "skipped", reason: host && host.status ? host.status : "no-winetoken-provider", localKey: maskKey(localKey) };
+            }
+            const local = String(localKey || "").trim();
+            const remote = String(host.apiKey || "").trim();
+            if (!local && !remote) return { status: "ok", reason: "both-empty" };
+            if (local === remote) return { status: "ok", reason: "ok" };
+            return { status: "mismatch", reason: "key-differs", localKey: maskKey(local), hostKey: maskKey(remote) };
           }
         };
         function getKey() {
@@ -12916,11 +12830,27 @@ $owner.Dispose()
                 const [statusTip, setStatusTip] = React.useState("");
                 const [copyTip, setCopyTip] = React.useState(false);
                 const [billing, setBilling] = React.useState({ ...billingState });
+                const [hostMismatch, setHostMismatch] = React.useState(false);
                 const popoverRef = React.useRef(null);
                 React.useEffect(() => {
                   const listener = (b) => setBilling(b);
                   listeners.add(listener);
                   return () => listeners.delete(listener);
+                }, []);
+                React.useEffect(() => {
+                  let alive = true;
+                  try {
+                    Promise.resolve(WineTokenCredentialBridge.verifyHostKey()).then((verify) => {
+                      if (alive && verify && verify.status === "mismatch" && verify.localKey) {
+                        setHostMismatch(true);
+                      }
+                    }).catch(() => {
+                    });
+                  } catch (_) {
+                  }
+                  return () => {
+                    alive = false;
+                  };
                 }, []);
                 React.useEffect(() => {
                   function handleKeyDown(e) {
@@ -12957,17 +12887,22 @@ $owner.Dispose()
                   }
                   const saveRes = await WineTokenCredentialBridge.saveKey(trimmed);
                   if (saveRes && saveRes.success === false) {
+                    if (saveRes.status === "unverified") {
+                      setStatusTip(saveRes.warning || "\u5BBF\u4E3B\u5DF2\u63A5\u53D7\u5199\u5165\uFF0C\u4F46\u56DE\u8BFB\u88AB\u8131\u654F\uFF0C\u65E0\u6CD5\u6838\u9A8C\u3002\n\u8BF7\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u786E\u8BA4\uFF0C\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u65B0\u4FDD\u5B58\u3002");
+                      setTimeout(() => setStatusTip(""), 8e3);
+                      return;
+                    }
                     if (saveRes.hostKeyStillOld) {
                       setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002");
                       setTimeout(() => setStatusTip(""), 8e3);
                       return;
                     }
                     if (saveRes.status === "local-only") {
-                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u5BBF\u4E3B\u672A\u6536\u5230\u5BC6\u94A5\uFF0C\u8BF7\u68C0\u67E5\u684C\u9762\u7AEF\u51ED\u636E\u901A\u9053");
+                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u5BBF\u4E3B\u672A\u6536\u5230\u5BC6\u94A5\uFF0C\u8BF7\u68C0\u67E5\u684C\u9762\u7AEF\u8BBE\u7F6E\u901A\u9053");
                       setTimeout(() => setStatusTip(""), 8e3);
                       return;
                     }
-                    setStatusTip(`\u4FDD\u5B58\u5F02\u5E38: ${saveRes.error || "\u5199\u5165\u5931\u8D25"}`);
+                    setStatusTip(`\u4FDD\u5B58\u5F02\u5E38: ${saveRes.error || saveRes.reason || "\u5199\u5165\u5931\u8D25"}`);
                     return;
                   }
                   setCurrentKey(trimmed);
@@ -13000,6 +12935,18 @@ $owner.Dispose()
                     return;
                   }
                   setStatusTip("\u5DF2\u6062\u590D\u672A\u914D\u7F6E\u72B6\u6001\uFF01");
+                  setTimeout(() => setStatusTip(""), 3e3);
+                };
+                const handleSyncHost = async () => {
+                  if (!currentKey) return;
+                  const saveRes = await WineTokenCredentialBridge.saveKey(currentKey);
+                  if (saveRes && saveRes.success === false) {
+                    setStatusTip(saveRes.warning || "\u540C\u6B65\u5931\u8D25\uFF0C\u5BBF\u4E3B\u53EF\u80FD\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199\u3002");
+                    setTimeout(() => setStatusTip(""), 8e3);
+                    return;
+                  }
+                  setHostMismatch(false);
+                  setStatusTip("\u5DF2\u6210\u529F\u540C\u6B65\u5230\u5BBF\u4E3B\u3002");
                   setTimeout(() => setStatusTip(""), 3e3);
                 };
                 const popoverBase = {
@@ -13561,7 +13508,36 @@ $owner.Dispose()
                         whiteSpace: "pre-line",
                         color: statusTip.includes("\u6210\u529F") ? "#22c55e" : "#f59e0b"
                       }
-                    }, statusTip)
+                    }, statusTip),
+                    // v2.5.36：面板打开时发现宿主与本地密钥不一致，给一键同步入口。
+                    hostMismatch && !showKeyInput && h("div", {
+                      style: {
+                        marginTop: "6px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        fontSize: "11px",
+                        color: "#f59e0b"
+                      }
+                    }, [
+                      h("span", { key: "tip" }, "\u5BBF\u4E3B\u5F53\u524D\u4F7F\u7528\u53E6\u4E00\u628A\u5BC6\u94A5"),
+                      h("button", {
+                        key: "sync",
+                        type: "button",
+                        style: {
+                          background: "transparent",
+                          border: "1px solid #f59e0b",
+                          borderRadius: "4px",
+                          color: "#f59e0b",
+                          fontSize: "11px",
+                          padding: "2px 8px",
+                          cursor: "pointer",
+                          flexShrink: 0
+                        },
+                        onClick: handleSyncHost
+                      }, "\u540C\u6B65\u5230\u5BBF\u4E3B")
+                    ])
                   ]),
                   // 底部操作区
                   h("div", {
@@ -21980,10 +21956,10 @@ ${script}` }
                   }
                   if (typeof window !== "undefined") {
                     try {
-                      const resolveCredentials = () => {
+                      const resolveSettings = () => {
                         try {
                           const remote = ctx && ctx.remote || null;
-                          return remote && remote.credentials || null;
+                          return remote && remote.settings || null;
                         } catch (_) {
                           return null;
                         }
@@ -21992,29 +21968,142 @@ ${script}` }
                         const raw = e && e.message ? String(e.message) : String(e || "");
                         return raw.length > 200 ? raw.slice(0, 200) + "\u2026" : raw;
                       };
-                      const callCredentials = async (method, ref, value) => {
-                        const credentials = resolveCredentials();
-                        if (!credentials) return { ok: false, reason: "no-remote-credentials" };
-                        if (typeof credentials[method] !== "function") return { ok: false, reason: "no-entry" };
-                        try {
-                          if (method === "set") {
-                            await credentials.set(ref, value);
-                          } else {
-                            await credentials.unset(ref);
-                          }
-                          return { ok: true, reason: "ok" };
-                        } catch (e) {
-                          return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
+                      const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+                      const isRedacted = (v) => typeof v === "string" && /^\s*(?:\*{3,}|•{3,}|\[redacted\]|…{2,}|\.{3,})\s*$/i.test(v);
+                      const viewOf = (mutateResult) => mutateResult && mutateResult.value || null;
+                      const providerOf = (view) => {
+                        const value = view && view.value;
+                        return value && value.providers && value.providers.winetoken || null;
+                      };
+                      const pickNamespaceView = (d, ns) => {
+                        if (!d || typeof d !== "object") return null;
+                        if (hasOwn(d, ns)) return d[ns];
+                        if (Array.isArray(d.views)) {
+                          return d.views.find((v) => v && (v.id === ns || v.namespace === ns || v.name === ns)) || null;
                         }
+                        if (Array.isArray(d.namespaces)) {
+                          return d.namespaces.find((v) => v && (v.id === ns || v.namespace === ns || v.name === ns)) || null;
+                        }
+                        if (hasOwn(d, "revision") || hasOwn(d, "value")) return d;
+                        return null;
+                      };
+                      const readLlmPiAi = async (settings) => {
+                        let view = null;
+                        try {
+                          const d = await settings.describe();
+                          view = pickNamespaceView(d, "llm-pi-ai");
+                        } catch (_) {
+                        }
+                        if (!view || !view.value) {
+                          try {
+                            const r = await settings.mutate("llm-pi-ai", [], void 0);
+                            if (r && r.ok) view = viewOf(r);
+                          } catch (_) {
+                          }
+                        }
+                        return view;
+                      };
+                      const isRevisionConflict = (res) => {
+                        const err = res && res.error;
+                        const code = err && (err.code || err.reason || err.name);
+                        return code === "revision-conflict" || code === "CONFLICT" || /conflict|revision|stale/i.test(summarizeError(err));
+                      };
+                      const writeAuth = async (settings, ops) => {
+                        const before = await readLlmPiAi(settings);
+                        const provider = providerOf(before);
+                        if (!provider) return { ok: false, reason: "no-winetoken-provider" };
+                        let res = await settings.mutate("llm-pi-ai", ops, before && before.revision);
+                        if (!res.ok && isRevisionConflict(res)) {
+                          const retry = await readLlmPiAi(settings);
+                          res = await settings.mutate("llm-pi-ai", ops, retry && retry.revision);
+                          if (!res.ok && isRevisionConflict(res)) {
+                            return { ok: false, reason: "revision-conflict", message: summarizeError(res && res.error) };
+                          }
+                        }
+                        if (!res.ok) return { ok: false, reason: "settings-rejected", message: summarizeError(res && res.error) };
+                        const view = viewOf(res) || await readLlmPiAi(settings);
+                        const got = providerOf(view);
+                        if (!got) return { ok: false, reason: "readback-mismatch" };
+                        return { ok: true, before, revision: view && view.revision, provider: got };
                       };
                       window.__winetoken_provider_config_bridge = {
-                        setApiKey(key) {
-                          const trimmed = String(key || "").trim();
-                          if (!trimmed) return Promise.resolve({ ok: false, reason: "empty-key" });
-                          return callCredentials("set", "WINETOKEN_API_KEY", trimmed);
+                        async setApiKey(key) {
+                          try {
+                            const trimmed = String(key || "").trim();
+                            if (!trimmed) return { ok: false, reason: "empty-key" };
+                            const settings = resolveSettings();
+                            if (!settings || typeof settings.mutate !== "function") {
+                              return { ok: false, reason: "no-remote-settings" };
+                            }
+                            const before = await readLlmPiAi(settings);
+                            const provider = providerOf(before);
+                            if (!provider) return { ok: false, reason: "no-winetoken-provider" };
+                            const ops = [
+                              { op: "set", path: ["providers", "winetoken", "apiKey"], value: trimmed }
+                            ];
+                            if (hasOwn(provider, "apiKeyEnv")) {
+                              ops.push({ op: "unset", path: ["providers", "winetoken", "apiKeyEnv"] });
+                            }
+                            const res = await writeAuth(settings, ops);
+                            if (!res.ok) return res;
+                            const got = res.provider;
+                            if (isRedacted(got.apiKey)) {
+                              return {
+                                ok: false,
+                                status: "unverified",
+                                reason: "readback-redacted",
+                                warning: "\u5BBF\u4E3B\u5DF2\u63A5\u53D7\u5199\u5165\uFF0C\u4F46\u56DE\u8BFB\u88AB\u8131\u654F\uFF0C\u65E0\u6CD5\u6838\u9A8C\u3002\n\u8BF7\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u786E\u8BA4\uFF0C\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u65B0\u4FDD\u5B58\u3002"
+                              };
+                            }
+                            if (got.apiKey !== trimmed) return { ok: false, reason: "readback-mismatch" };
+                            if (hasOwn(got, "apiKeyEnv")) return { ok: false, reason: "readback-env-still-present" };
+                            if (typeof res.before.revision === "number" && typeof res.revision === "number" && res.revision <= res.before.revision) {
+                              return { ok: false, reason: "readback-mismatch" };
+                            }
+                            return { ok: true, reason: "ok", revision: res.revision, channel: "settings" };
+                          } catch (e) {
+                            return { ok: false, reason: "settings-threw", message: summarizeError(e) };
+                          }
                         },
-                        clearApiKey() {
-                          return callCredentials("unset", "WINETOKEN_API_KEY");
+                        async clearApiKey() {
+                          try {
+                            const settings = resolveSettings();
+                            if (!settings || typeof settings.mutate !== "function") {
+                              return { ok: false, reason: "no-remote-settings" };
+                            }
+                            const before = await readLlmPiAi(settings);
+                            const provider = providerOf(before);
+                            if (!provider) return { ok: true, reason: "ok" };
+                            const ops = [
+                              { op: "set", path: ["providers", "winetoken", "apiKey"], value: "" }
+                            ];
+                            if (hasOwn(provider, "apiKeyEnv")) {
+                              ops.push({ op: "unset", path: ["providers", "winetoken", "apiKeyEnv"] });
+                            }
+                            const res = await writeAuth(settings, ops);
+                            if (!res.ok) return res;
+                            const got = res.provider;
+                            if (isRedacted(got.apiKey)) return { ok: false, reason: "readback-redacted" };
+                            const keyEmpty = !hasOwn(got, "apiKey") || !String(got.apiKey || "").trim();
+                            if (!keyEmpty || hasOwn(got, "apiKeyEnv")) return { ok: false, reason: "readback-mismatch" };
+                            return { ok: true, reason: "ok" };
+                          } catch (e) {
+                            return { ok: false, reason: "settings-threw", message: summarizeError(e) };
+                          }
+                        },
+                        async readHostKey() {
+                          const settings = resolveSettings();
+                          if (!settings || typeof settings.describe !== "function") return { status: "no-settings" };
+                          const view = await readLlmPiAi(settings);
+                          const provider = providerOf(view);
+                          if (!provider) return { status: "no-provider" };
+                          if (isRedacted(provider.apiKey)) return { status: "redacted", found: true };
+                          return {
+                            status: "ok",
+                            found: true,
+                            apiKey: provider.apiKey == null ? "" : String(provider.apiKey),
+                            hasApiKeyEnv: hasOwn(provider, "apiKeyEnv")
+                          };
                         }
                       };
                     } catch (_) {

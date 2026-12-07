@@ -8,6 +8,7 @@ const path = require('path');
 const os = require('os');
 const https = require('https');
 const http = require('http');
+const crypto = require('crypto');
 
 const {
   DSH_HOME,
@@ -18,7 +19,9 @@ const {
   hasExplicitBaseEntry,
   resolveApiKey,
   saveApiKey,
-  saveCredentialsRef
+  saveCredentialsRef,
+  readCredentialsRefs,
+  deleteCredentialsRef
 } = require('./credentials.js');
 
 const {
@@ -103,6 +106,20 @@ function resolveProviderApiKey(explicit) {
   return '';
 }
 
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** 日志只允许打印 key 长度/sha 前缀，绝不打印原文。 */
+function keyFingerprint(key) {
+  const raw = String(key || '');
+  try {
+    return `len=${raw.length} sha=${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 8)}`;
+  } catch (_) {
+    return `len=${raw.length}`;
+  }
+}
+
 function buildManifestModels(chatModels) {
   return (Array.isArray(chatModels) ? chatModels : [])
     .filter(m => m && typeof m.id === 'string' && m.enabled !== false && !isNonChatModel(m.id))
@@ -133,7 +150,7 @@ function resolveLlmPiAiEntry(ctx) {
   return editor.entries().find(entry => entry && entry.options && entry.options.id === 'llm-pi-ai') || null;
 }
 
-async function applyProviderModelsWithConfigEditor(ctx, models, apiKey) {
+async function applyProviderModelsWithConfigEditor(ctx, models) {
   if (!ctx || typeof ctx.get !== 'function') return false;
   const editor = ctx.get('configEditor');
   const entry = resolveLlmPiAiEntry(ctx);
@@ -149,24 +166,27 @@ async function applyProviderModelsWithConfigEditor(ctx, models, apiKey) {
   const sanitizedModels = allowedModels.map(m =>
     (m && typeof m === 'object' ? { ...m, name: sanitizeModelDisplayName(m.name, m.id) } : m)
   );
-  const key = resolveProviderApiKey(apiKey);
 
+  // v2.5.36：configEditor 只更新模型/基础字段，绝不新增、覆盖或删除鉴权字段。
+  // 第三个参数 apiKey 仅为兼容旧调用点保留，已彻底忽略——旧 key 再也不能冲掉
+  // 客户端经 remote.settings 写入的字面 apiKey。
   await editor.edit(entry, (current) => {
     const providers = { ...(current.providers || {}) };
     const existing = providers.winetoken || {};
-    providers.winetoken = {
+    const next = {
       ...existing,
       displayName: 'WineToken (全平台推理模型)',
       api: 'openai-completions',
       baseURL: getResolvedBaseUrl(),
-      apiKeyEnv: 'WINETOKEN_API_KEY',
-      // v2.5.34 方案 A：明文 key 进宿主 provider 配置。key 为空时不发射该字段，
-      // 让前面的 ...existing 保留原值，绝不被空串覆盖。
-      ...(key ? { apiKey: key } : {}),
       defaultContextWindow: 1000000,
       defaultMaxTokens: 128000,
       models: sanitizedModels
     };
+    // 仅「provider 根本不存在」的首次创建场景用 apiKeyEnv 兜底。
+    if (!Object.keys(existing).length) {
+      next.apiKeyEnv = 'WINETOKEN_API_KEY';
+    }
+    providers.winetoken = next;
     return { ...current, providers };
   });
   return true;
@@ -313,30 +333,104 @@ function writeFileAtomic(targetPath, content) {
   }
 }
 
-/** 从已有 patch 里读取 winetoken provider 的 apiKey，供无显式 key 的同步保活使用。 */
-function readExistingApiKeyFromPatch(content) {
-  if (!content) return '';
+/**
+ * v2.5.36：读取 patch 里 provider 的鉴权形态。
+ * hasApiKey 以「行是否存在」判定，因此 apiKey: "" 的空串也能识别为 cleared 态。
+ */
+function readExistingProviderAuthFromPatch(content, pId = 'winetoken') {
+  const out = { found: false, hasApiKey: false, apiKey: '', hasApiKeyEnv: false, apiKeyEnv: '' };
+  if (!content) return out;
   const lines = content.split(/\r?\n/);
+  const providerRe = new RegExp(`^([ \\t]+)${escapeRegex(pId)}:\\s*$`, 'i');
   let inProvider = false;
   let providerIndent = -1;
   for (const line of lines) {
-    const m = line.match(/^([ \t]+)winetoken:\s*$/i);
+    const m = line.match(providerRe);
     if (m) {
       inProvider = true;
       providerIndent = m[1].length;
+      out.found = true;
       continue;
     }
-    if (inProvider) {
-      const indent = (line.match(/^[ \t]*/) || [''])[0].length;
-      if (line.trim() && indent <= providerIndent) {
-        inProvider = false;
-        continue;
-      }
-      const km = line.match(/^[ \t]+apiKey:\s*['"]?([^'"\r\n#]+)['"]?\s*$/);
-      if (km) return km[1].trim();
+    if (!inProvider) continue;
+    const indent = (line.match(/^[ \t]*/) || [''])[0].length;
+    if (line.trim() && indent <= providerIndent) {
+      inProvider = false;
+      continue;
+    }
+    const km = line.match(/^[ \t]+apiKey:[ \t]*['"]?([^'"\r\n#]*)['"]?[ \t]*$/);
+    if (km) {
+      out.hasApiKey = true;
+      out.apiKey = km[1].trim();
+      continue;
+    }
+    const em = line.match(/^[ \t]+apiKeyEnv:[ \t]*['"]?([^'"\r\n#]*)['"]?[ \t]*$/);
+    if (em) {
+      out.hasApiKeyEnv = true;
+      out.apiKeyEnv = em[1].trim();
     }
   }
-  return '';
+  return out;
+}
+
+/** 兼容旧调用点：只取字面 key 字符串。 */
+function readExistingApiKeyFromPatch(content) {
+  return readExistingProviderAuthFromPatch(content).apiKey;
+}
+
+/** 从宿主 configEditor 条目或 cordis.patch.yml 读出 winetoken provider 当前鉴权形态。 */
+function readWinetokenProviderConfig(ctx) {
+  // 1. 宿主 configEditor 条目（若真机条目暴露 config/value）
+  try {
+    const entry = resolveLlmPiAiEntry(ctx);
+    const cfg = entry && (entry.config || entry.value || (entry.options && entry.options.config));
+    if (cfg && cfg.providers && cfg.providers.winetoken) {
+      const p = cfg.providers.winetoken;
+      return {
+        found: true,
+        hasApiKey: Object.prototype.hasOwnProperty.call(p, 'apiKey'),
+        apiKey: p.apiKey == null ? '' : String(p.apiKey),
+        hasApiKeyEnv: Object.prototype.hasOwnProperty.call(p, 'apiKeyEnv'),
+        apiKeyEnv: p.apiKeyEnv == null ? '' : String(p.apiKeyEnv)
+      };
+    }
+  } catch (_) {}
+
+  // 2. remote.settings 的落盘点：cordis.patch.yml（文本解析，零依赖）
+  try {
+    if (fs.existsSync(CORDIS_PATCH_FILE)) {
+      return readExistingProviderAuthFromPatch(fs.readFileSync(CORDIS_PATCH_FILE, 'utf8'));
+    }
+  } catch (_) {}
+  return null;
+}
+
+/**
+ * v2.5.36 宿主侧镜像：把 provider 的字面 apiKey 同步到 ~/.dsh/.credentials.yaml，
+ * 让工具侧 getApiKey()（走 resolveApiKey）与对话侧用同一把 key。
+ * cleared 态删除 ref；env 态不碰文件。日志只许打印长度/sha 前缀。
+ */
+function syncProviderKeyToCredentials(ctx) {
+  const provider = readWinetokenProviderConfig(ctx);
+  if (!provider || !provider.found) return { mode: 'absent', changed: false };
+  if (!provider.hasApiKey) return { mode: 'env', changed: false };
+
+  const key = String(provider.apiKey || '').trim();
+  const current = readCredentialsRefs().WINETOKEN_API_KEY || '';
+  if (key) {
+    if (key !== current) {
+      saveCredentialsRef('WINETOKEN_API_KEY', key);
+      console.log(`[WineToken Sync] 宿主镜像：字面 key 已写入 credentials (${keyFingerprint(key)})`);
+      return { mode: 'literal', changed: true };
+    }
+    return { mode: 'literal', changed: false };
+  }
+  if (current) {
+    deleteCredentialsRef('WINETOKEN_API_KEY');
+    console.log(`[WineToken Sync] 宿主镜像：cleared 态已删除 credentials ref (旧值 ${keyFingerprint(current)})`);
+    return { mode: 'cleared', changed: true };
+  }
+  return { mode: 'cleared', changed: false };
 }
 
 /**
@@ -368,16 +462,29 @@ function updateCordisPatch(providerConfig, options = {}) {
     return false;
   }
 
+  // v2.5.36：鉴权字段按「patch 里已有的形态」原样保留，宿主解析出的旧 key 不再能覆盖。
+  //  - 字面态（含空串 cleared）：只保留 apiKey，绝不补 apiKeyEnv；
+  //  - env 态：只保留 apiKeyEnv；
+  //  - 两者都没有：保持都没有；
+  //  - 完全没有 provider：首次创建才用 apiKeyEnv 兜底。
+  const existingAuth = readExistingProviderAuthFromPatch(originalContent, providerConfig.id || 'winetoken');
+  let auth;
+  if (!existingAuth.found) {
+    auth = { apiKeyEnv: providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY' };
+  } else if (existingAuth.hasApiKey) {
+    auth = { apiKey: existingAuth.apiKey };
+  } else if (existingAuth.hasApiKeyEnv) {
+    auth = { apiKeyEnv: existingAuth.apiKeyEnv };
+  } else {
+    auth = {};
+  }
+
   const targetConfig = {
     id: providerConfig.id || 'winetoken',
     displayName: providerConfig.displayName || 'WineToken (全平台推理模型)',
     api: 'openai-completions',
     baseURL: providerConfig.baseURL || getResolvedBaseUrl(),
-    apiKeyEnv: providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY',
-    // v2.5.34：保活第二处。无显式 key 时沿用 patch 里已有的值，避免被空串清掉。
-    apiKey: (providerConfig.apiKey && String(providerConfig.apiKey).trim())
-      ? String(providerConfig.apiKey).trim()
-      : readExistingApiKeyFromPatch(originalContent),
+    ...auth,
     defaultContextWindow: providerConfig.defaultContextWindow || 1000000,
     defaultMaxTokens: providerConfig.defaultMaxTokens || 128000,
     models: allowedModels
@@ -428,12 +535,12 @@ function ensureBaselineProviderInPatch(options = {}) {
     }
 
     const baselineModels = getBaselineModels();
+    // v2.5.36：自愈只写模型/基础字段。鉴权形态交给 updateCordisPatch 按 patch 现状保留，
+    // 绝不把 cleared 态写回 apiKeyEnv，也不把宿主旧 key 注入。
     updateCordisPatch({
       id: 'winetoken',
       displayName: 'WineToken (全平台推理模型)',
       baseURL: getResolvedBaseUrl(),
-      apiKeyEnv: 'WINETOKEN_API_KEY',
-      apiKey: resolveProviderApiKey(),
       models: baselineModels
     }, { patchFile: targetPatchFile });
     return true;
@@ -529,6 +636,11 @@ async function runSync(options = {}) {
   console.log('='.repeat(60));
   console.log(`[WineToken 同步引擎] 任务触发时间: ${new Date().toLocaleString()}`);
 
+  // v2.5.36：有 ctx 时先把 provider 字面 key 镜像进 credentials，避免用旧 key 拉模型。
+  if (options && options.ctx) {
+    try { syncProviderKeyToCredentials(options.ctx); } catch (_) {}
+  }
+
   const cfg = loadConfig();
   if (options && options.forceNoKey) {
     cfg.apiKey = '';
@@ -562,17 +674,25 @@ async function runSync(options = {}) {
     const visionCount = parsedModels.filter(m => Array.isArray(m.input) && m.input.includes('image')).length;
     console.log(`[能力统计] 推理/思维链模型: ${reasoningCount} 个 | 多模态视觉模型: ${visionCount} 个`);
 
-    // 1. 更新凭据文件
+    // 1. 更新凭据文件：仅当 provider 不是字面态时才用同步解析出的 key 写 ref。
+    //    字面态（含 cleared）由 syncProviderKeyToCredentials 负责，绝不能被旧 key 覆盖。
     const envKeyName = 'WINETOKEN_API_KEY';
-    updateCredentials(cfg.apiKey, envKeyName);
+    let patchAuth = { found: false, hasApiKey: false };
+    try {
+      if (fs.existsSync(CORDIS_PATCH_FILE)) {
+        patchAuth = readExistingProviderAuthFromPatch(fs.readFileSync(CORDIS_PATCH_FILE, 'utf8'));
+      }
+    } catch (_) {}
+    if (!patchAuth.hasApiKey) {
+      updateCredentials(cfg.apiKey, envKeyName);
+    }
 
-    // 2. 增量更新 cordis.patch.yml
+    // 2. 增量更新 cordis.patch.yml（鉴权形态原样保留，不注入旧 key）
     updateCordisPatch({
       id: cfg.providerId || 'winetoken',
       displayName: cfg.providerDisplayName || 'WineToken 聚合平台',
       baseURL: cfg.baseUrl,
       apiKeyEnv: envKeyName,
-      apiKey: resolveProviderApiKey(cfg.apiKey),
       models: allowedModels
     });
 
@@ -596,23 +716,24 @@ function syncWithHarness(parsedModels, options = {}) {
     return false;
   }
 
+  // v2.5.36：每轮先镜像，再写宿主模型。删掉旧的 updateCredentials(options.apiKey)，
+  // 这是「每分钟用闭包旧 key 重写 credentials」的源头。
+  if (options.ctx) {
+    try { syncProviderKeyToCredentials(options.ctx); } catch (_) {}
+  }
+
   const cfg = loadConfig();
   const envKeyName = 'WINETOKEN_API_KEY';
-  const resolvedKey = resolveProviderApiKey(options.apiKey);
-  if (options.apiKey) {
-    updateCredentials(options.apiKey, envKeyName);
-  }
   const providerConfig = {
     id: cfg.providerId || 'winetoken',
     displayName: cfg.providerDisplayName || 'WineToken 聚合平台',
     baseURL: cfg.baseUrl || getResolvedBaseUrl(),
     apiKeyEnv: envKeyName,
-    apiKey: resolvedKey,
     models: allowedModels
   };
 
   if (options.ctx) {
-    applyProviderModelsWithConfigEditor(options.ctx, allowedModels, resolvedKey)
+    applyProviderModelsWithConfigEditor(options.ctx, allowedModels)
       .then(used => {
         if (!used) updateCordisPatch(providerConfig);
       })
@@ -646,5 +767,10 @@ module.exports = {
   setManifestChatModels,
   getChatAllowlist,
   filterAllowedChatModels,
-  resolveProviderApiKey
+  resolveProviderApiKey,
+  // v2.5.36 宿主侧镜像与鉴权形态解析（供 index.js 与测试消费）
+  readExistingProviderAuthFromPatch,
+  readWinetokenProviderConfig,
+  syncProviderKeyToCredentials,
+  keyFingerprint
 };

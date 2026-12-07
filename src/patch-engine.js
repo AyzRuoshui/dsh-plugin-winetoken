@@ -615,6 +615,7 @@ function inspectPatchState(content) {
     winetokenProviderCount: 0,
     hasEmptyProvidersSkeleton: false,
     winetokenModelCount: 0,
+    hasApiKeyField: false,
     hasRequiredProviderFields: false,
     hasIllegalReasoningEffort: false,
     isCleanSingleWineToken: false
@@ -690,6 +691,9 @@ function inspectPatchState(content) {
     for (const line of lastWinetokenBlockLines) {
       if (/^[ \t]+baseURL:[ \t]*\S+/.test(line)) hasBaseUrl = true;
       if (/^[ \t]+apiKeyEnv:[ \t]*\S+/.test(line)) hasApiKeyEnv = true;
+      // v2.5.36：空串也算字段存在。cleared 态（apiKey: "" 且无 apiKeyEnv）必须被认作干净，
+      // 否则开机自愈会把鉴权字段重写回来。
+      if (/^[ \t]+apiKey:[ \t]*/.test(line)) result.hasApiKeyField = true;
       if (/^[ \t]+reasoningEfforts:[ \t]*$/.test(line)) {
         inEfforts = true;
         effortsIndent = indentOf(line);
@@ -717,7 +721,9 @@ function inspectPatchState(content) {
       }
     }
     result.winetokenModelCount = count;
-    result.hasRequiredProviderFields = hasBaseUrl && hasApiKeyEnv;
+    // v2.5.36：鉴权字段改为可选（literal / cleared / env 三态都合法）。
+    // 只要求 baseURL；否则「只有字面 apiKey」或「cleared 态」会被判不干净并触发自愈重写。
+    result.hasRequiredProviderFields = hasBaseUrl;
   }
 
   result.isCleanSingleWineToken =
@@ -761,15 +767,25 @@ function serializeProviderYaml(providerConfig, indent = '      ') {
     `${indent}${pId}:`,
     `${indent}  displayName: "${(providerConfig.displayName || 'WineToken (全平台推理模型)').replace(/"/g, '\\"')}"`,
     `${indent}  api: ${providerConfig.api || 'openai-completions'}`,
-    `${indent}  baseURL: ${providerConfig.baseURL || getResolvedBaseUrl()}`,
-    `${indent}  apiKeyEnv: ${providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY'}`,
-    // v2.5.34：明文 key 写进宿主 provider 配置（三秋拍板的方案 A），三处保活之一。
-    // 始终发射该行以保证幂等比较稳定；无 key 时为空串，不覆盖读取路径。
-    `${indent}  apiKey: "${String(providerConfig.apiKey || '').replace(/[\r\n]/g, '').replace(/"/g, '\\"')}"`,
+    `${indent}  baseURL: ${providerConfig.baseURL || getResolvedBaseUrl()}`
+  ];
+
+  // v2.5.36：鉴权字段条件发射，绝不替用户做决定。
+  //  - apiKeyEnv：仅显式给出非空值时发射；cleared/literal 态不能再被加回来。
+  //  - apiKey：仅字段存在时发射（允许空串，表示「已显式清除」），字段不存在就保持不存在。
+  if (typeof providerConfig.apiKeyEnv === 'string' && providerConfig.apiKeyEnv.trim()) {
+    lines.push(`${indent}  apiKeyEnv: ${providerConfig.apiKeyEnv}`);
+  }
+  if (Object.prototype.hasOwnProperty.call(providerConfig, 'apiKey')) {
+    const literal = providerConfig.apiKey == null ? '' : providerConfig.apiKey;
+    lines.push(`${indent}  apiKey: "${String(literal).replace(/[\r\n]/g, '').replace(/"/g, '\\"')}"`);
+  }
+
+  lines.push(
     `${indent}  defaultContextWindow: ${providerConfig.defaultContextWindow || 1000000}`,
     `${indent}  defaultMaxTokens: ${providerConfig.defaultMaxTokens || 128000}`,
     `${indent}  models:`
-  ];
+  );
 
   const mIndent = `${indent}    `;
   const models = Array.isArray(providerConfig.models) ? providerConfig.models : [];
@@ -1082,7 +1098,7 @@ function getBaselineModels() {
     { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', contextWindow: 1048576, maxTokens: 393216, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', contextWindow: 1048576, maxTokens: 393216, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.4', name: 'GLM-5.4', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    { id: 'glm-5.3', name: 'glm-5.3', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
+    { id: 'glm-5.3', name: 'glm-5.3', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
@@ -1091,7 +1107,7 @@ function getBaselineModels() {
     { id: 'grok-4.7', name: 'Grok 4.7', contextWindow: 500000, maxTokens: 16384, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'hy4', name: '腾讯混元 Hy4', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'hy4-flash', name: '腾讯混元 Hy4 Flash', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
-    { id: 'kimi-k3', name: 'kimi-k3', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
+    { id: 'kimi-k3', name: 'kimi-k3', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'kimi-k3.1-pro', name: 'Kimi K3.1 Pro', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'mimo-v2.6-flash', name: 'MiMo V2.6 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'mimo-v2.6-pro', name: 'MiMo V2.6 Pro', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },

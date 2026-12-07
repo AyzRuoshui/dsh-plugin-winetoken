@@ -456,3 +456,32 @@ test('PatchEngine - Q1 存量注入块含非法档位时被判不干净且触发
     assert.equal(inspectPatchState(bad).hasIllegalReasoningEffort, true, `含 ${illegal} 必须判非法`);
   }
 });
+
+test('PatchEngine - v2.5.36 基线 glm-5.3 / kimi-k3 四档且与 YAML 一致', () => {
+  const four = { low: 'low', medium: 'medium', high: 'high', max: 'max' };
+  const models = getBaselineModels();
+  for (const id of ['glm-5.3', 'kimi-k3']) {
+    const m = models.find(x => x.id === id);
+    assert.ok(m, `基线必须含 ${id}`);
+    assert.deepEqual(m.reasoningEfforts, four, `${id} 必须四档（含 max）`);
+  }
+});
+
+test('PatchEngine - v2.5.36 serialize 鉴权字段条件发射，inspect 接受 literal/cleared', () => {
+  const base = { id: 'winetoken', baseURL: 'https://www.winetoken.asia/v1', models: [{ id: 'm1', name: 'M1' }] };
+  const absent = serializeProviderYaml(base);
+  assert.ok(!absent.includes('apiKey:'), '字段不存在时不得发射 apiKey');
+  assert.ok(!absent.includes('apiKeyEnv:'), '字段不存在时不得发射 apiKeyEnv');
+
+  const literalCfg = { ...base, apiKey: 'sk-v2536-fake-key-123456' };
+  const literal = serializeProviderYaml(literalCfg);
+  assert.ok(literal.includes('apiKey: "sk-v2536-fake-key-123456"'));
+  assert.ok(!literal.includes('apiKeyEnv:'));
+
+  const clearedCfg = { ...base, apiKey: '' };
+  const cleared = serializeProviderYaml(clearedCfg);
+  assert.ok(cleared.includes('apiKey: ""'), 'cleared 态发射空串');
+
+  assert.equal(inspectPatchState(mergeProviderIntoPatchContent('', literalCfg)).isCleanSingleWineToken, true);
+  assert.equal(inspectPatchState(mergeProviderIntoPatchContent('', clearedCfg)).isCleanSingleWineToken, true);
+});

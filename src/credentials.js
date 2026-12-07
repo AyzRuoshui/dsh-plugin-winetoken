@@ -260,6 +260,44 @@ function saveCredentialsRef(envKeyName, keyValue) {
 }
 
 /**
+ * v2.5.36：从 ~/.dsh/.credentials.yaml 的 refs 块删除一个键 (宿主镜像 cleared 态用)。
+ * 保持原子落盘 + 物理回读校验；删空后写 `refs: {}` 而不是留下空块。
+ */
+function deleteCredentialsRef(envKeyName) {
+  if (!fs.existsSync(CREDENTIALS_FILE)) return false;
+
+  let content = fs.readFileSync(CREDENTIALS_FILE, 'utf8');
+  const escaped = String(envKeyName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const keyRegex = new RegExp(`(^|\\n)[ \\t]*${escaped}:[^\\r\\n#]*`, 'm');
+  if (!keyRegex.test(content)) return false;
+
+  content = content.replace(keyRegex, '$1');
+
+  // refs 块被删空时收敛成 `refs: {}`，避免留下悬空空块。
+  const lines = content.split(/\r?\n/);
+  let refsIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^[ \t]*refs:[ \t]*(?:$|#)/.test(lines[i])) { refsIdx = i; break; }
+  }
+  if (refsIdx !== -1) {
+    let hasChild = false;
+    for (let i = refsIdx + 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      if (/^[ \t]+[a-zA-Z0-9_\-]+:[ \t]*/.test(line)) hasChild = true;
+      break;
+    }
+    if (!hasChild) lines[refsIdx] = 'refs: {}';
+    content = lines.join('\n');
+  }
+
+  fs.writeFileSync(CREDENTIALS_FILE, content, { encoding: 'utf8', mode: 0o600 });
+  const refs = readCredentialsRefs();
+  if (Object.prototype.hasOwnProperty.call(refs, envKeyName)) return false;
+  return true;
+}
+
+/**
  * 保存 API Key 并同步多处与验证
  */
 function saveApiKey(newKey) {
@@ -312,5 +350,6 @@ module.exports = {
   resolveApiKey,
   saveApiKey,
   saveCredentialsRef,
+  deleteCredentialsRef,
   getResolvedBaseUrl
 };

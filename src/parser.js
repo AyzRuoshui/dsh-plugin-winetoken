@@ -100,7 +100,7 @@ const EXACT_MODEL_SPECS = {
     maxTokens: 131072,
     input: ['text'], // 线上 manifest vision=false
     isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
   'glm-5.3-flash': {
     name: 'GLM-5.3 Flash',
@@ -216,7 +216,7 @@ const EXACT_MODEL_SPECS = {
     maxTokens: 131072,
     input: ['text', 'image'], // 线上 manifest vision=true
     isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
   'kimi-k3.1-pro': {
     name: 'Kimi K3.1 Pro',

@@ -122,6 +122,18 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
   }
 });
 
+test('ModelParser - glm-5.3 / kimi-k3 四档（low/medium/high/max），名称与上下文不变', () => {
+  const four = { low: 'low', medium: 'medium', high: 'high', max: 'max' };
+  const parsed = parseModelList(['glm-5.3', 'kimi-k3'], true);
+  assert.equal(parsed.length, 2);
+  for (const m of parsed) {
+    assert.deepEqual(m.reasoningEfforts, four, `${m.id} 必须四档（含 max）`);
+    assert.equal(m.name, m.id, '显示名漂移本单不动');
+    assert.equal(m.contextWindow, 1048576);
+    assert.equal(m.maxTokens, 131072);
+  }
+});
+
 test('ModelParser - 基线注入模型档位仅含宿主允许集', () => {
   const ids = [
     'deepseek-v4-pro', 'deepseek-v4.1-flash', 'claude-fable-5-2'
