@@ -190,11 +190,11 @@ function makeCredentialsStub() {
 // T1–T10
 // ---------------------------------------------------------------------------
 
-test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.37', () => {
+test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.38', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkgPath = path.join(root, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    assert.equal(pkg.version, '2.5.37', `${root}: 版本必须是 2.5.37`);
+    assert.equal(pkg.version, '2.5.38', `${root}: 版本必须是 2.5.38（v2.5.38 随版本升级同步）`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.ok(Array.isArray(inject), `${root}: dsh.client.inject 必须是数组`);
     assert.ok(inject.includes('@deepseek-ai/dsh-client-ui-conversation'), `${root}: 必须保留 conversation`);
@@ -202,10 +202,14 @@ test('T1 inject 声明存在性：两树 package.json 含 conversation + api-rem
   }
 });
 
-test('T2 内部 inject 不回退：真实 apply 路径的模块仍声明 [slots, layout, remote]', () => {
+test('T2 内部 inject 不回退：真实 apply 路径的模块声明 [slots, layout, remote, remote.settings, remote.credentials]', () => {
   const { plugin } = loadClientWithPlugin();
   // vm 沙箱跨 realm 的数组不能与本地数组 deepStrictEqual，按 JSON 字面量比。
-  assert.equal(JSON.stringify(plugin.inject), JSON.stringify(['slots', 'layout', 'remote']));
+  // v2.5.38：运行时 inject 单独列出 remote.settings 与 remote.credentials，缺一即回退到 no-settings。
+  assert.equal(
+    JSON.stringify(plugin.inject),
+    JSON.stringify(['slots', 'layout', 'remote', 'remote.settings', 'remote.credentials'])
+  );
   assert.equal(typeof plugin.apply, 'function');
 });
 

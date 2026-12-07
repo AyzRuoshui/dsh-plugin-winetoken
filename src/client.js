@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.37)
+ * WineToken DSH Client Module (v2.5.38)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -24,6 +24,10 @@
  * 7. v2.5.37 补 dsh-api-remotes inject：全局登记宿主 remote ctx 防双 apply 次序问题；
  *    no-settings 拆成 no-remote-namespace / no-settings；新增 diagnose() 装后探针；
  *    双 apply 下防重复注册 UI。v2.5.36 的写入/回读/宿主镜像逻辑原样不动
+ * 8. v2.5.38 补 remote.settings / remote.credentials 运行时 inject：
+ *    按宿主官方写法在运行时 inject 数组单独列出 remote.settings 与 remote.credentials，
+ *    使账户中心 settings.mutate 存 key 通道、钱包区 base URL 通道在宿主实例化的 ctx 上可用；
+ *    resolveRemote / resolveSettings / resolveCredentials / 全局登记 / diagnose 等逻辑一律不动
  */
 
 (function () {
@@ -11579,7 +11583,7 @@ $owner.Dispose()
         }
 
         return {
-          inject: ['slots', 'layout', 'remote'],
+          inject: ['slots', 'layout', 'remote', 'remote.settings', 'remote.credentials'],
           apply(ctx) {
             // v2.5.37：inject 可能让 apply 被调多次（conversation ctx 无 remote、settings ctx 有 remote）。
             // 计数 + 全局登记有 remote 的那份 ctx，保证桥与次序无关、UI 不重复注册。只登记服务对象，不存 key。

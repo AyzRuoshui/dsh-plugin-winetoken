@@ -61,16 +61,14 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - inject 声明补齐与 Qwen-Audio TTS 非对话拦截`;
+  const releaseTitle = `Release ${version} - 补 remote.settings / remote.credentials 运行时 inject`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 补 \`@deepseek-ai/dsh-api-remotes\` inject 声明（保留 conversation），修复插件拿不到 \`ctx.remote.*\`、账户中心保存/清除对宿主无效的问题
-- 全局登记宿主 remote ctx，双 apply 次序无关；按 (slot name, id) 去重，胶囊/工坊入口/画布各只注册一次
-- 区分 no-remote-namespace（插件未获命名空间）与 no-settings（宿主无数据/形状不兼容），补救动作分开；新增 diagnose() 装后探针
-- 非对话模型黑名单新增 Qwen-Audio TTS 系列模式（\`qwen-audio-x.y-tts-*\`）：该系列 \`-plus/-flash\` 结尾不落 \`-tts$\`，不拦截会混进宿主对话列表冒充对话模型
-- v2.5.36 的回读四条件校验、脱敏降级 unverified、宿主镜像链保持不变
+- 运行时 inject 数组补 \`remote.settings\` / \`remote.credentials\`（包名层 inject 仍为 conversation + api-remotes，不动）：修复宿主只挂 remote 挂载器、未实例化 settings 子服务，导致账户中心存 key 通道返回 no-settings 的问题
+- 钱包区 base URL 通道继续读 \`ctx.remote.credentials\`；diagnose() 装后探针现应返回 settings / settingsMutate / credentials 三项 true
+- 其余逻辑（resolveRemote / resolveSettings / resolveCredentials / 全局登记 / diagnose / v2.5.36 回读四条件与脱敏降级）一律不动
 - 模型基线不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
-- 测试：双树全量各 289/289 全绿（具体条数见执行报告）
+- 测试：双树全量各 292/292 全绿（具体条数见执行报告）
 
 ---
 

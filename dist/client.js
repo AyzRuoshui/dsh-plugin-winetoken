@@ -21952,7 +21952,7 @@ ${script}` }
                 ]);
               }
               return {
-                inject: ["slots", "layout", "remote"],
+                inject: ["slots", "layout", "remote", "remote.settings", "remote.credentials"],
                 apply(ctx) {
                   if (typeof window !== "undefined") {
                     try {
