@@ -13,6 +13,7 @@ const NON_CHAT_PATTERNS = [
   /imagen-3/i,
   /gemini-veo/i,
   /-tts$/i,
+  /qwen-audio-\d\.\d-tts-/i, // Qwen-Audio TTS 系列（-plus/-flash 结尾不落 -tts$，显式拦截）
   /sensenova-u1\.6-lite/i,
   /minimax-h3/i,       // MiniMax H3 视频生成模型
   /-h3$/i,             // 视频模型变体

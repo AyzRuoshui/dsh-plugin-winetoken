@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.36)
+ * WineToken DSH Client Module (v2.5.37)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -21,6 +21,9 @@
  *    - 保存成功只认「写入 ok + 回读逐字一致 + 无 apiKeyEnv + revision 前进」，脱敏则降级 unverified；
  *      宿主仍在用旧密钥时如实提示并给出补救动作，清除失败不再静默
  *    - 账户中心打开时校验宿主当前密钥，不一致可一键同步到宿主
+ * 7. v2.5.37 补 dsh-api-remotes inject：全局登记宿主 remote ctx 防双 apply 次序问题；
+ *    no-settings 拆成 no-remote-namespace / no-settings；新增 diagnose() 装后探针；
+ *    双 apply 下防重复注册 UI。v2.5.36 的写入/回读/宿主镜像逻辑原样不动
  */
 
 (function () {
@@ -419,6 +422,17 @@
       const reason = (saved && saved.reason) || 'no-host-channel';
       if (localSaved) {
         const unverified = Boolean(saved && saved.status === 'unverified');
+        let warning;
+        if (unverified) {
+          warning = (saved && saved.warning) || '宿主已接受写入，但回读被脱敏，无法核验。\n请到宿主设置页确认，或重启客户端后重新保存。';
+        } else if (reason === 'no-remote-namespace') {
+          // v2.5.37：命名空间缺失是「插件没拿到 inject 资格」，补救动作与宿主无数据不同。
+          warning = '本地已保存，但插件未获得宿主 remote 命名空间（inject 可能未生效），对话不会切换。\n'
+            + '补救：检查插件 inject 配置并重载窗口；若仍不生效，请在宿主设置页手动填写 API Key。';
+        } else {
+          warning = '本地已保存，但宿主仍在用旧密钥，对话不会切换。\n'
+            + '补救：重启客户端后宿主会重新同步；若仍不生效，请在宿主设置页手动填写 API Key。';
+        }
         return {
           success: false,
           status: unverified ? 'unverified' : 'local-only',
@@ -427,10 +441,7 @@
           hostKeyStillOld: !unverified,
           reason,
           reasonMessage,
-          warning: unverified
-            ? ((saved && saved.warning) || '宿主已接受写入，但回读被脱敏，无法核验。\n请到宿主设置页确认，或重启客户端后重新保存。')
-            : '本地已保存，但宿主仍在用旧密钥，对话不会切换。\n'
-              + '补救：重启客户端后宿主会重新同步；若仍不生效，请在宿主设置页手动填写 API Key。'
+          warning
         };
       }
       return { success: false, error: reasonMessage || reason };
@@ -463,16 +474,22 @@
       }
 
       const hostCleared = Boolean(cleared && cleared.ok);
+      const reason = hostCleared ? 'ok' : ((cleared && cleared.reason) || 'no-host-channel');
+      let warning = '';
+      if (!hostCleared) {
+        warning = reason === 'no-remote-namespace'
+          ? '本地已清空，但插件未获得宿主 remote 命名空间（inject 可能未生效）。\n'
+            + '补救：检查插件 inject 配置并重载窗口；若仍不生效，请到宿主设置页手动清除 API Key。'
+          : '本地已清空，但宿主仍保留旧密钥；请重启客户端后重试，或到宿主设置页手动清除 API Key。';
+      }
       return {
         success: true,
         localCleared,
         hostCleared,
         hostKeyStillThere: !hostCleared,
-        reason: hostCleared ? 'ok' : ((cleared && cleared.reason) || 'no-host-channel'),
+        reason,
         reasonMessage,
-        warning: hostCleared
-          ? ''
-          : '本地已清空，但宿主仍保留旧密钥；请重启客户端后重试，或到宿主设置页手动清除 API Key。'
+        warning
       };
     },
 
@@ -487,7 +504,7 @@
 
       const bridge = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
       if (!bridge || typeof bridge.readHostKey !== 'function') {
-        return { status: 'skipped', reason: 'no-remote-settings', localKey: maskKey(localKey) };
+        return { status: 'skipped', reason: 'no-remote-namespace', localKey: maskKey(localKey) };
       }
       let host;
       try {
@@ -498,7 +515,9 @@
       if (!host || host.status === 'redacted') {
         return { status: 'skipped', reason: 'redacted', localKey: maskKey(localKey) };
       }
-      if (!host.found || host.status === 'no-provider' || host.status === 'no-settings') {
+      // v2.5.37：no-remote-namespace / no-settings 都归入 skipped，绝不误报 mismatch。
+      if (!host.found || host.status === 'no-provider' || host.status === 'no-settings'
+        || host.status === 'no-remote-namespace') {
         return { status: 'skipped', reason: host && host.status ? host.status : 'no-winetoken-provider', localKey: maskKey(localKey) };
       }
       const local = String(localKey || '').trim();
@@ -11562,6 +11581,33 @@ $owner.Dispose()
         return {
           inject: ['slots', 'layout', 'remote'],
           apply(ctx) {
+            // v2.5.37：inject 可能让 apply 被调多次（conversation ctx 无 remote、settings ctx 有 remote）。
+            // 计数 + 全局登记有 remote 的那份 ctx，保证桥与次序无关、UI 不重复注册。只登记服务对象，不存 key。
+            if (typeof window !== 'undefined') {
+              try {
+                window.__WINETOKEN_APPLY_COUNT__ = (window.__WINETOKEN_APPLY_COUNT__ || 0) + 1;
+              } catch (_) {}
+              try {
+                if (ctx && ctx.remote && (ctx.remote.settings || ctx.remote.credentials)) {
+                  window.__WINETOKEN_REMOTE_CTX__ = ctx.remote;
+                }
+              } catch (_) {}
+            }
+
+            // 双 apply 下按 (slot name, id) 去重，保证胶囊/工坊入口/画布各注册一次。
+            // 定义在 apply 函数作用域，供本函数末尾的 UI 注册使用。
+            const claimSlot = (name, id) => {
+              if (typeof window === 'undefined') return true;
+              try {
+                const key = name + '::' + id;
+                const set = window.__WINETOKEN_SLOTS_REGISTERED__
+                  || (window.__WINETOKEN_SLOTS_REGISTERED__ = Object.create(null));
+                if (set[key]) return false;
+                set[key] = true;
+              } catch (_) {}
+              return true;
+            };
+
             // 暴露全局切换视图句柄
             if (typeof window !== 'undefined') {
               window.__dsh_layout_selectPanel = (panelId) => {
@@ -11583,10 +11629,28 @@ $owner.Dispose()
             // 关键：服务对象必须每次调用现解析，不许在 apply 时闭包缓存死。
             if (typeof window !== 'undefined') {
               try {
+                // v2.5.37：先查全局登记（有 remote 的那次 apply），再回退本次 ctx.remote。
+                // 每次调用现解析，不闭包缓存服务对象。
+                const resolveRemote = () => {
+                  try {
+                    if (typeof window !== 'undefined' && window.__WINETOKEN_REMOTE_CTX__) {
+                      return window.__WINETOKEN_REMOTE_CTX__;
+                    }
+                  } catch (_) {}
+                  try { return (ctx && ctx.remote) || null; } catch (_) { return null; }
+                };
                 const resolveSettings = () => {
                   try {
-                    const remote = (ctx && ctx.remote) || null;
+                    const remote = resolveRemote();
                     return (remote && remote.settings) || null;
+                  } catch (_) {
+                    return null;
+                  }
+                };
+                const resolveCredentials = () => {
+                  try {
+                    const remote = resolveRemote();
+                    return (remote && remote.credentials) || null;
                   } catch (_) {
                     return null;
                   }
@@ -11667,11 +11731,13 @@ $owner.Dispose()
                     try {
                       const trimmed = String(key || '').trim();
                       if (!trimmed) return { ok: false, reason: 'empty-key' };
+                      if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
                       const settings = resolveSettings();
                       if (!settings || typeof settings.mutate !== 'function') {
-                        return { ok: false, reason: 'no-remote-settings' };
+                        return { ok: false, reason: 'no-settings' };
                       }
                       const before = await readLlmPiAi(settings);
+                      if (!before) return { ok: false, reason: 'no-settings' };
                       const provider = providerOf(before);
                       if (!provider) return { ok: false, reason: 'no-winetoken-provider' };
 
@@ -11709,11 +11775,13 @@ $owner.Dispose()
 
                   async clearApiKey() {
                     try {
+                      if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
                       const settings = resolveSettings();
                       if (!settings || typeof settings.mutate !== 'function') {
-                        return { ok: false, reason: 'no-remote-settings' };
+                        return { ok: false, reason: 'no-settings' };
                       }
                       const before = await readLlmPiAi(settings);
+                      if (!before) return { ok: false, reason: 'no-settings' };
                       const provider = providerOf(before);
                       // provider 根本不存在 = 宿主本来就没有 key，清除可直接算成功。
                       if (!provider) return { ok: true, reason: 'ok' };
@@ -11738,9 +11806,12 @@ $owner.Dispose()
                   },
 
                   async readHostKey() {
+                    // v2.5.37：先区分「插件没拿到命名空间」与「宿主无数据/形状不兼容」。
+                    if (!resolveRemote()) return { status: 'no-remote-namespace' };
                     const settings = resolveSettings();
                     if (!settings || typeof settings.describe !== 'function') return { status: 'no-settings' };
                     const view = await readLlmPiAi(settings);
+                    if (!view) return { status: 'no-settings' };
                     const provider = providerOf(view);
                     if (!provider) return { status: 'no-provider' };
                     if (isRedacted(provider.apiKey)) return { status: 'redacted', found: true };
@@ -11750,6 +11821,28 @@ $owner.Dispose()
                       apiKey: provider.apiKey == null ? '' : String(provider.apiKey),
                       hasApiKeyEnv: hasOwn(provider, 'apiKeyEnv')
                     };
+                  },
+
+                  // v2.5.37 装后探针：只返回布尔/枚举与计数，绝不返回任何 key。
+                  diagnose() {
+                    let applyCount = 0;
+                    try {
+                      applyCount = Number((typeof window !== 'undefined' && window.__WINETOKEN_APPLY_COUNT__) || 0) || 0;
+                    } catch (_) {}
+                    const remote = resolveRemote();
+                    const settings = resolveSettings();
+                    let settingsMutate = false;
+                    try { settingsMutate = Boolean(settings && typeof settings.mutate === 'function'); } catch (_) {}
+                    let credentials = false;
+                    try { credentials = Boolean(resolveCredentials()); } catch (_) {}
+                    return {
+                      bridge: true,
+                      remote: Boolean(remote),
+                      settings: Boolean(settings),
+                      settingsMutate,
+                      credentials,
+                      applyCount
+                    };
                   }
                 };
               } catch (_) {
@@ -11757,30 +11850,38 @@ $owner.Dispose()
               }
             }
 
-            // 1. 状态栏余额与账户中心
-            ctx.slots.inject('conversation.composer.dock', function* () {
-              yield ctx.slots.register({
-                name: 'conversation.composer.dock',
-                id: 'winetoken-balance',
-                order: 2
-              }, WineTokenPill);
-            });
+            // v2.5.37：双 apply 时按 (slot name, id) 去重；无 ctx.slots 的那次 apply 自然跳过注册。
+            if (ctx && ctx.slots && typeof ctx.slots.inject === 'function') {
+              // 1. 状态栏余额与账户中心
+              ctx.slots.inject('conversation.composer.dock', function* () {
+                if (!claimSlot('conversation.composer.dock', 'winetoken-balance')) return;
+                yield ctx.slots.register({
+                  name: 'conversation.composer.dock',
+                  id: 'winetoken-balance',
+                  order: 2
+                }, WineTokenPill);
+              });
 
-            // 2. 方案 A：左侧导航栏项 (紧跟在自动化任务 order: 10 的下方)
-            ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-              name: 'sidebar.panellist',
-              id: 'winetoken-studio',
-              order: 20,
-              label: () => '创作工坊'
-            }, StudioNavIcon));
+              // 2. 方案 A：左侧导航栏项 (紧跟在自动化任务 order: 10 的下方)
+              ctx.slots.inject('sidebar.panellist', () => {
+                if (!claimSlot('sidebar.panellist', 'winetoken-studio')) return;
+                return ctx.slots.register({
+                  name: 'sidebar.panellist',
+                  id: 'winetoken-studio',
+                  order: 20,
+                  label: () => '创作工坊'
+                }, StudioNavIcon);
+              });
 
-            // 3. 注册主视图工作台
-            ctx.slots.inject('main', function* () {
-              yield ctx.slots.register({
-                name: 'main',
-                key: 'winetoken-studio'
-              }, StudioPage);
-            });
+              // 3. 注册主视图工作台
+              ctx.slots.inject('main', function* () {
+                if (!claimSlot('main', 'winetoken-studio')) return;
+                yield ctx.slots.register({
+                  name: 'main',
+                  key: 'winetoken-studio'
+                }, StudioPage);
+              });
+            }
           }
         };
       }

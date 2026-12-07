@@ -11034,6 +11034,14 @@
             const reason = saved && saved.reason || "no-host-channel";
             if (localSaved) {
               const unverified = Boolean(saved && saved.status === "unverified");
+              let warning;
+              if (unverified) {
+                warning = saved && saved.warning || "\u5BBF\u4E3B\u5DF2\u63A5\u53D7\u5199\u5165\uFF0C\u4F46\u56DE\u8BFB\u88AB\u8131\u654F\uFF0C\u65E0\u6CD5\u6838\u9A8C\u3002\n\u8BF7\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u786E\u8BA4\uFF0C\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u65B0\u4FDD\u5B58\u3002";
+              } else if (reason === "no-remote-namespace") {
+                warning = "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u63D2\u4EF6\u672A\u83B7\u5F97\u5BBF\u4E3B remote \u547D\u540D\u7A7A\u95F4\uFF08inject \u53EF\u80FD\u672A\u751F\u6548\uFF09\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u68C0\u67E5\u63D2\u4EF6 inject \u914D\u7F6E\u5E76\u91CD\u8F7D\u7A97\u53E3\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002";
+              } else {
+                warning = "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002";
+              }
               return {
                 success: false,
                 status: unverified ? "unverified" : "local-only",
@@ -11042,7 +11050,7 @@
                 hostKeyStillOld: !unverified,
                 reason,
                 reasonMessage,
-                warning: unverified ? saved && saved.warning || "\u5BBF\u4E3B\u5DF2\u63A5\u53D7\u5199\u5165\uFF0C\u4F46\u56DE\u8BFB\u88AB\u8131\u654F\uFF0C\u65E0\u6CD5\u6838\u9A8C\u3002\n\u8BF7\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u786E\u8BA4\uFF0C\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u65B0\u4FDD\u5B58\u3002" : "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u5728\u7528\u65E7\u5BC6\u94A5\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u540C\u6B65\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5728\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u586B\u5199 API Key\u3002"
+                warning
               };
             }
             return { success: false, error: reasonMessage || reason };
@@ -11076,14 +11084,19 @@
               reasonMessage = cleared.message;
             }
             const hostCleared = Boolean(cleared && cleared.ok);
+            const reason = hostCleared ? "ok" : cleared && cleared.reason || "no-host-channel";
+            let warning = "";
+            if (!hostCleared) {
+              warning = reason === "no-remote-namespace" ? "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u63D2\u4EF6\u672A\u83B7\u5F97\u5BBF\u4E3B remote \u547D\u540D\u7A7A\u95F4\uFF08inject \u53EF\u80FD\u672A\u751F\u6548\uFF09\u3002\n\u8865\u6551\uFF1A\u68C0\u67E5\u63D2\u4EF6 inject \u914D\u7F6E\u5E76\u91CD\u8F7D\u7A97\u53E3\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u6E05\u9664 API Key\u3002" : "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u4FDD\u7559\u65E7\u5BC6\u94A5\uFF1B\u8BF7\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u8BD5\uFF0C\u6216\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u6E05\u9664 API Key\u3002";
+            }
             return {
               success: true,
               localCleared,
               hostCleared,
               hostKeyStillThere: !hostCleared,
-              reason: hostCleared ? "ok" : cleared && cleared.reason || "no-host-channel",
+              reason,
               reasonMessage,
-              warning: hostCleared ? "" : "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u4ECD\u4FDD\u7559\u65E7\u5BC6\u94A5\uFF1B\u8BF7\u91CD\u542F\u5BA2\u6237\u7AEF\u540E\u91CD\u8BD5\uFF0C\u6216\u5230\u5BBF\u4E3B\u8BBE\u7F6E\u9875\u624B\u52A8\u6E05\u9664 API Key\u3002"
+              warning
             };
           },
           // 账户中心打开时的持续校验：宿主当前密钥 vs 本地当前密钥（脱敏则跳过，不误报）。
@@ -11097,7 +11110,7 @@
             }
             const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
             if (!bridge || typeof bridge.readHostKey !== "function") {
-              return { status: "skipped", reason: "no-remote-settings", localKey: maskKey(localKey) };
+              return { status: "skipped", reason: "no-remote-namespace", localKey: maskKey(localKey) };
             }
             let host;
             try {
@@ -11108,7 +11121,7 @@
             if (!host || host.status === "redacted") {
               return { status: "skipped", reason: "redacted", localKey: maskKey(localKey) };
             }
-            if (!host.found || host.status === "no-provider" || host.status === "no-settings") {
+            if (!host.found || host.status === "no-provider" || host.status === "no-settings" || host.status === "no-remote-namespace") {
               return { status: "skipped", reason: host && host.status ? host.status : "no-winetoken-provider", localKey: maskKey(localKey) };
             }
             const local = String(localKey || "").trim();
@@ -21942,6 +21955,29 @@ ${script}` }
                 inject: ["slots", "layout", "remote"],
                 apply(ctx) {
                   if (typeof window !== "undefined") {
+                    try {
+                      window.__WINETOKEN_APPLY_COUNT__ = (window.__WINETOKEN_APPLY_COUNT__ || 0) + 1;
+                    } catch (_) {
+                    }
+                    try {
+                      if (ctx && ctx.remote && (ctx.remote.settings || ctx.remote.credentials)) {
+                        window.__WINETOKEN_REMOTE_CTX__ = ctx.remote;
+                      }
+                    } catch (_) {
+                    }
+                  }
+                  const claimSlot = (name, id) => {
+                    if (typeof window === "undefined") return true;
+                    try {
+                      const key = name + "::" + id;
+                      const set = window.__WINETOKEN_SLOTS_REGISTERED__ || (window.__WINETOKEN_SLOTS_REGISTERED__ = /* @__PURE__ */ Object.create(null));
+                      if (set[key]) return false;
+                      set[key] = true;
+                    } catch (_) {
+                    }
+                    return true;
+                  };
+                  if (typeof window !== "undefined") {
                     window.__dsh_layout_selectPanel = (panelId) => {
                       try {
                         ctx.layout.selectPanel(panelId);
@@ -21956,10 +21992,31 @@ ${script}` }
                   }
                   if (typeof window !== "undefined") {
                     try {
+                      const resolveRemote = () => {
+                        try {
+                          if (typeof window !== "undefined" && window.__WINETOKEN_REMOTE_CTX__) {
+                            return window.__WINETOKEN_REMOTE_CTX__;
+                          }
+                        } catch (_) {
+                        }
+                        try {
+                          return ctx && ctx.remote || null;
+                        } catch (_) {
+                          return null;
+                        }
+                      };
                       const resolveSettings = () => {
                         try {
-                          const remote = ctx && ctx.remote || null;
+                          const remote = resolveRemote();
                           return remote && remote.settings || null;
+                        } catch (_) {
+                          return null;
+                        }
+                      };
+                      const resolveCredentials = () => {
+                        try {
+                          const remote = resolveRemote();
+                          return remote && remote.credentials || null;
                         } catch (_) {
                           return null;
                         }
@@ -22031,11 +22088,13 @@ ${script}` }
                           try {
                             const trimmed = String(key || "").trim();
                             if (!trimmed) return { ok: false, reason: "empty-key" };
+                            if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
                             const settings = resolveSettings();
                             if (!settings || typeof settings.mutate !== "function") {
-                              return { ok: false, reason: "no-remote-settings" };
+                              return { ok: false, reason: "no-settings" };
                             }
                             const before = await readLlmPiAi(settings);
+                            if (!before) return { ok: false, reason: "no-settings" };
                             const provider = providerOf(before);
                             if (!provider) return { ok: false, reason: "no-winetoken-provider" };
                             const ops = [
@@ -22067,11 +22126,13 @@ ${script}` }
                         },
                         async clearApiKey() {
                           try {
+                            if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
                             const settings = resolveSettings();
                             if (!settings || typeof settings.mutate !== "function") {
-                              return { ok: false, reason: "no-remote-settings" };
+                              return { ok: false, reason: "no-settings" };
                             }
                             const before = await readLlmPiAi(settings);
+                            if (!before) return { ok: false, reason: "no-settings" };
                             const provider = providerOf(before);
                             if (!provider) return { ok: true, reason: "ok" };
                             const ops = [
@@ -22092,9 +22153,11 @@ ${script}` }
                           }
                         },
                         async readHostKey() {
+                          if (!resolveRemote()) return { status: "no-remote-namespace" };
                           const settings = resolveSettings();
                           if (!settings || typeof settings.describe !== "function") return { status: "no-settings" };
                           const view = await readLlmPiAi(settings);
+                          if (!view) return { status: "no-settings" };
                           const provider = providerOf(view);
                           if (!provider) return { status: "no-provider" };
                           if (isRedacted(provider.apiKey)) return { status: "redacted", found: true };
@@ -22104,31 +22167,66 @@ ${script}` }
                             apiKey: provider.apiKey == null ? "" : String(provider.apiKey),
                             hasApiKeyEnv: hasOwn(provider, "apiKeyEnv")
                           };
+                        },
+                        // v2.5.37 装后探针：只返回布尔/枚举与计数，绝不返回任何 key。
+                        diagnose() {
+                          let applyCount = 0;
+                          try {
+                            applyCount = Number(typeof window !== "undefined" && window.__WINETOKEN_APPLY_COUNT__ || 0) || 0;
+                          } catch (_) {
+                          }
+                          const remote = resolveRemote();
+                          const settings = resolveSettings();
+                          let settingsMutate = false;
+                          try {
+                            settingsMutate = Boolean(settings && typeof settings.mutate === "function");
+                          } catch (_) {
+                          }
+                          let credentials = false;
+                          try {
+                            credentials = Boolean(resolveCredentials());
+                          } catch (_) {
+                          }
+                          return {
+                            bridge: true,
+                            remote: Boolean(remote),
+                            settings: Boolean(settings),
+                            settingsMutate,
+                            credentials,
+                            applyCount
+                          };
                         }
                       };
                     } catch (_) {
                       window.__winetoken_provider_config_bridge = null;
                     }
                   }
-                  ctx.slots.inject("conversation.composer.dock", function* () {
-                    yield ctx.slots.register({
-                      name: "conversation.composer.dock",
-                      id: "winetoken-balance",
-                      order: 2
-                    }, WineTokenPill);
-                  });
-                  ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-                    name: "sidebar.panellist",
-                    id: "winetoken-studio",
-                    order: 20,
-                    label: () => "\u521B\u4F5C\u5DE5\u574A"
-                  }, StudioNavIcon));
-                  ctx.slots.inject("main", function* () {
-                    yield ctx.slots.register({
-                      name: "main",
-                      key: "winetoken-studio"
-                    }, StudioPage);
-                  });
+                  if (ctx && ctx.slots && typeof ctx.slots.inject === "function") {
+                    ctx.slots.inject("conversation.composer.dock", function* () {
+                      if (!claimSlot("conversation.composer.dock", "winetoken-balance")) return;
+                      yield ctx.slots.register({
+                        name: "conversation.composer.dock",
+                        id: "winetoken-balance",
+                        order: 2
+                      }, WineTokenPill);
+                    });
+                    ctx.slots.inject("sidebar.panellist", () => {
+                      if (!claimSlot("sidebar.panellist", "winetoken-studio")) return;
+                      return ctx.slots.register({
+                        name: "sidebar.panellist",
+                        id: "winetoken-studio",
+                        order: 20,
+                        label: () => "\u521B\u4F5C\u5DE5\u574A"
+                      }, StudioNavIcon);
+                    });
+                    ctx.slots.inject("main", function* () {
+                      if (!claimSlot("main", "winetoken-studio")) return;
+                      yield ctx.slots.register({
+                        name: "main",
+                        key: "winetoken-studio"
+                      }, StudioPage);
+                    });
+                  }
                 }
               };
             }

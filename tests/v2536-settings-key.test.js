@@ -221,14 +221,16 @@ test('T2 无 settings：local-only + hostKeyStillOld=true + 两行文案，不�
 
   const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
   assert.equal(r.ok, false);
-  assert.equal(r.reason, 'no-remote-settings');
+  // v2.5.37：no-remote-settings 已拆成 no-remote-namespace / no-settings；
+  // 本用例 ctx.remote 存在但 settings=null，属「宿主无数据/形状不兼容」= no-settings。
+  assert.equal(r.reason, 'no-settings');
 
   const saved = await bridge.saveKey(KEY_SAMPLE);
   assert.equal(saved.success, false);
   assert.equal(saved.status, 'local-only');
   assert.equal(saved.hostReceived, false);
   assert.equal(saved.hostKeyStillOld, true);
-  assert.equal(saved.reason, 'no-remote-settings');
+  assert.equal(saved.reason, 'no-settings');
   assert.match(saved.warning, /宿主仍在用旧密钥/);
   assert.match(saved.warning, /对话不会切换/);
   TwoLineWarning(saved.warning);
@@ -422,7 +424,7 @@ test('T13 dist 产物：含 settings 桥与两行文案，无客户端 configEdi
   }).join('');
   const contains = (token) => code.includes(token) || code.includes(unicodeEscape(token));
   for (const token of [
-    'no-remote-settings', 'settings-rejected', 'settings-threw',
+    'no-remote-namespace', 'no-settings', 'diagnose', 'settings-rejected', 'settings-threw',
     'readback-mismatch', 'readback-env-still-present', 'readback-redacted',
     'hostKeyStillOld', 'hostKeyStillThere', 'verifyHostKey',
     '宿主仍在用旧密钥', '宿主仍保留旧密钥', '回读被脱敏'
