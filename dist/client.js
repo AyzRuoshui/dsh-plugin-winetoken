@@ -10990,8 +10990,8 @@
             }
             return key;
           },
-          // 全链路即时同步写入 (v2.5.40：主通道 = remote.credentials，settings 仅尽力同步)。
-          // 本地即时态写 localStorage / process.env；绝不写 credentials.yaml，绝不动 apiKeyEnv。
+          // 全链路即时同步写入 (v2.5.41：主通道 = settings 字面 key + Node 镜像，creds 只读)。
+          // 本地即时态写 localStorage / process.env；不写 credentials.yaml，apiKeyEnv 指针随主通道一并提交。
           async saveKey(key) {
             const trimmed = (key || "").trim();
             if (!trimmed) return { success: false, error: "Key \u4E0D\u80FD\u4E3A\u7A7A" };
@@ -11018,13 +11018,13 @@
               }
               if (saved && !saved.ok) reasonMessage = saved && saved.message || "";
             } catch (e) {
-              saved = { ok: false, reason: "credentials-threw", message: e && e.message ? e.message : String(e) };
+              saved = { ok: false, reason: "settings-rejected", message: e && e.message ? e.message : String(e) };
               reasonMessage = saved.message;
             }
             if (saved && saved.ok) {
               return {
                 success: true,
-                channel: "credentials",
+                channel: "settings",
                 hostReceived: true,
                 hostKeyStillOld: false,
                 reason: "ok",
@@ -11038,7 +11038,7 @@
               if (reason === "no-remote-namespace") {
                 warning = "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u63D2\u4EF6\u672A\u83B7\u5F97\u5BBF\u4E3B remote \u547D\u540D\u7A7A\u95F4\uFF08inject \u53EF\u80FD\u672A\u751F\u6548\uFF09\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u68C0\u67E5\u63D2\u4EF6 inject \u914D\u7F6E\u5E76\u91CD\u8F7D\u7A97\u53E3\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002";
               } else {
-                warning = "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u51ED\u636E\u901A\u9053\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002";
+                warning = "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u914D\u7F6E\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002";
               }
               return {
                 success: false,
@@ -11053,7 +11053,7 @@
             }
             return { success: false, error: reasonMessage || reason };
           },
-          // 清除凭据 (v2.5.40)：主走 remote.credentials.delete/unset，settings 只清字面 apiKey 值、不动 apiKeyEnv。
+          // 清除凭据 (v2.5.41)：settings ops 写 apiKey:'' 且保留 apiKeyEnv；Node 镜像见空串删 file ref。
           async clearKey() {
             let localCleared = false;
             try {
@@ -11078,14 +11078,14 @@
               }
               if (cleared && !cleared.ok) reasonMessage = cleared && cleared.message || "";
             } catch (e) {
-              cleared = { ok: false, reason: "credentials-threw", message: e && e.message ? e.message : String(e) };
+              cleared = { ok: false, reason: "settings-rejected", message: e && e.message ? e.message : String(e) };
               reasonMessage = cleared.message;
             }
             const hostCleared = Boolean(cleared && cleared.ok);
             const reason = hostCleared ? "ok" : cleared && cleared.reason || "no-host-channel";
             let warning = "";
             if (!hostCleared) {
-              warning = reason === "no-remote-namespace" ? "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u63D2\u4EF6\u672A\u83B7\u5F97\u5BBF\u4E3B remote \u547D\u540D\u7A7A\u95F4\uFF08inject \u53EF\u80FD\u672A\u751F\u6548\uFF09\u3002\n\u8865\u6551\uFF1A\u68C0\u67E5\u63D2\u4EF6 inject \u914D\u7F6E\u5E76\u91CD\u8F7D\u7A97\u53E3\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002" : "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u51ED\u636E\u672A\u786E\u8BA4\u6E05\u9664\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002";
+              warning = reason === "no-remote-namespace" ? "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u63D2\u4EF6\u672A\u83B7\u5F97\u5BBF\u4E3B remote \u547D\u540D\u7A7A\u95F4\uFF08inject \u53EF\u80FD\u672A\u751F\u6548\uFF09\u3002\n\u8865\u6551\uFF1A\u68C0\u67E5\u63D2\u4EF6 inject \u914D\u7F6E\u5E76\u91CD\u8F7D\u7A97\u53E3\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002" : "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u914D\u7F6E\u672A\u786E\u8BA4\u6E05\u9664\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u914D\u7F6E `WINETOKEN_API_KEY`\u3002";
             }
             return {
               success: true,
@@ -12899,12 +12899,12 @@ $owner.Dispose()
                   const saveRes = await WineTokenCredentialBridge.saveKey(trimmed);
                   if (saveRes && saveRes.success === false) {
                     if (saveRes.hostKeyStillOld) {
-                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u51ED\u636E\u901A\u9053\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002");
+                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u5BBF\u4E3B\u914D\u7F6E\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u5BF9\u8BDD\u4E0D\u4F1A\u5207\u6362\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002");
                       setTimeout(() => setStatusTip(""), 8e3);
                       return;
                     }
                     if (saveRes.status === "local-only") {
-                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u5BBF\u4E3B\u51ED\u636E\u901A\u9053\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u6216\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E\u914D\u7F6E\u3002");
+                      setStatusTip(saveRes.warning || "\u672C\u5730\u5DF2\u4FDD\u5B58\uFF0C\u5BBF\u4E3B\u914D\u7F6E\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u6216\u68C0\u67E5\u5BBF\u4E3B\u914D\u7F6E\u3002");
                       setTimeout(() => setStatusTip(""), 8e3);
                       return;
                     }
@@ -12924,7 +12924,7 @@ $owner.Dispose()
                     setStatusTip("\u5DF2\u4FDD\u5B58\uFF01\u5DE5\u574A\u751F\u56FE / \u751F\u89C6\u9891 / \u6F2B\u5267\u753B\u5E03 / \u8D26\u5355\u5DF2\u5168\u90E8\u751F\u6548\uFF1B\u5B98\u65B9\u5BF9\u8BDD\u901A\u9053\u6682\u53D7\u684C\u9762\u7AEF\u9650\u5236 (" + (saveRes.warning || "\u65E0\u6CD5\u5199\u5165\u7CFB\u7EDF\u51ED\u636E") + ")");
                     setTimeout(() => setStatusTip(""), 6e3);
                   } else {
-                    setStatusTip("\u5DF2\u4FDD\u5B58\u5E76\u5199\u5165\u5BBF\u4E3B\u51ED\u636E\uFF0C\u5B98\u65B9\u6A21\u578B\u4E0E\u751F\u56FE\u5DE5\u574A\u5DF2\u5168\u94FE\u8DEF\u5C31\u7EEA");
+                    setStatusTip("\u5DF2\u4FDD\u5B58\u5E76\u540C\u6B65\u5BBF\u4E3B\u914D\u7F6E\uFF0C\u5B98\u65B9\u6A21\u578B\u4E0E\u751F\u56FE\u5DE5\u574A\u5DF2\u5168\u94FE\u8DEF\u5C31\u7EEA");
                     setTimeout(() => setStatusTip(""), 3e3);
                   }
                 };
@@ -12933,10 +12933,10 @@ $owner.Dispose()
                   setCurrentKey(DEFAULT_KEY);
                   setKeyInput("");
                   setShowKeyInput(true);
-                  setStatusTip("\u5DF2\u6E05\u7A7A\u51ED\u636E\uFF0C\u6B63\u5728\u5237\u65B0...");
+                  setStatusTip("\u5DF2\u6E05\u7A7A\u914D\u7F6E\uFF0C\u6B63\u5728\u5237\u65B0...");
                   await updateBilling();
                   if (clearRes && clearRes.hostKeyStillThere) {
-                    setStatusTip(clearRes.warning || "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u51ED\u636E\u672A\u786E\u8BA4\u6E05\u9664\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002");
+                    setStatusTip(clearRes.warning || "\u672C\u5730\u5DF2\u6E05\u7A7A\uFF0C\u4F46\u5BBF\u4E3B\u914D\u7F6E\u672A\u786E\u8BA4\u6E05\u9664\u3002\n\u8865\u6551\uFF1A\u91CD\u8F7D\u7A97\u53E3\u540E\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u4E0D\u751F\u6548\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u914D\u7F6E `WINETOKEN_API_KEY`\u3002");
                     setTimeout(() => setStatusTip(""), 8e3);
                     return;
                   }
@@ -12947,12 +12947,12 @@ $owner.Dispose()
                   if (!currentKey) return;
                   const saveRes = await WineTokenCredentialBridge.saveKey(currentKey);
                   if (saveRes && saveRes.success === false) {
-                    setStatusTip(saveRes.warning || "\u540C\u6B65\u5931\u8D25\uFF0C\u5BBF\u4E3B\u51ED\u636E\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u51ED\u636E `WINETOKEN_API_KEY`\u3002");
+                    setStatusTip(saveRes.warning || "\u540C\u6B65\u5931\u8D25\uFF0C\u5BBF\u4E3B\u914D\u7F6E\u672A\u786E\u8BA4\u5199\u5165\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u914D\u7F6E `WINETOKEN_API_KEY`\u3002");
                     setTimeout(() => setStatusTip(""), 8e3);
                     return;
                   }
                   setHostMismatch(false);
-                  setStatusTip("\u5DF2\u540C\u6B65\u5230\u5BBF\u4E3B\u51ED\u636E\u901A\u9053\u3002");
+                  setStatusTip("\u5DF2\u540C\u6B65\u5230\u5BBF\u4E3B\u914D\u7F6E\u3002");
                   setTimeout(() => setStatusTip(""), 3e3);
                 };
                 const popoverBase = {
@@ -22061,6 +22061,22 @@ ${script}` }
                         if (candidate && typeof candidate === "object" && hasOwn(candidate, "value")) candidate = candidate.value;
                         return candidate == null ? void 0 : candidate;
                       };
+                      const parseCredentialDescriptor = (raw, ref) => {
+                        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+                        if (raw.ok === false) return null;
+                        const value = raw.value;
+                        if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+                        if (!Object.prototype.hasOwnProperty.call(value, ref)) return null;
+                        const d = value[ref];
+                        if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+                        return {
+                          configured: Boolean(d.configured),
+                          source: String(d.source == null ? "" : d.source),
+                          writable: Boolean(d.writable),
+                          masked: String(d.masked == null ? "" : d.masked),
+                          redacted: Boolean(d.configured)
+                        };
+                      };
                       const credsRead = async (ref) => {
                         const creds = resolveCredentials();
                         if (!creds) return { status: "missing" };
@@ -22068,19 +22084,14 @@ ${script}` }
                         if (typeof creds.get === "function") raw = await creds.get(ref);
                         else if (typeof creds.describe === "function") raw = await creds.describe([ref]);
                         else return { status: "missing" };
+                        const desc = parseCredentialDescriptor(raw, ref);
+                        if (desc) return desc.configured ? { status: "redacted" } : { status: "missing" };
                         const value = pickCredValue(raw, ref);
-                        if (value == null || String(value) === "") return { status: "missing" };
-                        const str = String(value);
-                        if (isRedacted(str)) return { status: "redacted", value: str };
-                        return { status: "ok", value: str };
+                        if (typeof value !== "string" || String(value) === "") return { status: "missing" };
+                        if (isRedacted(value)) return { status: "redacted", value };
+                        return { status: "ok", value };
                       };
-                      const syncSettingsKey = async (value) => {
-                        const settings = resolveSettings();
-                        if (!settings || typeof settings.mutate !== "function") return { ok: false, reason: "no-settings" };
-                        return writeAuth(settings, [
-                          { op: "set", path: ["providers", "winetoken", "apiKey"], value }
-                        ]);
-                      };
+                      const syncSettingsKey = (settings, ops, expect) => writeAuth(settings, ops, expect);
                       const summarizeError = (e) => {
                         const raw = e && e.message ? String(e.message) : String(e || "");
                         return raw.length > 200 ? raw.slice(0, 200) + "\u2026" : raw;
@@ -22130,7 +22141,7 @@ ${script}` }
                         const code = err && (err.code || err.reason || err.name);
                         return code === "revision-conflict" || code === "CONFLICT" || /conflict|revision|stale/i.test(summarizeError(err));
                       };
-                      const writeAuth = async (settings, ops) => {
+                      const writeAuth = async (settings, ops, expect) => {
                         const before = await readLlmPiAi(settings);
                         const provider = providerOf(before);
                         if (!provider) return { ok: false, reason: "no-winetoken-provider" };
@@ -22146,6 +22157,11 @@ ${script}` }
                         const view = viewOf(res) || await readLlmPiAi(settings);
                         const got = providerOf(view);
                         if (!got) return { ok: false, reason: "readback-mismatch" };
+                        if (expect) {
+                          if (String(got.apiKey || "") !== expect.apiKey || !Object.prototype.hasOwnProperty.call(got, "apiKeyEnv") || String(got.apiKeyEnv) !== expect.apiKeyEnv) {
+                            return { ok: false, reason: "readback-mismatch" };
+                          }
+                        }
                         return { ok: true, before, revision: view && view.revision, provider: got };
                       };
                       window.__winetoken_provider_config_bridge = {
@@ -22154,96 +22170,108 @@ ${script}` }
                             const trimmed = String(key || "").trim();
                             if (!trimmed) return { ok: false, reason: "empty-key" };
                             if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
-                            if (!resolveCredentials()) return { ok: false, reason: "no-remote-credentials" };
+                            const settings = resolveSettings();
+                            if (!settings || typeof settings.mutate !== "function") {
+                              return { ok: false, reason: "no-settings" };
+                            }
+                            const ops = [
+                              { op: "set", path: ["providers", "winetoken", "apiKey"], value: trimmed },
+                              { op: "set", path: ["providers", "winetoken", "apiKeyEnv"], value: "WINETOKEN_API_KEY" }
+                            ];
+                            const expect = { apiKey: trimmed, apiKeyEnv: "WINETOKEN_API_KEY" };
                             try {
-                              await credsSet("WINETOKEN_API_KEY", trimmed);
+                              const r = await withTimeout(syncSettingsKey(settings, ops, expect), SETTINGS_SYNC_TIMEOUT_MS);
+                              if (r && r.__timeout) return { ok: false, reason: "settings-timeout" };
+                              if (!r || !r.ok) {
+                                return { ok: false, reason: r && r.reason || "settings-rejected", message: r && r.message };
+                              }
+                              return {
+                                ok: true,
+                                reason: "ok",
+                                channel: "settings",
+                                settingsRevision: r.revision,
+                                status: "ok"
+                              };
                             } catch (e) {
-                              return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
+                              return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
                             }
-                            let read;
-                            try {
-                              read = await credsRead("WINETOKEN_API_KEY");
-                            } catch (e) {
-                              return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
-                            }
-                            let status = "ok";
-                            if (read.status === "redacted") status = "redacted";
-                            else if (read.status === "missing") return { ok: false, reason: "readback-missing" };
-                            else if (read.status !== "ok" || String(read.value) !== trimmed) {
-                              return { ok: false, reason: "readback-mismatch" };
-                            }
-                            let settingsSync = "skipped";
-                            let settingsRevision;
-                            try {
-                              const r = await withTimeout(syncSettingsKey(trimmed), SETTINGS_SYNC_TIMEOUT_MS);
-                              if (r && r.__timeout) settingsSync = "timeout";
-                              else if (r && r.ok) {
-                                settingsSync = "ok";
-                                settingsRevision = r.revision;
-                              } else settingsSync = "failed";
-                            } catch (_) {
-                              settingsSync = "failed";
-                            }
-                            const result = { ok: true, reason: "ok", channel: "credentials", settingsSync };
-                            if (status === "redacted") result.status = "redacted";
-                            if (typeof settingsRevision === "number") result.settingsRevision = settingsRevision;
-                            return result;
                           } catch (e) {
-                            return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
+                            return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
                           }
                         },
                         async clearApiKey() {
                           try {
                             if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
-                            if (!resolveCredentials()) return { ok: false, reason: "no-remote-credentials" };
+                            const settings = resolveSettings();
+                            if (!settings || typeof settings.mutate !== "function") {
+                              return { ok: false, reason: "no-settings" };
+                            }
+                            const ops = [
+                              { op: "set", path: ["providers", "winetoken", "apiKey"], value: "" },
+                              { op: "set", path: ["providers", "winetoken", "apiKeyEnv"], value: "WINETOKEN_API_KEY" }
+                            ];
+                            const expect = { apiKey: "", apiKeyEnv: "WINETOKEN_API_KEY" };
                             try {
-                              await credsUnset("WINETOKEN_API_KEY");
+                              const r = await withTimeout(syncSettingsKey(settings, ops, expect), SETTINGS_SYNC_TIMEOUT_MS);
+                              if (r && r.__timeout) return { ok: false, reason: "settings-timeout" };
+                              if (!r || !r.ok) {
+                                return { ok: false, reason: r && r.reason || "settings-rejected", message: r && r.message };
+                              }
+                              return { ok: true, reason: "ok", channel: "settings", settingsRevision: r.revision };
                             } catch (e) {
-                              return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
+                              return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
                             }
-                            let read;
-                            try {
-                              read = await credsRead("WINETOKEN_API_KEY");
-                            } catch (e) {
-                              return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
-                            }
-                            if (!(read.status === "missing" || read.status === "redacted" || read.status === "ok" && String(read.value || "").trim() === "")) {
-                              return { ok: false, reason: "readback-mismatch" };
-                            }
-                            try {
-                              await withTimeout(syncSettingsKey(""), SETTINGS_SYNC_TIMEOUT_MS);
-                            } catch (_) {
-                            }
-                            return { ok: true, reason: "ok" };
                           } catch (e) {
-                            return { ok: false, reason: "credentials-threw", message: summarizeError(e) };
+                            return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
                           }
                         },
                         async readHostKey() {
                           if (!resolveRemote()) return { status: "no-remote-namespace" };
-                          if (!resolveCredentials()) return { status: "no-credentials" };
-                          let read;
-                          try {
-                            read = await credsRead("WINETOKEN_API_KEY");
-                          } catch (e) {
-                            return { status: "error", reason: "credentials-threw", message: summarizeError(e) };
-                          }
-                          const result = { status: read.status, found: read.status !== "missing" };
-                          if (read.status === "ok") result.apiKey = read.value;
                           const settings = resolveSettings();
-                          if (settings) {
+                          if (!settings) return { status: "no-settings" };
+                          let view;
+                          try {
+                            view = await withTimeout(readLlmPiAi(settings), SETTINGS_INFO_TIMEOUT_MS);
+                          } catch (e) {
+                            return { status: "error", reason: "settings-threw", message: summarizeError(e) };
+                          }
+                          if (view && view.__timeout) return { status: "error", reason: "settings-timeout" };
+                          const provider = providerOf(view);
+                          if (!provider) return { status: "no-provider" };
+                          const hasApiKeyEnv = Object.prototype.hasOwnProperty.call(provider, "apiKeyEnv");
+                          const literalKey = provider.apiKey == null ? "" : String(provider.apiKey);
+                          let desc = null;
+                          const creds = resolveCredentials();
+                          if (creds && typeof creds.describe === "function") {
                             try {
-                              const v = await withTimeout(readLlmPiAi(settings), SETTINGS_INFO_TIMEOUT_MS);
-                              if (v && !v.__timeout) {
-                                const provider = providerOf(v);
-                                if (provider) result.hasApiKeyEnv = hasOwn(provider, "apiKeyEnv");
-                              }
+                              const raw = await withTimeout(creds.describe(["WINETOKEN_API_KEY"]), SETTINGS_INFO_TIMEOUT_MS);
+                              if (raw && !raw.__timeout) desc = parseCredentialDescriptor(raw, "WINETOKEN_API_KEY");
                             } catch (_) {
                             }
                           }
+                          const result = { hasApiKeyEnv };
+                          if (desc) {
+                            result.credential = { configured: desc.configured, source: desc.source, redacted: desc.redacted };
+                          }
+                          if (literalKey) {
+                            result.status = "ok";
+                            result.found = true;
+                            result.apiKey = literalKey;
+                          } else if (hasApiKeyEnv) {
+                            if (desc) {
+                              result.status = desc.configured ? "redacted" : "missing";
+                              result.found = Boolean(desc.configured);
+                            } else {
+                              result.status = "redacted";
+                              result.found = true;
+                            }
+                          } else {
+                            result.status = "missing";
+                            result.found = false;
+                          }
                           return result;
                         },
-                        // v2.5.40 装后探针：只返回布尔/枚举/方法名与计数，绝不返回任何 key/值。
+                        // v2.5.41 装后探针：只返回布尔/枚举/方法名与计数，绝不返回任何 key/值。
                         diagnose() {
                           let applyCount = 0;
                           try {

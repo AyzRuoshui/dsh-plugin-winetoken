@@ -1,10 +1,10 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.39/v2.5.40 回归：describe() 真机信封形状适配（pickNamespaceView 一行不动）。
+ * v2.5.39/v2.5.41 回归：describe() 真机信封形状适配（pickNamespaceView 一行不动）。
  * 真机形状：{ ok, value: { writable, hasDocument, namespaces: [23 项] } }，
  * llm-pi-ai 项在 namespaces[2]，字段为 ns，含 value/base/user 三层与顶层 revision。
- * v2.5.40：readHostKey 主状态来自 creds（describe 信封只用于附加 hasApiKeyEnv）；
- *           setApiKey / clearApiKey 以 creds 为主，settings 仅尽力同步、ops 无 apiKeyEnv。
+ * v2.5.41：主状态来自 settings/Node 镜像；creds.describe 按真机 {configured,source,writable,masked}
+ *          形状解析，仅作只读展示；setApiKey / clearApiKey 的 ops 含 apiKey + apiKeyEnv。
  *
  * 纪律：只用合成假 key（sk-v2539-fake-*），不写真密钥；vm + makeHostRequire 忠实宿主桩，
  *       禁止万能 require；viewOf/providerOf/readLlmPiAi/writeAuth/pickNamespaceView 一行不动。
@@ -22,6 +22,7 @@ const PUBLIC_ROOT = path.resolve(ROOT, '..', 'dsh-winetoken-public');
 const CLIENT_SRC = path.join(ROOT, 'src', 'client.js');
 const KEY = 'sk-v2539-fake-real-shape-key-abcdef';
 const KEY_OLD = 'sk-v2539-fake-old-key-123456';
+const ENV = 'WINETOKEN_API_KEY';
 const realRequire = require;
 
 function sha256(p) {
@@ -45,15 +46,9 @@ function applyOps(root, ops) {
 function describeEnvelope(revision, state, itemOverride) {
   const snapshot = JSON.parse(JSON.stringify(state));
   const item = (itemOverride && itemOverride(revision, snapshot)) || {
-    ns: 'llm-pi-ai',
-    autoGenerate: false,
-    schema: {},
-    value: snapshot,
-    base: JSON.parse(JSON.stringify(snapshot)),
-    user: JSON.parse(JSON.stringify(snapshot)),
-    applies: [],
-    secrets: [],
-    revision
+    ns: 'llm-pi-ai', autoGenerate: false, schema: {},
+    value: snapshot, base: JSON.parse(JSON.stringify(snapshot)),
+    user: JSON.parse(JSON.stringify(snapshot)), applies: [], secrets: [], revision
   };
   const namespaces = [];
   for (let i = 0; i < 23; i++) {
@@ -95,22 +90,23 @@ function loadClientWithPlugin() {
   return { plugin, sandbox };
 }
 
-// v2.5.40：creds 桩走 describe 路径（无 get），验证 credsRead 的数组信封防御解析。
+// v2.5.41：creds 桩走 describe 真机描述符形状（无 get）。
 function makeCredentialsStub(opts = {}) {
-  let stored = opts.initialKey == null ? undefined : opts.initialKey;
-  const readValue = () => {
-    if (opts.readbackMode === 'redacted') return '******';
-    if (opts.readbackMode === 'missing') return undefined;
-    return stored;
-  };
+  const configured = opts.configured == null ? Boolean(opts.initialKey) : opts.configured;
   const stub = {
     calls: { set: [], delete: [], unset: [], describe: [] },
-    async set(ref, value) { stub.calls.set.push([ref, value]); stored = value; },
-    async delete(ref) { stub.calls.delete.push(ref); stored = undefined; },
-    async unset(ref) { stub.calls.unset.push(ref); stored = undefined; },
+    async set(ref, value) { stub.calls.set.push([ref, value]); },
+    async delete(ref) { stub.calls.delete.push(ref); },
+    async unset(ref) { stub.calls.unset.push(ref); },
     async describe(refs) {
       stub.calls.describe.push(refs);
-      return { ok: true, value: [{ ref: refs[0], value: readValue() }] };
+      if (opts.describeThrows) throw new Error('credentials describe exploded');
+      return {
+        ok: true,
+        value: {
+          [ENV]: { configured, source: 'file', writable: true, masked: 'sk-••••••••••••••••' }
+        }
+      };
     }
   };
   return stub;
@@ -131,10 +127,7 @@ function makeCtx(settings, creds) {
       }
     },
     layout: { selectPanel() {} },
-    remote: {
-      settings,
-      credentials: creds || makeCredentialsStub({ initialKey: KEY })
-    }
+    remote: { settings, credentials: creds || makeCredentialsStub({ initialKey: KEY }) }
   };
 }
 
@@ -182,10 +175,10 @@ async function run(settings, creds) {
 // T1–T8
 // ---------------------------------------------------------------------------
 
-test('T1 creds 主状态 + 真机信封附加 hasApiKeyEnv；旧 id/name 项仍兼容', async () => {
+test('T1 主状态来自 settings 视图：真机信封用于 provider 读取与 hasApiKeyEnv；旧 id/name 项兼容', async () => {
   const stub = makeSettings({
     apiKey: KEY_OLD,
-    apiKeyEnv: 'WINETOKEN_API_KEY',
+    apiKeyEnv: ENV,
     displayName: 'WineToken',
     baseURL: 'https://www.winetoken.asia',
     models: ['glm-5.3']
@@ -194,22 +187,22 @@ test('T1 creds 主状态 + 真机信封附加 hasApiKeyEnv；旧 id/name 项仍�
   const read = await pb.readHostKey();
   assert.equal(read.status, 'ok');
   assert.equal(read.found, true);
-  assert.equal(read.apiKey, KEY, '主 key 来自 creds');
+  assert.equal(read.apiKey, KEY_OLD, '主 key 来自 settings 视图，不是 creds');
   assert.equal(read.hasApiKeyEnv, true, '附加信息来自 settings 真机信封');
   assert.ok(stub.describeCalls.length > 0, '必须走 describe 信封');
 
   // 兼容：项只有 id/name、没有 ns，仍能被 pickNamespaceView 命中（附加信息在）。
-  const compat = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' }, {
+  const compat = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV }, {
     itemOverride: (rev, snap) => ({ id: 'llm-pi-ai', name: 'legacy-item', revision: rev, value: snap })
   });
   const compatRun = await run(compat.settings, makeCredentialsStub({ initialKey: KEY }));
   const compatRead = await compatRun.pb.readHostKey();
   assert.equal(compatRead.status, 'ok');
-  assert.equal(compatRead.apiKey, KEY);
+  assert.equal(compatRead.apiKey, KEY_OLD);
   assert.equal(compatRead.hasApiKeyEnv, true);
 });
 
-test('T2 creds 有值/缺失决定主状态；信封里有无 provider 只影响附加信息', async () => {
+test('T2 settings 视图决定主状态；creds 有无只影响 credential 附加字段', async () => {
   const good = makeSettings({ apiKey: KEY });
   const goodRun = await run(good.settings, makeCredentialsStub({ initialKey: KEY }));
   assert.equal((await goodRun.pb.readHostKey()).status, 'ok');
@@ -218,124 +211,136 @@ test('T2 creds 有值/缺失决定主状态；信封里有无 provider 只影响
   const empty = makeSettings(undefined, { emptyProviders: true });
   const emptyRun = await run(empty.settings, makeCredentialsStub({ initialKey: KEY }));
   const emptyRead = await emptyRun.pb.readHostKey();
-  assert.equal(emptyRead.status, 'ok', 'settings 无 provider 不再当主判定');
-  assert.equal(Object.prototype.hasOwnProperty.call(emptyRead, 'hasApiKeyEnv'), false);
+  assert.equal(emptyRead.status, 'no-provider', 'settings 无 provider 决定主状态');
   assert.equal(empty.describeCalls.length, 1);
 
-  const missingRun = await run(makeSettings({ apiKey: KEY }).settings, makeCredentialsStub());
-  const missingRead = await missingRun.pb.readHostKey();
-  assert.equal(missingRead.status, 'missing');
-  assert.equal(missingRead.found, false);
+  // creds configured:false 且 settings 只有 env 指针 → missing；但 settings 有字面 key 时仍 ok
+  const literal = makeSettings({ apiKey: KEY });
+  const literalRun = await run(literal.settings, makeCredentialsStub({ configured: false }));
+  const literalRead = await literalRun.pb.readHostKey();
+  assert.equal(literalRead.status, 'ok');
+  assert.equal(literalRead.credential.configured, false, 'creds 只影响展示字段');
 });
 
-test('T3 setApiKey：creds.set + 回读一致，settings ops 仅 set apiKey', async () => {
-  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
+test('T3 setApiKey：ops 含 set apiKey + set apiKeyEnv，回读一致，creds.set 零调用', async () => {
+  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV });
   const creds = makeCredentialsStub();
   const { pb } = await run(stub.settings, creds);
   const res = await pb.setApiKey(KEY);
   assert.equal(res.ok, true);
   assert.equal(res.reason, 'ok');
-  assert.equal(res.channel, 'credentials');
+  assert.equal(res.channel, 'settings');
   assert.equal(typeof res.settingsRevision, 'number');
   assert.equal(stub.mutateCalls.length, 1);
   assert.equal(stub.mutateCalls[0].ns, 'llm-pi-ai');
   assert.deepEqual(stub.mutateCalls[0].ops, [
-    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY }
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY },
+    { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV }
   ]);
-  assert.deepEqual(creds.calls.set, [['WINETOKEN_API_KEY', KEY]]);
+  assert.deepEqual(creds.calls.set, [], 'creds.set 零调用');
   const state = stub.getState();
   assert.equal(state.providers.winetoken.apiKey, KEY);
-  assert.equal(Object.prototype.hasOwnProperty.call(state.providers.winetoken, 'apiKeyEnv'), true, 'apiKeyEnv 仍在');
+  assert.equal(state.providers.winetoken.apiKeyEnv, ENV);
   const read = await pb.readHostKey();
   assert.equal(read.status, 'ok');
   assert.equal(read.apiKey, KEY);
   assert.equal(read.hasApiKeyEnv, true);
 });
 
-test('T4 clearApiKey：creds.delete 为主，settings ops 仅 set apiKey:""，apiKeyEnv 保留', async () => {
-  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
+test('T4 clearApiKey：ops = set apiKey:"" + set apiKeyEnv，apiKeyEnv 保留，credsUnset 零调用', async () => {
+  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV });
   const creds = makeCredentialsStub({ initialKey: KEY_OLD });
   const { pb } = await run(stub.settings, creds);
   const res = await pb.clearApiKey();
   assert.equal(res.ok, true);
   assert.equal(res.reason, 'ok');
-  assert.equal(creds.calls.delete.length + creds.calls.unset.length, 1);
+  assert.equal(creds.calls.delete.length + creds.calls.unset.length, 0, 'credsUnset 零调用');
   assert.equal(stub.mutateCalls.length, 1);
   assert.deepEqual(stub.mutateCalls[0].ops, [
-    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' }
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' },
+    { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV }
   ]);
   const state = stub.getState();
+  assert.equal(state.providers.winetoken.apiKey, '');
   assert.equal(Object.prototype.hasOwnProperty.call(state.providers.winetoken, 'apiKeyEnv'), true);
   const read = await pb.readHostKey();
-  assert.equal(read.status, 'missing');
+  // cleared 态：字面 key 已空、apiKeyEnv 保留 → 由 creds.describe 决定（此处桩仍 configured:true）。
+  assert.equal(read.status, 'redacted');
   assert.equal(read.hasApiKeyEnv, true);
 });
 
-test('T5 旧 describe 形状兼容：仍可为 readHostKey 提供 hasApiKeyEnv 附加信息', async () => {
-  const state = { providers: { winetoken: { apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' } } };
-  const oldStub = {
-    describeCalls: 0,
-    async describe() {
-      oldStub.describeCalls++;
-      return { namespaces: [{ id: 'llm-pi-ai', revision: 1, value: JSON.parse(JSON.stringify(state)) }] };
-    },
-    async mutate() { return { ok: false, error: new Error('read-only stub') }; }
+test('T5 真机 credentials.describe 描述符形状解析：configured/masked → credential 展示，绝不 String() 对象', async () => {
+  const stub = makeSettings({ apiKeyEnv: ENV });
+  const creds = {
+    calls: { describe: [] },
+    async describe(refs) {
+      creds.calls.describe.push(refs);
+      return {
+        ok: true,
+        value: {
+          [ENV]: { configured: true, source: 'file', writable: true, masked: 'sk-••••••••••••••••' }
+        }
+      };
+    }
   };
-  const oldRun = await run(oldStub, makeCredentialsStub({ initialKey: KEY }));
-  const oldRead = await oldRun.pb.readHostKey();
-  assert.equal(oldRead.status, 'ok');
-  assert.equal(oldRead.apiKey, KEY);
-  assert.equal(oldRead.hasApiKeyEnv, true, '旧 id 形状仍能被 pickNamespaceView 命中');
-  assert.equal(oldStub.describeCalls, 1);
-
-  const directStub = {
-    describeCalls: 0,
-    async describe() {
-      directStub.describeCalls++;
-      return { revision: 1, value: JSON.parse(JSON.stringify(state)) };
-    },
-    async mutate() { return { ok: false, error: new Error('read-only stub') }; }
-  };
-  const directRun = await run(directStub, makeCredentialsStub({ initialKey: KEY }));
-  const directRead = await directRun.pb.readHostKey();
-  assert.equal(directRead.status, 'ok');
-  assert.equal(directRead.apiKey, KEY);
-  assert.equal(directRead.hasApiKeyEnv, true);
-  assert.equal(directStub.describeCalls, 1);
+  const { pb } = await run(stub.settings, creds);
+  const read = await pb.readHostKey();
+  assert.equal(read.status, 'redacted');
+  assert.equal(read.credential.configured, true);
+  assert.equal(read.credential.source, 'file');
+  assert.equal(read.credential.redacted, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(read.credential, 'masked'), false, '不返回 masked 字符串');
+  assert.ok(!JSON.stringify(read).includes('[object Object]'), '绝不 String() 描述符对象');
+  assert.equal(creds.calls.describe.length, 1);
 });
 
-test('T6 creds 返回脱敏 → status redacted / found:true，不返回 key', async () => {
-  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
-  const { pb } = await run(stub.settings, makeCredentialsStub({ readbackMode: 'redacted' }));
+test('T6 脱敏语义移到 creds 只读展示：附加 credential.redacted:true 不返回 key，主状态仍来自 settings', async () => {
+  const stub = makeSettings({ apiKeyEnv: ENV });
+  const { pb } = await run(stub.settings, makeCredentialsStub({ configured: true }));
   const read = await pb.readHostKey();
   assert.equal(read.status, 'redacted');
   assert.equal(read.found, true);
-  assert.equal(Object.prototype.hasOwnProperty.call(read, 'apiKey'), false, '脱敏不得返回任何 key');
+  assert.equal(read.credential.redacted, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(read, 'apiKey'), false, '不返回 key');
+
+  // 字面 key 来自 settings 时主状态 ok，脱敏只作展示
+  const literal = makeSettings({ apiKey: KEY });
+  const lr = await run(literal.settings, makeCredentialsStub({ configured: true }));
+  const lread = await lr.pb.readHostKey();
+  assert.equal(lread.status, 'ok');
+  assert.equal(lread.apiKey, KEY);
+  assert.equal(lread.credential.redacted, true);
+  assert.ok(!JSON.stringify(lread).includes('[object Object]'));
 });
 
-test('T7 revision 冲突只在可选 settings 同步：creds.set 一次成功，不受冲突影响', async () => {
-  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' }, { conflictOnce: true });
+test('T7 revision 冲突只影响主通道 settings：每次 mutate 含完整 ops，creds 零调用', async () => {
+  const stub = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV }, { conflictOnce: true });
   const creds = makeCredentialsStub();
   const { pb } = await run(stub.settings, creds);
   const res = await pb.setApiKey(KEY);
   assert.equal(res.ok, true);
   assert.equal(res.reason, 'ok');
-  assert.equal(creds.calls.set.length, 1, 'creds.set 一次成功');
-  assert.equal(stub.mutateCalls.length, 2, 'settings 同步内部只重试一次');
+  assert.equal(creds.calls.set.length, 0, 'creds.set 零调用');
+  assert.equal(stub.mutateCalls.length, 2, 'settings 内部只重试一次');
   assert.equal(stub.mutateCalls[0].baseRev, 1);
   assert.equal(stub.mutateCalls[1].baseRev, 2);
+  for (const call of stub.mutateCalls) {
+    assert.deepEqual(call.ops, [
+      { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY },
+      { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV }
+    ]);
+  }
   assert.equal(stub.getState().providers.winetoken.apiKey, KEY);
-  assert.equal(res.settingsSync, 'ok');
 });
 
-test('T8 版本 pin 与双树修复一致：package.json 2.5.40，pickNamespaceView 不动、dist SHA 一致', () => {
+test('T8 版本 pin 与双树修复一致：package.json 2.5.41，pickNamespaceView 不动、dist SHA 一致', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.40', `${root}: 版本必须是 2.5.40`);
+    assert.equal(pkg.version, '2.5.41', `${root}: 版本必须是 2.5.41`);
     const code = fs.readFileSync(path.join(root, 'src', 'client.js'), 'utf8');
     assert.ok(code.includes('Array.isArray(inner.namespaces)'), `${root}: 必须保留 describe 信封适配`);
     assert.ok(code.includes('v.ns === ns'), `${root}: 数组项匹配必须保留 v.ns`);
-    assert.ok(!code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), `${root}: 不得含删除 apiKeyEnv 的 ops`);
+    assert.ok(code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), `${root}: ops 必须含 apiKeyEnv`);
   }
   assert.equal(sha256(path.join(ROOT, 'dist', 'client.js')), sha256(path.join(PUBLIC_ROOT, 'dist', 'client.js')),
     '两树 dist/client.js 必须字节一致');

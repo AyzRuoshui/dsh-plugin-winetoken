@@ -1,17 +1,21 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.40 新增回归：密钥保存走 credentials 主通道、apiKeyEnv 永久保留。
- *  - T1 creds.set + 回读一致 → 成功；T2 回读不一致 → 失败；T3 回读脱敏 → 成功
- *  - T4 creds 面缺失 → no-remote-credentials / no-remote-namespace
- *  - T5 所有 settings ops 无 apiKeyEnv（硬断言）+ 宿主 patch 桩的 apiKeyEnv 仍在
- *  - T6 readHostKey 以 creds 为主、settings.describe 永不 resolve（800ms 兜底）
- *  - T7 clearApiKey 不动 apiKeyEnv；T8 creds 抛错 → credentials-threw
- *  - T9 settings.mutate 永不 resolve（1500ms 兜底）不阻塞保存
- *  - T10 双树版本/产物/基线/静态审计；T11 diagnose().credentialsMethods 只含方法名
+ * v2.5.41 改造（原 v2.5.40 文件，全部断言按新路线重写）：回退 settings 字面 key + Node 镜像主通道。
+ *  - T1 ops 含两条 set 且顺序固定；channel:'settings'；creds.set 零调用
+ *  - T2 回读视图 key 不一致 → readback-mismatch；saveKey.success:false / hostKeyStillOld:true
+ *  - T3 settings 明文一致 → 成功；脱敏只作 credential.redacted 展示
+ *  - T4 creds 面缺失不再是失败；settings 缺失 → no-settings；无 remote → no-remote-namespace
+ *  - T5 反转：所有 mutate ops 必含 set apiKeyEnv='WINETOKEN_API_KEY'；patch 桩含该行
+ *  - T6 反转：settings 是主通道，describe 挂起 → 失败但 800ms/1500ms 兜底不无限 pending；
+ *            creds.describe 挂起 → 省略 credential 不影响主状态
+ *  - T7 clearApiKey：ops 含 apiKeyEnv + apiKey:''；credsUnset 零调用；apiKeyEnv 仍在
+ *  - T8 creds.describe 抛错 → setApiKey/clearApiKey/readHostKey 主状态仍成立
+ *  - T9 反转：settings 主通道 mutate 永不 resolve → settings-timeout，1500ms 兜底生效
+ *  - T10 双树版本 2.5.41 / 产物 / 基线 / 静态审计；T11 diagnose().credentialsMethods 只含方法名
  *
  * 纪律：只用合成假 key（sk-v2540-fake-*），不写真密钥；vm + makeHostRequire 忠实宿主桩，
  *       禁止万能 require；宿主文件隔离 tmpdir。本文件把 setTimeout/clearTimeout 转发到 node 全局，
- *       否则 withTimeout 的超时兜底无法被测（v2536-v2539 的桩是空实现）。
+ *       否则 withTimeout 的超时兜底无法被测。
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,9 +34,10 @@ const DIST_CLIENT = path.join(ROOT, 'dist', 'client.js');
 const PATCH_FILE = path.join(ROOT, 'cordis.patch.yml');
 const KEY = 'sk-v2540-fake-key-abcdef123456';
 const KEY_OLD = 'sk-v2540-fake-old-key-654321';
+const ENV = 'WINETOKEN_API_KEY';
 const realRequire = require;
 
-const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'v2540-home-'));
+const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'v2541-v2540-home-'));
 process.env.USERPROFILE = TMP_HOME;
 delete process.env.WINETOKEN_API_KEY;
 delete process.env.ZHAIZHU_API_KEY;
@@ -101,42 +106,32 @@ function loadClientWithPlugin() {
   return { plugin, bridge, sandbox, localStorage };
 }
 
+// v2.5.41：describe 返回真机信封；set 计数保留用于「零调用」断言。
 function makeCredentialsStub(opts = {}) {
   const calls = { set: [], get: [], delete: [], unset: [], describe: [] };
-  let stored = opts.initialKey == null ? undefined : opts.initialKey;
-  const readback = () => {
-    if (opts.readbackMode === 'missing') return undefined;
-    if (opts.readbackMode === 'redacted') return '******';
-    if (opts.readbackMode === 'mismatch') return (opts.mismatchValue || 'sk-v2540-other-key');
-    if (opts.readbackMode === 'throw') throw new Error('credentials read exploded');
-    return stored;
-  };
+  const configured = opts.configured == null ? true : opts.configured;
   return {
     calls,
-    stored: () => stored,
     async set(ref, value) {
       calls.set.push([ref, value]);
       if (opts.setThrows) throw new Error('credentials set exploded');
-      stored = value;
     },
     async delete(ref) {
       calls.delete.push(ref);
       if (opts.deleteThrows) throw new Error('credentials delete exploded');
-      stored = undefined;
     },
-    async unset(ref) {
-      calls.unset.push(ref);
-      if (opts.unsetThrows) throw new Error('credentials unset exploded');
-      stored = undefined;
-    },
-    async get(ref) {
-      calls.get.push(ref);
-      const v = readback();
-      return (v == null) ? { ok: false } : { ok: true, value: v };
-    },
+    async unset(ref) { calls.unset.push(ref); },
+    async get(ref) { calls.get.push(ref); return { ok: configured }; },
     async describe(refs) {
       calls.describe.push(refs);
-      return { ok: true, value: [{ ref: refs[0], value: readback() }] };
+      if (opts.describeHang) return new Promise(() => {});
+      if (opts.describeThrows) throw new Error('credentials describe exploded');
+      return {
+        ok: true,
+        value: {
+          [ENV]: { configured, source: 'file', writable: true, masked: 'sk-••••••••••••••••' }
+        }
+      };
     }
   };
 }
@@ -151,6 +146,7 @@ function makeSettings(initialProvider, opts = {}) {
       async describe() {
         describeCalls.push(revision);
         if (opts.describeHang) return new Promise(() => {});
+        if (opts.describeThrows) throw new Error('settings describe exploded');
         return describeEnvelope(revision, state);
       },
       async mutate(ns, ops, baseRev) {
@@ -158,7 +154,11 @@ function makeSettings(initialProvider, opts = {}) {
         if (opts.mutateHang) return new Promise(() => {});
         applyOps(state, ops);
         revision++;
-        return { ok: true, value: { revision, value: JSON.parse(JSON.stringify(state)) } };
+        const resultState = JSON.parse(JSON.stringify(state));
+        if (opts.readbackOverride) {
+          resultState.providers.winetoken = opts.readbackOverride(resultState.providers.winetoken, ops);
+        }
+        return { ok: true, value: { revision, value: resultState } };
       }
     },
     mutateCalls,
@@ -189,7 +189,7 @@ function makeCtx(settings, credentials) {
 function apply(opts = {}) {
   const { plugin, bridge, sandbox, localStorage } = loadClientWithPlugin();
   const settingsStub = opts.settings === undefined
-    ? makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' })
+    ? makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV })
     : opts.settings;
   const creds = opts.credentials === undefined ? makeCredentialsStub() : opts.credentials;
   const remote = opts.noRemote ? undefined : { settings: settingsStub.settings, credentials: creds };
@@ -203,19 +203,25 @@ function apply(opts = {}) {
 // T1–T11
 // ---------------------------------------------------------------------------
 
-test('T1 creds.set 成功 + 回读一致 → ok:true / channel:credentials，set 恰好一次', async () => {
-  const { pb, creds } = apply();
+test('T1 settings 主通道：ops 两条 set 顺序固定 → ok/channel:settings，creds.set 零调用', async () => {
+  const { pb, creds, settingsStub } = apply();
   const r = await pb.setApiKey(KEY);
   assert.equal(r.ok, true);
   assert.equal(r.reason, 'ok');
-  assert.equal(r.channel, 'credentials');
-  assert.deepEqual(creds.calls.set, [['WINETOKEN_API_KEY', KEY]]);
-  assert.equal(creds.calls.get.length, 1, '回读一次');
+  assert.equal(r.channel, 'settings');
+  assert.deepEqual(settingsStub.mutateCalls[0].ops, [
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY },
+    { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV }
+  ]);
+  assert.deepEqual(creds.calls.set, [], 'creds.set 零调用');
   assert.ok(!('unverified' in r));
 });
 
-test('T2 回读不一致 → readback-mismatch；saveKey success:false / hostKeyStillOld:true', async () => {
-  const { pb, bridge } = apply({ credentials: makeCredentialsStub({ readbackMode: 'mismatch' }) });
+test('T2 回读视图 apiKey 不一致 → readback-mismatch；saveKey success:false / hostKeyStillOld:true', async () => {
+  const settings = makeSettings({ apiKey: KEY_OLD }, {
+    readbackOverride: (p) => ({ ...p, apiKey: KEY_OLD })
+  });
+  const { pb, bridge } = apply({ settings });
   const r = await pb.setApiKey(KEY);
   assert.equal(r.ok, false);
   assert.equal(r.reason, 'readback-mismatch');
@@ -226,127 +232,150 @@ test('T2 回读不一致 → readback-mismatch；saveKey success:false / hostKey
   assert.equal(String(saved.warning).split('\n').length, 2);
 });
 
-test('T3 回读脱敏 → ok:true / status:redacted，无 unverified、无「回读被脱敏」文案', async () => {
-  const { pb, bridge } = apply({ credentials: makeCredentialsStub({ readbackMode: 'redacted' }) });
+test('T3 settings 明文一致 → 成功；脱敏只作 credential.redacted 展示，无 unverified', async () => {
+  const { pb, bridge } = apply({ credentials: makeCredentialsStub({ configured: true }) });
   const r = await pb.setApiKey(KEY);
   assert.equal(r.ok, true);
-  assert.equal(r.status, 'redacted');
+  assert.equal(r.status, 'ok', 'settings 字面 key 是明文，不因 creds 脱敏降级');
   assert.equal('unverified' in r, false);
+  const read = await pb.readHostKey();
+  assert.equal(read.status, 'ok');
+  assert.equal(read.credential.redacted, true, '脱敏只在只读展示里');
   const saved = await bridge.saveKey(KEY);
   assert.equal(saved.success, true);
   assert.equal('unverified' in saved, false);
   assert.doesNotMatch(JSON.stringify(saved), /回读被脱敏/);
 });
 
-test('T4 creds 不可用降级：无 credentials 面 → no-remote-credentials；无 remote → no-remote-namespace', async () => {
-  // 无 credentials 面
+test('T4 creds 面缺失不再是失败；settings 缺失 → no-settings；无 remote → no-remote-namespace', async () => {
+  // 无 credentials 面：settings 主通道仍成功
   const A = apply({ credentials: null });
-  assert.equal((await A.pb.setApiKey(KEY)).reason, 'no-remote-credentials');
+  const ra = await A.pb.setApiKey(KEY);
+  assert.equal(ra.ok, true);
+  assert.equal(ra.reason, 'ok');
   const saved = await A.bridge.saveKey(KEY);
-  assert.equal(saved.status, 'local-only');
-  assert.equal(String(saved.warning).split('\n').length, 2);
-  assert.doesNotMatch(saved.warning, /宿主仍在用旧密钥/);
+  assert.equal(saved.success, true);
+
+  // 无 settings 面：no-settings
+  const bare = loadClientWithPlugin();
+  bare.plugin.apply({
+    ...makeCtx(null, makeCredentialsStub()),
+    remote: { settings: null, credentials: makeCredentialsStub() }
+  });
+  const rb = await bare.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY);
+  assert.equal(rb.ok, false);
+  assert.equal(rb.reason, 'no-settings');
 
   // 无 remote
-  const B = apply({ noRemote: true });
-  assert.equal((await B.pb.setApiKey(KEY)).reason, 'no-remote-namespace');
-  assert.equal((await B.pb.readHostKey()).status, 'no-remote-namespace');
-  assert.equal((await B.pb.clearApiKey()).reason, 'no-remote-namespace');
-  const savedB = await B.bridge.saveKey(KEY);
-  assert.equal(String(savedB.warning).split('\n').length, 2);
-  assert.match(savedB.warning, /命名空间|inject/);
+  const C = apply({ noRemote: true });
+  assert.equal((await C.pb.setApiKey(KEY)).reason, 'no-remote-namespace');
+  assert.equal((await C.pb.readHostKey()).status, 'no-remote-namespace');
+  assert.equal((await C.pb.clearApiKey()).reason, 'no-remote-namespace');
+  const savedC = await C.bridge.saveKey(KEY);
+  assert.equal(String(savedC.warning).split('\n').length, 2);
+  assert.match(savedC.warning, /命名空间|inject/);
 });
 
-test('T5 全程 ops 无 apiKeyEnv（硬断言）+ 宿主 patch 桩的 apiKeyEnv 仍在', async () => {
+test('T5 反转：所有 mutate ops 必含 set apiKeyEnv，patch 桩含该行', async () => {
   const { pb, settingsStub } = apply();
   await pb.setApiKey(KEY);
   await pb.clearApiKey();
-  assert.ok(settingsStub.mutateCalls.length >= 2, 'settings 尽力同步至少各调一次');
+  assert.ok(settingsStub.mutateCalls.length >= 2, 'settings 主通道至少各调一次');
   for (const call of settingsStub.mutateCalls) {
-    assert.equal(JSON.stringify(call.ops).includes('apiKeyEnv'), false, 'ops 绝不能含 apiKeyEnv');
+    assert.deepEqual(call.ops[1], { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV },
+      '每次 mutate 必须含 set apiKeyEnv 且值固定');
   }
   const patch = fs.readFileSync(PATCH_FILE, 'utf8');
-  assert.ok(patch.includes('apiKeyEnv: WINETOKEN_API_KEY'), '宿主 patch 的 apiKeyEnv 必须仍在');
+  assert.ok(patch.includes(`apiKeyEnv: ${ENV}`), '宿主 patch 的 apiKeyEnv 必须仍在');
 });
 
-test('T6 readHostKey 以 creds 为主：settings.describe 永不 resolve 也不挂起（800ms 兜底）', async () => {
-  const hang = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' }, { describeHang: true });
-  // A) creds 给 key → ok
-  const A = apply({ settings: hang, credentials: makeCredentialsStub({ initialKey: KEY }) });
+test('T6 反转：settings.describe 挂起 → 兜底不无限 pending；creds.describe 挂起 → 省略 credential 不影响主状态', async () => {
+  const hang = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV }, { describeHang: true });
+
+  // A) settings.describe 挂起 → readHostKey 800ms 兜底失败
+  const A = apply({ settings: hang });
   const t0 = Date.now();
   const read = await A.pb.readHostKey();
   const elapsed = Date.now() - t0;
-  assert.equal(read.status, 'ok');
-  assert.equal(read.apiKey, KEY);
-  assert.equal(Object.prototype.hasOwnProperty.call(read, 'hasApiKeyEnv'), false, '挂起时省略附加信息');
-  assert.ok(elapsed < 2500, `800ms 兜底必须生效，实测 ${elapsed}ms`);
+  assert.equal(read.status, 'error');
+  assert.equal(read.reason, 'settings-timeout');
+  assert.ok(elapsed >= 700 && elapsed < 2500, `800ms 兜底必须生效，实测 ${elapsed}ms`);
 
-  // B) creds missing → status missing，不依赖 describe 结果
-  const B = apply({ settings: hang, credentials: makeCredentialsStub() });
-  assert.equal((await B.pb.readHostKey()).status, 'missing');
+  // B) settings.describe 挂起 → setApiKey 1500ms 兜底失败
+  const hang2 = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV }, { describeHang: true });
+  const B = apply({ settings: hang2 });
+  const t1 = Date.now();
+  const r = await B.pb.setApiKey(KEY);
+  const elapsed2 = Date.now() - t1;
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'settings-timeout');
+  assert.ok(elapsed2 >= 1400 && elapsed2 < 3000, `1500ms 兜底必须生效，实测 ${elapsed2}ms`);
+
+  // C) creds.describe 挂起 → 省略 credential，主状态仍来自 settings
+  const good = makeSettings({ apiKey: KEY, apiKeyEnv: ENV });
+  const C = apply({ settings: good, credentials: makeCredentialsStub({ describeHang: true }) });
+  const t2 = Date.now();
+  const readC = await C.pb.readHostKey();
+  const elapsed3 = Date.now() - t2;
+  assert.equal(readC.status, 'ok');
+  assert.equal(readC.apiKey, KEY);
+  assert.equal(Object.prototype.hasOwnProperty.call(readC, 'credential'), false, '挂起时省略 credential');
+  assert.ok(elapsed3 < 2500, `800ms 兜底必须生效，实测 ${elapsed3}ms`);
 });
 
-test('T7 clearApiKey 不动 apiKeyEnv：creds.delete/unset 被调用，settings ops 仅 set apiKey:""', async () => {
-  const creds = makeCredentialsStub({ initialKey: KEY_OLD });
+test('T7 clearApiKey：ops 含 apiKeyEnv + apiKey:""，credsUnset 零调用，apiKeyEnv 仍在', async () => {
+  const creds = makeCredentialsStub();
   const { pb, settingsStub } = apply({ credentials: creds });
   const r = await pb.clearApiKey();
   assert.equal(r.ok, true);
   assert.equal(r.reason, 'ok');
-  assert.equal(creds.calls.delete.length + creds.calls.unset.length, 1);
+  assert.equal(creds.calls.delete.length + creds.calls.unset.length, 0, 'credsUnset 零调用');
   assert.equal(settingsStub.mutateCalls.length, 1);
   assert.deepEqual(settingsStub.mutateCalls[0].ops, [
-    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' }
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' },
+    { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV }
   ]);
-  assert.equal(Object.prototype.hasOwnProperty.call(settingsStub.getState().providers.winetoken, 'apiKeyEnv'), true);
+  assert.equal(settingsStub.getState().providers.winetoken.apiKeyEnv, ENV);
 });
 
-test('T8 creds 抛错 → credentials-threw + message 摘要，不无限 pending', async () => {
-  // set 抛错
-  const A = apply({ credentials: makeCredentialsStub({ setThrows: true }) });
+test('T8 creds.describe 抛错 → setApiKey/clearApiKey/readHostKey 主状态仍成立', async () => {
+  const A = apply({ credentials: makeCredentialsStub({ describeThrows: true }) });
   const ra = await A.pb.setApiKey(KEY);
-  assert.equal(ra.ok, false);
-  assert.equal(ra.reason, 'credentials-threw');
-  assert.match(ra.message, /credentials set exploded/);
-
-  // delete 抛错
-  const B = apply({ credentials: makeCredentialsStub({ deleteThrows: true }) });
-  const rb = await B.pb.clearApiKey();
-  assert.equal(rb.ok, false);
-  assert.equal(rb.reason, 'credentials-threw');
-  assert.match(rb.message, /credentials delete exploded/);
-
-  // read 抛错
-  const C = apply({ credentials: makeCredentialsStub({ readbackMode: 'throw' }) });
-  const rc = await C.pb.readHostKey();
-  assert.equal(rc.status, 'error');
-  assert.equal(rc.reason, 'credentials-threw');
+  assert.equal(ra.ok, true);
+  const rc = await A.pb.clearApiKey();
+  assert.equal(rc.ok, true);
+  const read = await A.pb.readHostKey();
+  assert.equal(read.status, 'redacted', 'cleared 态 + creds 抛错 → env 指针存在即认为有 key，只读不可见明文');
+  assert.equal(Object.prototype.hasOwnProperty.call(read, 'credential'), false);
 });
 
-test('T9 settings 同步挂起不阻塞：mutate 永不 resolve（1500ms 兜底），setApiKey 成功且 settingsSync:timeout', async () => {
+test('T9 反转：settings 主通道 mutate 永不 resolve → settings-timeout，1500ms 兜底生效', async () => {
   const hang = makeSettings({ apiKey: KEY_OLD }, { mutateHang: true });
   const { pb } = apply({ settings: hang });
   const t0 = Date.now();
   const r = await pb.setApiKey(KEY);
   const elapsed = Date.now() - t0;
-  assert.equal(r.ok, true);
-  assert.equal(r.channel, 'credentials');
-  assert.equal(r.settingsSync, 'timeout');
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'settings-timeout');
   assert.ok(elapsed >= 1400 && elapsed < 3000, `1500ms 兜底必须生效，实测 ${elapsed}ms`);
 });
 
-test('T10 双树版本/产物/基线/静态审计：2.5.40、无旧操作串、dist SHA 一致、0 裸/相对 require', () => {
+test('T10 双树版本/产物/基线/静态审计：2.5.41、ops 含 apiKeyEnv、dist SHA 一致、0 裸/相对 require', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.40', `${root}: 版本必须是 2.5.40`);
+    assert.equal(pkg.version, '2.5.41', `${root}: 版本必须是 2.5.41`);
     const code = fs.readFileSync(path.join(root, 'src', 'client.js'), 'utf8');
-    assert.ok(!code.includes('readback-env-still-present'), `${root}: 旧判据不得残留`);
+    assert.ok(code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), `${root}: ops 必须含 apiKeyEnv`);
     assert.ok(!code.includes('unverified'), `${root}: 旧 unverified 分支不得残留`);
-    assert.ok(!code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), `${root}: 不得含删除 apiKeyEnv 的 ops`);
+    assert.ok(!code.includes('no-remote-credentials'), `${root}: 旧 reason 不得残留`);
+    assert.ok(!code.includes('credentials-threw'), `${root}: 旧 reason 不得残留`);
   }
   const code = fs.readFileSync(DIST_CLIENT, 'utf8');
-  assert.ok(!code.includes('readback-env-still-present'), 'dist 旧判据不得残留');
+  assert.ok(code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']")
+    || code.includes('path: ["providers", "winetoken", "apiKeyEnv"]'), 'dist ops 必须含 apiKeyEnv');
   assert.ok(!code.includes('unverified'), 'dist 旧分支不得残留');
-  assert.ok(!code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), 'dist 不得含删除 apiKeyEnv 的 ops');
+  assert.ok(!code.includes('no-remote-credentials'), 'dist 旧 reason 不得残留');
+  assert.ok(!code.includes('credentials-threw'), 'dist 旧 reason 不得残留');
   assert.equal(sha256(DIST_CLIENT), sha256(path.join(PUBLIC_ROOT, 'dist', 'client.js')), '两树 dist SHA 一致');
   const report = auditBundleCode(code, SEED_WORDS);
   assert.deepEqual(report.relativeRequires, [], '0 相对 require');
@@ -361,7 +390,7 @@ test('T10 双树版本/产物/基线/静态审计：2.5.40、无旧操作串、d
 });
 
 test('T11 diagnose().credentialsMethods 只含方法名，不返回任何 key/值', async () => {
-  const creds = makeCredentialsStub({ initialKey: KEY });
+  const creds = makeCredentialsStub();
   const { pb } = apply({ credentials: creds });
   const diag = pb.diagnose();
   assert.equal(diag.bridge, true);

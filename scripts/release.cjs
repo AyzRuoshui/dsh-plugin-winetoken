@@ -61,13 +61,14 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 密钥保存改走 credentials 主通道，apiKeyEnv 保留`;
+  const releaseTitle = `Release ${version} - 回退 settings 字面 key + Node 镜像主通道，apiKeyEnv 无条件自愈`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 密钥保存改走 remote.credentials 主通道：setApiKey = creds.set('WINETOKEN_API_KEY') + 回读核验；回读脱敏按既有 redacted 语义判成功；clearApiKey 走 creds.delete/unset 为主
-- 任何路径都不再删除 apiKeyEnv：宿主 \`cordis.patch.yml\` 的 \`apiKeyEnv: WINETOKEN_API_KEY\` 永久保留；settings 仅可选尽力同步（仅 set 字面 apiKey，硬超时 1500/800ms），失败/挂起不改成败判定
-- readHostKey 主状态来自 credentials，settings 只附加 hasApiKeyEnv；模型基线不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
-- 测试：双树隔离 HOME 全量各 310/310 全绿；装后探针 \`diagnose()\` 只列方法名，不返回任何 key
+- 主通道回退 settings 字面 key + Node 镜像：setApiKey 在同一次 settings.mutate 提交两条 set（apiKey 字面值 + \`apiKeyEnv='WINETOKEN_API_KEY'\`），回读逐字比对两者一致才算成功；creds.set 从成功路径结构性移除（零调用）
+- sync.js 去锁死自愈：winetoken provider 无条件发射 apiKeyEnv，字面 apiKey 与之并存，下一次任意同步自动补回指针；configEditor 去「仅首建补 env」限制；基线模型三处不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
+- credentials 降为只读信息通道：readHostKey 主状态来自 settings/Node 镜像；creds.describe 按真机 \`{configured,source,writable,masked}\` 形状解析，只附加 \`credential\` 展示，绝不把描述符对象 String() 成 \`[object Object]\`
+- clearApiKey 写 \`apiKey:''\` 且保留 apiKeyEnv，由 Node 镜像删 file ref 使 key 真正失效；credsUnset 零调用
+- 测试：双树隔离 HOME 全量各 319/319 全绿；装后探针 \`diagnose()\` 只列方法名，不返回任何 key
 
 ---
 

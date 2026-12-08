@@ -1,11 +1,11 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.37 回归：补 dsh-api-remotes inject 后，
- *  - 两树 package.json 声明 inject + 版本；
+ * v2.5.41 回归：补 dsh-api-remotes inject 后，
+ *  - 两树 package.json 声明 inject + 版本 2.5.41；
  *  - apply 全局登记 remote ctx（双 apply 次序无关）、applyCount 计数、UI 防重复注册；
- *  - readHostKey / setApiKey / clearApiKey 的 no-remote-namespace / no-remote-credentials 细分；
+ *  - readHostKey / setApiKey / clearApiKey 的 no-remote-namespace / no-settings 细分（creds 不再兜底主状态）；
  *  - diagnose() 装后探针只返回布尔/枚举/计数，不返回任何 key；
- *  - v2.5.40 creds 主通道：set/get/delete 必调用，settings 仅尽力同步且 ops 无 apiKeyEnv；
+ *  - settings 主通道：set/clear 的 ops 含 apiKeyEnv，creds 零写调用；
  *  - 产物一致 + 静态审计 0 裸 require / 0 相对 require + 基线三处不动。
  *
  * 纪律：只用合成假 key（sk-v2537-fake-*），不写真密钥；宿主文件在 os.tmpdir() 隔离目录；
@@ -29,10 +29,11 @@ const CLIENT_SRC = path.join(ROOT, 'src', 'client.js');
 const DIST_CLIENT = path.join(ROOT, 'dist', 'client.js');
 const KEY = 'sk-v2537-fake-key-abcdef';
 const KEY_OLD = 'sk-v2537-old-key-123456';
+const ENV = 'WINETOKEN_API_KEY';
 const FOUR_TIERS = { low: 'low', medium: 'medium', high: 'high', max: 'max' };
 const realRequire = require;
 
-const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'v2537-home-'));
+const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'v2541-v2537-home-'));
 process.env.USERPROFILE = TMP_HOME;
 delete process.env.WINETOKEN_API_KEY;
 delete process.env.ZHAIZHU_API_KEY;
@@ -57,20 +58,13 @@ function applyOps(root, ops) {
   }
 }
 
-// v2.5.39：真机 describe() 信封 {ok,value:{namespaces:[...]}}；llm-pi-ai 放在 namespaces[2]，
-// 前后放 ns 不同的干扰项，证明是按 ns 命中而非按位置命中。
+// 真机 describe() 信封 {ok,value:{namespaces:[...]}}；llm-pi-ai 放在 namespaces[2]。
 function describeEnvelope(revision, state) {
   const snapshot = JSON.parse(JSON.stringify(state));
   const item = {
-    ns: 'llm-pi-ai',
-    autoGenerate: false,
-    schema: {},
-    value: snapshot,
-    base: JSON.parse(JSON.stringify(snapshot)),
-    user: JSON.parse(JSON.stringify(snapshot)),
-    applies: [],
-    secrets: [],
-    revision
+    ns: 'llm-pi-ai', autoGenerate: false, schema: {},
+    value: snapshot, base: JSON.parse(JSON.stringify(snapshot)),
+    user: JSON.parse(JSON.stringify(snapshot)), applies: [], secrets: [], revision
   };
   const namespaces = [];
   for (let i = 0; i < 23; i++) {
@@ -79,10 +73,6 @@ function describeEnvelope(revision, state) {
   namespaces[2] = item;
   return { ok: true, value: { writable: true, hasDocument: true, namespaces } };
 }
-
-// ---------------------------------------------------------------------------
-// 客户端加载 / ctx 桩（与 v2536 同构，但 remote 可为 undefined，建模真机故障形态）
-// ---------------------------------------------------------------------------
 
 function loadClientWithPlugin() {
   const code = fs.readFileSync(CLIENT_SRC, 'utf8');
@@ -97,9 +87,7 @@ function loadClientWithPlugin() {
   const warnings = [];
   const sandbox = {
     console: {
-      log() {},
-      warn(...args) { warnings.push(args.map(String).join(' ')); },
-      error() {}
+      log() {}, warn(...args) { warnings.push(args.map(String).join(' ')); }, error() {}
     },
     localStorage,
     setTimeout: () => ({ unref() {} }),
@@ -108,9 +96,7 @@ function loadClientWithPlugin() {
     clearInterval() {},
     process: { env: {} },
     fetch: async () => ({ ok: false }),
-    window: {
-      __ModuleLoader__: { load(def) { definitions.push(def); } }
-    },
+    window: { __ModuleLoader__: { load(def) { definitions.push(def); } } },
     module: { exports: {} }
   };
   sandbox.globalThis = sandbox;
@@ -150,7 +136,9 @@ function makeCtx(opts = {}) {
 
 function makeSettings(initialProvider, opts = {}) {
   let revision = 1;
-  let state = { providers: { winetoken: { ...(initialProvider || {}) } } };
+  let state = opts.emptyProviders
+    ? { providers: {} }
+    : { providers: { winetoken: { ...(initialProvider || {}) } } };
   const mutateCalls = [];
   const settings = {
     async describe() {
@@ -188,55 +176,32 @@ function makeBrokenSettings() {
   };
 }
 
-// 有 view 但 providers.winetoken 不存在 → no-provider（与 no-settings 可区分）
+// 有 view 但 providers.winetoken 不存在 → no-provider。
 function makeNoProviderSettings() {
   let revision = 1;
   const state = { providers: {} };
   return {
-    async describe() {
-      return describeEnvelope(revision, state);
-    },
+    async describe() { return describeEnvelope(revision, state); },
     async mutate() { return { ok: false, error: new Error('no provider') }; }
   };
 }
 
 function makeCredentialsStub(opts = {}) {
   const calls = { set: [], get: [], delete: [], unset: [], describe: [] };
-  let stored = opts.initialKey == null ? undefined : opts.initialKey;
-  const readback = () => {
-    if (opts.readbackMode === 'redacted') return '******';
-    if (opts.readbackMode === 'missing') return undefined;
-    if (opts.readbackMode === 'mismatch') return (opts.mismatchValue || 'sk-v2537-other-key');
-    if (opts.readbackMode === 'throw') throw new Error('credentials read exploded');
-    return stored;
-  };
+  const configured = opts.configured == null ? Boolean(opts.initialKey) : opts.configured;
   const stub = {
     calls,
-    stored: () => stored,
-    async set(ref, value) {
-      calls.set.push([ref, value]);
-      if (opts.setThrows) throw new Error('credentials set exploded');
-      stored = value;
-    },
-    async delete(ref) {
-      calls.delete.push(ref);
-      if (opts.deleteThrows) throw new Error('credentials delete exploded');
-      stored = undefined;
-    },
-    async unset(ref) {
-      calls.unset.push(ref);
-      if (opts.unsetThrows) throw new Error('credentials unset exploded');
-      stored = undefined;
+    async set(ref, value) { calls.set.push([ref, value]); if (opts.setThrows) throw new Error('set exploded'); },
+    async delete(ref) { calls.delete.push(ref); },
+    async unset(ref) { calls.unset.push(ref); },
+    async get(ref) { calls.get.push(ref); return { ok: configured }; },
+    async describe(refs) {
+      calls.describe.push(refs);
+      return {
+        ok: true,
+        value: { [ENV]: { configured, source: 'file', writable: true, masked: 'sk-••••••••••••••••' } }
+      };
     }
-  };
-  if (!opts.noGet) stub.get = async (ref) => {
-    calls.get.push(ref);
-    const v = readback();
-    return (v == null) ? { ok: false } : { ok: true, value: v };
-  };
-  if (!opts.noDescribe) stub.describe = async (refs) => {
-    calls.describe.push(refs);
-    return { ok: true, value: [{ ref: refs[0], value: readback() }] };
   };
   return stub;
 }
@@ -245,11 +210,11 @@ function makeCredentialsStub(opts = {}) {
 // T1–T10
 // ---------------------------------------------------------------------------
 
-test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.40', () => {
+test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.41', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkgPath = path.join(root, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    assert.equal(pkg.version, '2.5.40', `${root}: 版本必须是 2.5.40`);
+    assert.equal(pkg.version, '2.5.41', `${root}: 版本必须是 2.5.41`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.ok(Array.isArray(inject), `${root}: dsh.client.inject 必须是数组`);
     assert.ok(inject.includes('@deepseek-ai/dsh-client-ui-conversation'), `${root}: 必须保留 conversation`);
@@ -259,8 +224,6 @@ test('T1 inject 声明存在性：两树 package.json 含 conversation + api-rem
 
 test('T2 内部 inject 不回退：真实 apply 路径的模块声明 [slots, layout, remote, remote.settings, remote.credentials]', () => {
   const { plugin } = loadClientWithPlugin();
-  // vm 沙箱跨 realm 的数组不能与本地数组 deepStrictEqual，按 JSON 字面量比。
-  // v2.5.38：运行时 inject 单独列出 remote.settings 与 remote.credentials，缺一即回退到 no-settings。
   assert.equal(
     JSON.stringify(plugin.inject),
     JSON.stringify(['slots', 'layout', 'remote', 'remote.settings', 'remote.credentials'])
@@ -268,7 +231,7 @@ test('T2 内部 inject 不回退：真实 apply 路径的模块声明 [slots, la
   assert.equal(typeof plugin.apply, 'function');
 });
 
-test('T3 无 inject 资格：ctx.remote 整个不存在 → no-remote-namespace 细分（v2.5.40 文案）', async () => {
+test('T3 无 inject 资格：ctx.remote 整个不存在 → no-remote-namespace 细分（v2.5.41 文案）', async () => {
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
   plugin.apply(makeCtx({ remote: undefined }));
   const pb = sandbox.window.__winetoken_provider_config_bridge;
@@ -302,52 +265,51 @@ test('T3 无 inject 资格：ctx.remote 整个不存在 → no-remote-namespace 
   assert.ok(!JSON.stringify(v).includes('mismatch'), '绝不误报 mismatch');
 });
 
-test('T4 settings 坏但 creds 在：readHostKey/setApiKey 以 creds 为准', async () => {
-  const creds = makeCredentialsStub({ initialKey: KEY });
+test('T4 settings 坏：setApiKey/readHostKey 失败，creds 在也不兜底主状态', async () => {
+  const creds = makeCredentialsStub({ initialKey: KEY, configured: true });
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
   plugin.apply(makeCtx({ remote: { settings: makeBrokenSettings(), credentials: creds } }));
   const pb = sandbox.window.__winetoken_provider_config_bridge;
 
   assert.equal(pb.diagnose().remote, true, '命名空间已在，与 T3 区分');
   const read = await pb.readHostKey();
-  assert.equal(read.status, 'ok', 'settings 坏不影响 creds 主状态');
-  assert.equal(read.apiKey, KEY);
-  assert.equal(Object.prototype.hasOwnProperty.call(read, 'hasApiKeyEnv'), false, 'settings 挂/坏时省略附加信息');
+  assert.equal(read.status, 'no-provider', 'settings 坏不再由 creds 兜底');
+  assert.equal(Object.prototype.hasOwnProperty.call(read, 'apiKey'), false);
   const sr = await pb.setApiKey(KEY);
-  assert.equal(sr.ok, true);
-  assert.equal(sr.settingsSync, 'failed');
+  assert.equal(sr.ok, false);
+  assert.equal(sr.reason, 'no-winetoken-provider');
 
   const saved = await bridge.saveKey(KEY);
-  assert.equal(saved.success, true);
-  assert.equal(saved.hostReceived, true);
-  assert.ok(creds.calls.set.length >= 1, 'creds.set 必被调用');
-  assert.deepEqual(creds.calls.set[0], ['WINETOKEN_API_KEY', KEY]);
+  assert.equal(saved.success, false);
+  assert.equal(saved.hostReceived, false);
+  assert.equal(creds.calls.set.length, 0, 'creds.set 零调用');
 });
 
-test('T5 settings 无 provider 但 creds 有 key → ok；creds missing → missing', async () => {
+test('T5 settings 无 provider → no-winetoken-provider / no-provider；creds 有 key 不再给 ok', async () => {
   const A = loadClientWithPlugin();
   A.plugin.apply(makeCtx({ remote: {
-    settings: makeNoProviderSettings(),
-    credentials: makeCredentialsStub({ initialKey: KEY })
+    settings: makeNoProviderSettings(), credentials: makeCredentialsStub({ initialKey: KEY, configured: true })
   } }));
   const ra = await A.sandbox.window.__winetoken_provider_config_bridge.readHostKey();
-  assert.equal(ra.status, 'ok', 'settings 无 provider 不再是主判定');
-  assert.equal(ra.apiKey, KEY);
+  assert.equal(ra.status, 'no-provider');
+  const sa = await A.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY);
+  assert.equal(sa.ok, false);
+  assert.equal(sa.reason, 'no-winetoken-provider');
 
   const B = loadClientWithPlugin();
   B.plugin.apply(makeCtx({ remote: {
     settings: makeSettings({ apiKey: KEY }).settings,
-    credentials: makeCredentialsStub()
+    credentials: makeCredentialsStub({ configured: false })
   } }));
   const rb = await B.sandbox.window.__winetoken_provider_config_bridge.readHostKey();
-  assert.equal(rb.status, 'missing');
-  assert.equal(rb.found, false);
+  assert.equal(rb.status, 'ok', '字面 key 来自 settings 主状态');
+  assert.equal(rb.apiKey, KEY);
 });
 
 test('T6 双 apply 次序无关：桥最终都走有 remote 的那份 ctx，applyCount=2', async () => {
   const run = async (remoteFirst) => {
     const { plugin, sandbox } = loadClientWithPlugin();
-    const { settings } = makeSettings({ apiKey: KEY_OLD });
+    const { settings } = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV });
     const creds = makeCredentialsStub({ initialKey: KEY_OLD });
     const remoteCtx = makeCtx({ remote: { settings, credentials: creds } });
     const bareCtx = makeCtx({ remote: undefined });
@@ -363,8 +325,8 @@ test('T6 双 apply 次序无关：桥最终都走有 remote 的那份 ctx，appl
     assert.equal(pb.diagnose().remote, true);
     const r = await pb.readHostKey();
     assert.equal(r.status, 'ok');
-    assert.equal(r.apiKey, KEY_OLD, '必须连到有 remote 那份 ctx 的 creds');
-    assert.equal(creds.calls.get.length, 1, 'creds 回读恰好一次');
+    assert.equal(r.apiKey, KEY_OLD, '主状态取有 remote 那份 ctx 的 settings');
+    assert.equal(creds.calls.set.length, 0);
   };
   await run(true);
   await run(false);
@@ -398,57 +360,52 @@ test('T7 防重复注册：双 apply 下三个 id 各只注册 1 次（含无 sl
   assert.deepEqual(idsOf(r3), expected, '无 ctx.slots 的那次 apply 自然跳过注册');
 });
 
-test('T8 v2.5.40 creds 主通道回归：set/clear 以 creds 为准，ops 无 apiKeyEnv', async () => {
-  // 成功写入 + creds.set + ops 无 apiKeyEnv
-  const a = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
+test('T8 settings 主通道回归：ops 含 apiKeyEnv，creds 零写调用（反转 creds 主通道）', async () => {
+  // 成功写入 + ops 含 apiKeyEnv + creds.set 零调用
+  const a = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: ENV });
   const creds = makeCredentialsStub();
   const A = loadClientWithPlugin();
   A.plugin.apply(makeCtx({ remote: { settings: a.settings, credentials: creds } }));
   const ra = await A.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY);
   assert.equal(ra.ok, true);
   assert.equal(ra.reason, 'ok');
-  assert.equal(ra.channel, 'credentials');
-  assert.deepEqual(creds.calls.set, [['WINETOKEN_API_KEY', KEY]]);
+  assert.equal(ra.channel, 'settings');
+  assert.deepEqual(creds.calls.set, []);
   assert.deepEqual(a.mutateCalls[0].ops, [
-    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY }
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY },
+    { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: ENV }
   ]);
   const savedA = await A.bridge.saveKey(KEY);
   assert.equal(savedA.success, true);
 
-  // 回读不一致
-  const c = makeCredentialsStub({ readbackMode: 'mismatch' });
+  // 回读不一致现在由 settings 回读视图驱动，不再由 creds 决定
+  const c = makeSettings({ apiKey: KEY_OLD }, { readbackOverride: (p) => ({ ...p, apiKey: KEY_OLD }) });
+  const cc = makeCredentialsStub();
   const C = loadClientWithPlugin();
-  C.plugin.apply(makeCtx({ remote: { settings: makeSettings({ apiKey: KEY_OLD }).settings, credentials: c } }));
+  C.plugin.apply(makeCtx({ remote: { settings: c.settings, credentials: cc } }));
   assert.equal((await C.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY)).reason, 'readback-mismatch');
-
-  // 脱敏算成功，无 unverified
-  const d = makeCredentialsStub({ readbackMode: 'redacted' });
-  const D = loadClientWithPlugin();
-  D.plugin.apply(makeCtx({ remote: { settings: makeSettings({ apiKey: KEY_OLD }).settings, credentials: d } }));
-  const rd = await D.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY);
-  assert.equal(rd.ok, true);
-  assert.equal(rd.status, 'redacted');
-  const saved = await D.bridge.saveKey(KEY);
-  assert.equal(saved.success, true);
-  assert.ok(!JSON.stringify(saved).includes('unverified'));
+  assert.equal(cc.calls.set.length, 0);
 });
 
-test('T9 产物一致：dist 含新枚举/diagnose，两树字节一致，静态审计 0 裸/相对 require', (t) => {
+test('T9 产物一致：dist 含 settings 主通道枚举，两树字节一致，静态审计 0 裸/相对 require', (t) => {
   if (!fs.existsSync(DIST_CLIENT)) {
     t.skip('dist/client.js 不存在；先跑 npm run build:client');
     return;
   }
   const code = fs.readFileSync(DIST_CLIENT, 'utf8');
   for (const token of [
-    'no-remote-namespace', 'no-remote-credentials', 'credentials-threw', 'diagnose',
+    'no-remote-namespace', 'no-settings', 'settings-rejected', 'readback-mismatch', 'diagnose',
     'credentialsMethods', '__WINETOKEN_REMOTE_CTX__', '__WINETOKEN_APPLY_COUNT__', '__WINETOKEN_SLOTS_REGISTERED__'
   ]) {
     assert.ok(code.includes(token), `dist 必须含 ${token}`);
   }
+  assert.ok(code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']")
+    || code.includes('path: ["providers", "winetoken", "apiKeyEnv"]'), 'dist 必须含 apiKeyEnv ops');
   assert.ok(!code.includes('no-remote-settings'), '旧 reason 不得残留在产物中');
-  assert.ok(!code.includes('readback-env-still-present'), '旧判据不得残留');
+  assert.ok(!code.includes('no-remote-credentials'), '旧 reason 不得残留');
+  assert.ok(!code.includes('credentials-threw'), '旧 reason 不得残留');
   assert.ok(!code.includes('unverified'), '旧 unverified 分支不得残留');
-  assert.ok(!code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), '产物不得含删除 apiKeyEnv 的 ops');
+  assert.ok(!code.includes("channel: 'credentials'"), '旧 creds 主通道账目不得残留');
 
   const publicDist = path.join(PUBLIC_ROOT, 'dist', 'client.js');
   assert.ok(fs.existsSync(publicDist), '公开树必须有 dist/client.js');

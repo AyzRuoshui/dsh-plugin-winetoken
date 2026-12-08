@@ -182,10 +182,9 @@ async function applyProviderModelsWithConfigEditor(ctx, models) {
       defaultMaxTokens: 128000,
       models: sanitizedModels
     };
-    // 仅「provider 根本不存在」的首次创建场景用 apiKeyEnv 兜底。
-    if (!Object.keys(existing).length) {
-      next.apiKeyEnv = 'WINETOKEN_API_KEY';
-    }
+    // v2.5.41：去掉「仅首建补 env」限制——无条件补 apiKeyEnv 指针；
+    // ...existing 保留既有字面 apiKey（含空串 cleared），不与指针冲突。
+    next.apiKeyEnv = 'WINETOKEN_API_KEY';
     providers.winetoken = next;
     return { ...current, providers };
   });
@@ -462,21 +461,14 @@ function updateCordisPatch(providerConfig, options = {}) {
     return false;
   }
 
-  // v2.5.36：鉴权字段按「patch 里已有的形态」原样保留，宿主解析出的旧 key 不再能覆盖。
-  //  - 字面态（含空串 cleared）：只保留 apiKey，绝不补 apiKeyEnv；
-  //  - env 态：只保留 apiKeyEnv；
-  //  - 两者都没有：保持都没有；
-  //  - 完全没有 provider：首次创建才用 apiKeyEnv 兜底。
+  // v2.5.41：去 auth 互斥锁死 + 自愈——winetoken provider 无条件发射 apiKeyEnv 指针；
+  //  patch 已处于字面态（含空串 cleared）时保留既有 apiKey 与之并存，下一次任意同步自动补回指针。
+  //  env 值的错值/缺失一律纠正为调用点传入的 canonical（恒为 WINETOKEN_API_KEY）。
   const existingAuth = readExistingProviderAuthFromPatch(originalContent, providerConfig.id || 'winetoken');
-  let auth;
-  if (!existingAuth.found) {
-    auth = { apiKeyEnv: providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY' };
-  } else if (existingAuth.hasApiKey) {
-    auth = { apiKey: existingAuth.apiKey };
-  } else if (existingAuth.hasApiKeyEnv) {
-    auth = { apiKeyEnv: existingAuth.apiKeyEnv };
-  } else {
-    auth = {};
+  const envName = providerConfig.apiKeyEnv || 'WINETOKEN_API_KEY';
+  const auth = { apiKeyEnv: envName };
+  if (existingAuth.hasApiKey) {
+    auth.apiKey = existingAuth.apiKey;
   }
 
   const targetConfig = {
@@ -535,8 +527,8 @@ function ensureBaselineProviderInPatch(options = {}) {
     }
 
     const baselineModels = getBaselineModels();
-    // v2.5.36：自愈只写模型/基础字段。鉴权形态交给 updateCordisPatch 按 patch 现状保留，
-    // 绝不把 cleared 态写回 apiKeyEnv，也不把宿主旧 key 注入。
+    // v2.5.41：自愈只写模型/基础字段。鉴权形态交给 updateCordisPatch——它无条件补 apiKeyEnv、
+    // 保留既有字面 key，也不把宿主旧 key 注入。
     updateCordisPatch({
       id: 'winetoken',
       displayName: 'WineToken (全平台推理模型)',

@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.40)
+ * WineToken DSH Client Module (v2.5.41)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -15,10 +15,9 @@
  *    - 底部状态栏胶囊与工坊顶栏一键弹出原生自适应账户卡片
  *    - Key 安全脱敏、一键复制、内嵌输入框换 Key、即时校验保存与一键重置
  *    - 冷启动 0 秒恢复历史真实余额，告别初始 "--" 白屏闪烁
- * 6. v2.5.36 账户中心密钥写入改走 Remote Settings (方案 A) —— 历史沿革，已被 v2.5.40 取代
- *    - 当时唯一宿主通道 = ctx.remote.settings.mutate('llm-pi-ai') 写字面 apiKey 并删除 apiKeyEnv 字段；
- *      删除 apiKeyEnv 字段会在客户端重启物化后删掉 cordis.patch.yml 的 apiKeyEnv 行，现已废弃
- *    - 账户中心打开时校验宿主当前密钥，不一致可一键同步到宿主
+ * 6. v2.5.36 账户中心密钥写入改走 Remote Settings (方案 A) —— 历史沿革，已被 v2.5.41 取代
+ *    - 当时通道 = settings.mutate('llm-pi-ai') 写字面 apiKey 并删除 apiKeyEnv 字段；删字段会物化掉
+ *      cordis.patch.yml 的 apiKeyEnv 行，已废弃。v2.5.41 回到 settings 字面 key，但 apiKeyEnv 永久保留。
  * 7. v2.5.37 补 dsh-api-remotes inject：全局登记宿主 remote ctx 防双 apply 次序问题；
  *    no-settings 拆成 no-remote-namespace / no-settings；新增 diagnose() 装后探针；
  *    双 apply 下防重复注册 UI。v2.5.36 的写入/回读/宿主镜像逻辑原样不动
@@ -28,11 +27,13 @@
  *    resolveRemote / resolveSettings / resolveCredentials / 全局登记 / diagnose 等逻辑一律不动
  * 9. v2.5.39 适配 describe() 真机信封：pickNamespaceView 先拆 {ok,value:{namespaces:[...]}} 信封，
  *    数组项匹配补 v.ns；旧形状 / 直接视图兼容分支保留，其余逻辑一律不动
- * 10. v2.5.40 密钥保存改走 credentials 主通道，apiKeyEnv 永久保留：
- *    - setApiKey = creds.set('WINETOKEN_API_KEY') + creds 回读核验；脱敏按既有 redacted 语义判成功；
- *      任何路径都不再删除 apiKeyEnv 字段；settings 仅尽力同步（1500ms 上限），不参与成败判定
- *    - readHostKey 主状态来自 creds（settings 仅附加 hasApiKeyEnv，800ms 上限）；
- *      clearApiKey 走 creds.delete/unset 为主，settings 只清字面 apiKey 值
+ * 10. v2.5.41 回退「settings 字面 key + Node 镜像」主通道（v2.5.40 的 credentials 主通道降为历史沿革）：
+ *    - setApiKey = settings.mutate 同一次提交两条 set（apiKey 字面值 + apiKeyEnv='WINETOKEN_API_KEY'），
+ *      回读逐字比对两者一致才算成功；creds.set 从成功路径结构性移除（零调用）
+ *    - readHostKey 主状态来自 settings/Node 镜像（800ms 上限）；creds.describe 仅作只读展示，
+ *      按真机 {configured,source,writable,masked} 形状解析，绝不 String() 成 '[object Object]'
+ *    - clearApiKey = settings ops 写 apiKey:'' 且保留 apiKeyEnv，由 Node 镜像删 file ref；credsUnset 零调用
+ *    - sync.js 去 auth 互斥锁死：winetoken 无条件发射 apiKeyEnv，字面态并存、下一次同步自愈补回
  */
 
 (function () {
@@ -382,8 +383,8 @@
       return key;
     },
 
-    // 全链路即时同步写入 (v2.5.40：主通道 = remote.credentials，settings 仅尽力同步)。
-    // 本地即时态写 localStorage / process.env；绝不写 credentials.yaml，绝不动 apiKeyEnv。
+    // 全链路即时同步写入 (v2.5.41：主通道 = settings 字面 key + Node 镜像，creds 只读)。
+    // 本地即时态写 localStorage / process.env；不写 credentials.yaml，apiKeyEnv 指针随主通道一并提交。
     async saveKey(key) {
       const trimmed = (key || '').trim();
       if (!trimmed) return { success: false, error: 'Key 不能为空' };
@@ -402,8 +403,8 @@
         try { process.env.WINETOKEN_API_KEY = trimmed; } catch (_) {}
       }
 
-      // 3. 主通道：ctx.remote.credentials.set('WINETOKEN_API_KEY') + 回读核验。
-      //    成功只认 creds 写入 + 回读一致（脱敏按既有 redacted 语义算成功），不再删除 apiKeyEnv 字段。
+      // 3. 主通道：settings.mutate 同时写 apiKey 字面值 + apiKeyEnv 指针，回读逐字核验（bridge.setApiKey）。
+      //    成功判据由 bridge 的新路线保证；creds 不参与成败判定。
       let saved = { ok: false, reason: 'no-bridge' };
       let reasonMessage = '';
       try {
@@ -413,14 +414,14 @@
         }
         if (saved && !saved.ok) reasonMessage = (saved && saved.message) || '';
       } catch (e) {
-        saved = { ok: false, reason: 'credentials-threw', message: (e && e.message) ? e.message : String(e) };
+        saved = { ok: false, reason: 'settings-rejected', message: (e && e.message) ? e.message : String(e) };
         reasonMessage = saved.message;
       }
 
       if (saved && saved.ok) {
         return {
           success: true,
-          channel: 'credentials',
+          channel: 'settings',
           hostReceived: true,
           hostKeyStillOld: false,
           reason: 'ok',
@@ -436,7 +437,7 @@
           warning = '本地已保存，但插件未获得宿主 remote 命名空间（inject 可能未生效），对话不会切换。\n'
             + '补救：检查插件 inject 配置并重载窗口；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。';
         } else {
-          warning = '本地已保存，但宿主凭据通道未确认写入，对话不会切换。\n'
+          warning = '本地已保存，但宿主配置未确认写入，对话不会切换。\n'
             + '补救：重载窗口后重试；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。';
         }
         return {
@@ -453,7 +454,7 @@
       return { success: false, error: reasonMessage || reason };
     },
 
-    // 清除凭据 (v2.5.40)：主走 remote.credentials.delete/unset，settings 只清字面 apiKey 值、不动 apiKeyEnv。
+    // 清除凭据 (v2.5.41)：settings ops 写 apiKey:'' 且保留 apiKeyEnv；Node 镜像见空串删 file ref。
     async clearKey() {
       let localCleared = false;
       try {
@@ -475,7 +476,7 @@
         }
         if (cleared && !cleared.ok) reasonMessage = (cleared && cleared.message) || '';
       } catch (e) {
-        cleared = { ok: false, reason: 'credentials-threw', message: (e && e.message) ? e.message : String(e) };
+        cleared = { ok: false, reason: 'settings-rejected', message: (e && e.message) ? e.message : String(e) };
         reasonMessage = cleared.message;
       }
 
@@ -486,8 +487,8 @@
         warning = reason === 'no-remote-namespace'
           ? '本地已清空，但插件未获得宿主 remote 命名空间（inject 可能未生效）。\n'
             + '补救：检查插件 inject 配置并重载窗口；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。'
-          : '本地已清空，但宿主凭据未确认清除。\n'
-            + '补救：重载窗口后重试；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。';
+          : '本地已清空，但宿主配置未确认清除。\n'
+            + '补救：重载窗口后重试；若仍不生效，请检查宿主配置 `WINETOKEN_API_KEY`。';
       }
       return {
         success: true,
@@ -522,7 +523,8 @@
       if (!host || host.status === 'redacted') {
         return { status: 'skipped', reason: 'redacted', localKey: maskKey(localKey) };
       }
-      // v2.5.40：creds 新状态（missing / no-credentials / error）与命名空间缺失都归入 skipped，绝不误报 mismatch。
+      // v2.5.41：settings/Node 镜像主状态；redacted/no-provider/no-settings/missing/error 与命名空间缺失
+      // 一律归入 skipped，绝不误报 mismatch；仅 status:'ok' 且两端都非空才逐字比对。
       if (!host.found || host.status === 'no-provider' || host.status === 'no-settings'
         || host.status === 'no-remote-namespace' || host.status === 'no-credentials'
         || host.status === 'missing' || host.status === 'error') {
@@ -2425,18 +2427,19 @@ $owner.Dispose()
             }
             const saveRes = await WineTokenCredentialBridge.saveKey(trimmed);
             if (saveRes && saveRes.success === false) {
-              // v2.5.40：凭据主通道未确认写入时如实提示；脱敏已按 redacted 语义判成功，不再有单独的待核验分支。
+              // v2.5.41：settings/Node 镜像主通道未确认写入时如实提示；脱敏只在只读展示里出现。
               if (saveRes.hostKeyStillOld) {
-                setStatusTip(saveRes.warning || '本地已保存，但宿主凭据通道未确认写入，对话不会切换。\n补救：重载窗口后重试；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。');
+                setStatusTip(saveRes.warning || '本地已保存，但宿主配置未确认写入，对话不会切换。\n补救：重载窗口后重试；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。');
                 setTimeout(() => setStatusTip(''), 8000);
                 return;
               }
               if (saveRes.status === 'local-only') {
-                setStatusTip(saveRes.warning || '本地已保存，宿主凭据通道未确认写入，请重新保存或检查宿主凭据配置。');
+                setStatusTip(saveRes.warning || '本地已保存，宿主配置未确认写入，请重新保存或检查宿主配置。');
                 setTimeout(() => setStatusTip(''), 8000);
                 return;
               }
-              // reason 枚举：credentials-threw / no-remote-credentials / readback-mismatch / readback-missing
+              // reason 枚举：settings-rejected / settings-timeout / revision-conflict / readback-mismatch /
+              //             no-settings / no-remote-namespace
               setStatusTip(`保存异常: ${saveRes.error || saveRes.reason || '写入失败'}`);
               return;
             }
@@ -2453,7 +2456,7 @@ $owner.Dispose()
               setStatusTip('已保存！工坊生图 / 生视频 / 漫剧画布 / 账单已全部生效；官方对话通道暂受桌面端限制 (' + (saveRes.warning || '无法写入系统凭据') + ')');
               setTimeout(() => setStatusTip(''), 6000);
             } else {
-              setStatusTip('已保存并写入宿主凭据，官方模型与生图工坊已全链路就绪');
+              setStatusTip('已保存并同步宿主配置，官方模型与生图工坊已全链路就绪');
               setTimeout(() => setStatusTip(''), 3000);
             }
           };
@@ -2463,11 +2466,11 @@ $owner.Dispose()
             setCurrentKey(DEFAULT_KEY);
             setKeyInput('');
             setShowKeyInput(true);
-            setStatusTip('已清空凭据，正在刷新...');
+            setStatusTip('已清空配置，正在刷新...');
             await updateBilling();
             if (clearRes && clearRes.hostKeyStillThere) {
               // v2.5.35：宿主侧未能清除时必须出声，不再静默吞掉失败。
-              setStatusTip(clearRes.warning || '本地已清空，但宿主凭据未确认清除。\n补救：重载窗口后重试；若仍不生效，请检查宿主凭据 `WINETOKEN_API_KEY`。');
+              setStatusTip(clearRes.warning || '本地已清空，但宿主配置未确认清除。\n补救：重载窗口后重试；若仍不生效，请检查宿主配置 `WINETOKEN_API_KEY`。');
               setTimeout(() => setStatusTip(''), 8000);
               return;
             }
@@ -2475,17 +2478,17 @@ $owner.Dispose()
             setTimeout(() => setStatusTip(''), 3000);
           };
 
-          // 一键把本地当前 key 同步到宿主（复用 saveKey 的 credentials 主通道与如实回读）。
+          // 一键把本地当前 key 同步到宿主（复用 saveKey 的 settings 主通道与如实回读）。
           const handleSyncHost = async () => {
             if (!currentKey) return;
             const saveRes = await WineTokenCredentialBridge.saveKey(currentKey);
             if (saveRes && saveRes.success === false) {
-              setStatusTip(saveRes.warning || '同步失败，宿主凭据未确认写入，请检查宿主凭据 `WINETOKEN_API_KEY`。');
+              setStatusTip(saveRes.warning || '同步失败，宿主配置未确认写入，请检查宿主配置 `WINETOKEN_API_KEY`。');
               setTimeout(() => setStatusTip(''), 8000);
               return;
             }
             setHostMismatch(false);
-            setStatusTip('已同步到宿主凭据通道。');
+            setStatusTip('已同步到宿主配置。');
             setTimeout(() => setStatusTip(''), 3000);
           };
 
@@ -11618,16 +11621,16 @@ $owner.Dispose()
               };
             }
 
-            // 挂载 DSH 官方凭据 Remote 服务面：v2.5.40 起密钥保存的主通道正是它
-            // （WINETOKEN_API_KEY 写/读/删 + WINETOKEN_BASE_URL 入口切换），全局量作兜底。
+            // 挂载 DSH 官方凭据 Remote 服务面（v2.5.41 降为只读信息通道 + BASE_URL 入口切换）。
+            // 主 key 通道已回退 settings 字面 key + Node 镜像；全局量仅供只读展示兜底。
             try {
               window.__winetoken_remote_credentials = (ctx.remote && ctx.remote.credentials) || null;
             } catch (_) {
               window.__winetoken_remote_credentials = null;
             }
 
-            // v2.5.40：credentials 为主通道；settings.mutate('llm-pi-ai', ...) 降级为可选尽力同步
-            // （仅 set providers.winetoken.apiKey，绝不再删除 apiKeyEnv 字段），不参与成败判定。
+            // v2.5.41：settings.mutate('llm-pi-ai', ...) 是主通道——同一次 mutate 写 apiKey 字面值
+            // 与 apiKeyEnv 指针，回读逐字核验；credentials 只读，不参与成败判定。
             // configEditor 只在 boot/host 侧 provide，客户端 ctx.get('configEditor') 恒为 undefined。
             // 关键：服务对象必须每次调用现解析，不许在 apply 时闭包缓存死。
             if (typeof window !== 'undefined') {
@@ -11658,7 +11661,7 @@ $owner.Dispose()
                     return null;
                   }
                 };
-                // v2.5.40：可选 settings 同步 / 附加信息的硬超时上限，避免挂起拖死保存。
+                // v2.5.41：settings 主通道写入 / 只读信息的硬超时上限，避免挂起拖死保存。
                 const SETTINGS_SYNC_TIMEOUT_MS = 1500;
                 const SETTINGS_INFO_TIMEOUT_MS = 800;
                 const withTimeout = (p, ms) => {
@@ -11700,6 +11703,25 @@ $owner.Dispose()
                   if (candidate && typeof candidate === 'object' && hasOwn(candidate, 'value')) candidate = candidate.value;
                   return (candidate == null) ? undefined : candidate;
                 };
+                // v2.5.41：真机 credentials.describe 描述符形状 → 归一化展示对象（纯解析，防御缺字段）。
+                // 真机形状：{ok,value:{ WINETOKEN_API_KEY:{configured,source,writable,masked} }}。
+                const parseCredentialDescriptor = (raw, ref) => {
+                  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+                  if (raw.ok === false) return null;
+                  const value = raw.value;
+                  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+                  if (!Object.prototype.hasOwnProperty.call(value, ref)) return null;
+                  const d = value[ref];
+                  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+                  return {
+                    configured: Boolean(d.configured),
+                    source: String(d.source == null ? '' : d.source),
+                    writable: Boolean(d.writable),
+                    masked: String(d.masked == null ? '' : d.masked),
+                    redacted: Boolean(d.configured)
+                  };
+                };
+                // v2.5.41：creds 只读——非字符串绝不进 status:'ok'，真机描述符 → redacted/missing。
                 const credsRead = async (ref) => {
                   const creds = resolveCredentials();
                   if (!creds) return { status: 'missing' };
@@ -11707,20 +11729,16 @@ $owner.Dispose()
                   if (typeof creds.get === 'function') raw = await creds.get(ref);
                   else if (typeof creds.describe === 'function') raw = await creds.describe([ref]);
                   else return { status: 'missing' };
+                  const desc = parseCredentialDescriptor(raw, ref);
+                  if (desc) return desc.configured ? { status: 'redacted' } : { status: 'missing' };
                   const value = pickCredValue(raw, ref);
-                  if (value == null || String(value) === '') return { status: 'missing' };
-                  const str = String(value);
-                  if (isRedacted(str)) return { status: 'redacted', value: str };
-                  return { status: 'ok', value: str };
+                  if (typeof value !== 'string' || String(value) === '') return { status: 'missing' };
+                  if (isRedacted(value)) return { status: 'redacted', value };
+                  return { status: 'ok', value };
                 };
-                // 可选 settings 同步：仅 set 字面 apiKey，绝不追加删除 apiKeyEnv 字段的操作。
-                const syncSettingsKey = async (value) => {
-                  const settings = resolveSettings();
-                  if (!settings || typeof settings.mutate !== 'function') return { ok: false, reason: 'no-settings' };
-                  return writeAuth(settings, [
-                    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value }
-                  ]);
-                };
+                // v2.5.41：settings 主通道写入。ops 由调用方构造（apiKey + apiKeyEnv 两条 set），
+                // expect 交给 writeAuth 做逐字回读判据。
+                const syncSettingsKey = (settings, ops, expect) => writeAuth(settings, ops, expect);
                 const summarizeError = (e) => {
                   const raw = (e && e.message) ? String(e.message) : String(e || '');
                   return raw.length > 200 ? raw.slice(0, 200) + '…' : raw;
@@ -11778,8 +11796,8 @@ $owner.Dispose()
                     || /conflict|revision|stale/i.test(summarizeError(err));
                 };
 
-                // 统一写入：读当前 revision → mutate → 冲突只重试一次 → 回读校验。
-                const writeAuth = async (settings, ops) => {
+                // 统一写入：读当前 revision → mutate → 冲突只重试一次 → 回读逐字校验（v2.5.41 增 expect）。
+                const writeAuth = async (settings, ops, expect) => {
                   const before = await readLlmPiAi(settings);
                   const provider = providerOf(before);
                   if (!provider) return { ok: false, reason: 'no-winetoken-provider' };
@@ -11797,6 +11815,13 @@ $owner.Dispose()
                   const view = viewOf(res) || await readLlmPiAi(settings);
                   const got = providerOf(view);
                   if (!got) return { ok: false, reason: 'readback-mismatch' };
+                  if (expect) {
+                    if (String(got.apiKey || '') !== expect.apiKey
+                      || !Object.prototype.hasOwnProperty.call(got, 'apiKeyEnv')
+                      || String(got.apiKeyEnv) !== expect.apiKeyEnv) {
+                      return { ok: false, reason: 'readback-mismatch' };
+                    }
+                  }
                   return { ok: true, before, revision: view && view.revision, provider: got };
                 };
 
@@ -11806,114 +11831,121 @@ $owner.Dispose()
                       const trimmed = String(key || '').trim();
                       if (!trimmed) return { ok: false, reason: 'empty-key' };
                       if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
-                      if (!resolveCredentials()) return { ok: false, reason: 'no-remote-credentials' };
+                      const settings = resolveSettings();
+                      if (!settings || typeof settings.mutate !== 'function') {
+                        return { ok: false, reason: 'no-settings' };
+                      }
 
-                      // 1) credentials 主通道写入
+                      // v2.5.41 主通道：同一次 mutate 写 apiKey 字面值 + apiKeyEnv 指针（顺序固定）。
+                      // creds.set / credsRead / creds.describe 零调用，不参与成败判定。
+                      const ops = [
+                        { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: trimmed },
+                        { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: 'WINETOKEN_API_KEY' }
+                      ];
+                      const expect = { apiKey: trimmed, apiKeyEnv: 'WINETOKEN_API_KEY' };
                       try {
-                        await credsSet('WINETOKEN_API_KEY', trimmed);
+                        const r = await withTimeout(syncSettingsKey(settings, ops, expect), SETTINGS_SYNC_TIMEOUT_MS);
+                        if (r && r.__timeout) return { ok: false, reason: 'settings-timeout' };
+                        if (!r || !r.ok) {
+                          return { ok: false, reason: (r && r.reason) || 'settings-rejected', message: r && r.message };
+                        }
+                        return {
+                          ok: true, reason: 'ok', channel: 'settings',
+                          settingsRevision: r.revision, status: 'ok'
+                        };
                       } catch (e) {
-                        return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
+                        return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
                       }
-
-                      // 2) creds 回读核验（脱敏按既有 redacted 语义判成功）
-                      let read;
-                      try {
-                        read = await credsRead('WINETOKEN_API_KEY');
-                      } catch (e) {
-                        return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
-                      }
-                      let status = 'ok';
-                      if (read.status === 'redacted') status = 'redacted';
-                      else if (read.status === 'missing') return { ok: false, reason: 'readback-missing' };
-                      else if (read.status !== 'ok' || String(read.value) !== trimmed) {
-                        return { ok: false, reason: 'readback-mismatch' };
-                      }
-
-                      // 3) 可选 settings 尽力同步（硬超时，失败不改结果）
-                      let settingsSync = 'skipped';
-                      let settingsRevision;
-                      try {
-                        const r = await withTimeout(syncSettingsKey(trimmed), SETTINGS_SYNC_TIMEOUT_MS);
-                        if (r && r.__timeout) settingsSync = 'timeout';
-                        else if (r && r.ok) { settingsSync = 'ok'; settingsRevision = r.revision; }
-                        else settingsSync = 'failed';
-                      } catch (_) {
-                        settingsSync = 'failed';
-                      }
-
-                      const result = { ok: true, reason: 'ok', channel: 'credentials', settingsSync };
-                      if (status === 'redacted') result.status = 'redacted';
-                      if (typeof settingsRevision === 'number') result.settingsRevision = settingsRevision;
-                      return result;
                     } catch (e) {
-                      return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
+                      return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
                     }
                   },
 
                   async clearApiKey() {
                     try {
                       if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
-                      if (!resolveCredentials()) return { ok: false, reason: 'no-remote-credentials' };
+                      const settings = resolveSettings();
+                      if (!settings || typeof settings.mutate !== 'function') {
+                        return { ok: false, reason: 'no-settings' };
+                      }
 
-                      // 1) creds 删除为主，不再因 settings provider 不存在而假成功。
+                      // v2.5.41：ops 写 apiKey:'' 且保留 apiKeyEnv；Node 镜像见空串删 file ref。
+                      // credsUnset 零调用，creds 只读。
+                      const ops = [
+                        { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' },
+                        { op: 'set', path: ['providers', 'winetoken', 'apiKeyEnv'], value: 'WINETOKEN_API_KEY' }
+                      ];
+                      const expect = { apiKey: '', apiKeyEnv: 'WINETOKEN_API_KEY' };
                       try {
-                        await credsUnset('WINETOKEN_API_KEY');
+                        const r = await withTimeout(syncSettingsKey(settings, ops, expect), SETTINGS_SYNC_TIMEOUT_MS);
+                        if (r && r.__timeout) return { ok: false, reason: 'settings-timeout' };
+                        if (!r || !r.ok) {
+                          return { ok: false, reason: (r && r.reason) || 'settings-rejected', message: r && r.message };
+                        }
+                        return { ok: true, reason: 'ok', channel: 'settings', settingsRevision: r.revision };
                       } catch (e) {
-                        return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
+                        return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
                       }
-
-                      // 2) 回读：missing / 空值 / 脱敏都算已清除；仍存在则失败。
-                      let read;
-                      try {
-                        read = await credsRead('WINETOKEN_API_KEY');
-                      } catch (e) {
-                        return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
-                      }
-                      if (!(read.status === 'missing' || read.status === 'redacted'
-                        || (read.status === 'ok' && String(read.value || '').trim() === ''))) {
-                        return { ok: false, reason: 'readback-mismatch' };
-                      }
-
-                      // 3) 可选 settings 尽力同步：仅 set apiKey:''，绝不动 apiKeyEnv。
-                      try {
-                        await withTimeout(syncSettingsKey(''), SETTINGS_SYNC_TIMEOUT_MS);
-                      } catch (_) {}
-
-                      return { ok: true, reason: 'ok' };
                     } catch (e) {
-                      return { ok: false, reason: 'credentials-threw', message: summarizeError(e) };
+                      return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
                     }
                   },
 
                   async readHostKey() {
                     if (!resolveRemote()) return { status: 'no-remote-namespace' };
-                    if (!resolveCredentials()) return { status: 'no-credentials' };
-
-                    // 主状态完全来自 creds。
-                    let read;
-                    try {
-                      read = await credsRead('WINETOKEN_API_KEY');
-                    } catch (e) {
-                      return { status: 'error', reason: 'credentials-threw', message: summarizeError(e) };
-                    }
-                    const result = { status: read.status, found: read.status !== 'missing' };
-                    if (read.status === 'ok') result.apiKey = read.value;
-
-                    // settings 仅附加 hasApiKeyEnv（硬超时；挂起/抛错/无 provider 一律省略）。
                     const settings = resolveSettings();
-                    if (settings) {
+                    if (!settings) return { status: 'no-settings' };
+
+                    // 主状态来自 settings / Node 镜像（800ms 硬上限）。
+                    let view;
+                    try {
+                      view = await withTimeout(readLlmPiAi(settings), SETTINGS_INFO_TIMEOUT_MS);
+                    } catch (e) {
+                      return { status: 'error', reason: 'settings-threw', message: summarizeError(e) };
+                    }
+                    if (view && view.__timeout) return { status: 'error', reason: 'settings-timeout' };
+                    const provider = providerOf(view);
+                    if (!provider) return { status: 'no-provider' };
+
+                    const hasApiKeyEnv = Object.prototype.hasOwnProperty.call(provider, 'apiKeyEnv');
+                    const literalKey = provider.apiKey == null ? '' : String(provider.apiKey);
+
+                    // creds.describe 仅作只读展示（不 gate 主状态）；真机描述符形状按 parseCredentialDescriptor 解析。
+                    let desc = null;
+                    const creds = resolveCredentials();
+                    if (creds && typeof creds.describe === 'function') {
                       try {
-                        const v = await withTimeout(readLlmPiAi(settings), SETTINGS_INFO_TIMEOUT_MS);
-                        if (v && !v.__timeout) {
-                          const provider = providerOf(v);
-                          if (provider) result.hasApiKeyEnv = hasOwn(provider, 'apiKeyEnv');
-                        }
+                        const raw = await withTimeout(creds.describe(['WINETOKEN_API_KEY']), SETTINGS_INFO_TIMEOUT_MS);
+                        if (raw && !raw.__timeout) desc = parseCredentialDescriptor(raw, 'WINETOKEN_API_KEY');
                       } catch (_) {}
+                    }
+
+                    const result = { hasApiKeyEnv };
+                    if (desc) {
+                      result.credential = { configured: desc.configured, source: desc.source, redacted: desc.redacted };
+                    }
+                    if (literalKey) {
+                      result.status = 'ok';
+                      result.found = true;
+                      result.apiKey = literalKey;
+                    } else if (hasApiKeyEnv) {
+                      // env 指针存在：configured:true → redacted；configured:false → missing；
+                      // creds 不可用 → env 指针存在即认为有 key（只读不可见明文）。
+                      if (desc) {
+                        result.status = desc.configured ? 'redacted' : 'missing';
+                        result.found = Boolean(desc.configured);
+                      } else {
+                        result.status = 'redacted';
+                        result.found = true;
+                      }
+                    } else {
+                      result.status = 'missing';
+                      result.found = false;
                     }
                     return result;
                   },
 
-                  // v2.5.40 装后探针：只返回布尔/枚举/方法名与计数，绝不返回任何 key/值。
+                  // v2.5.41 装后探针：只返回布尔/枚举/方法名与计数，绝不返回任何 key/值。
                   diagnose() {
                     let applyCount = 0;
                     try {

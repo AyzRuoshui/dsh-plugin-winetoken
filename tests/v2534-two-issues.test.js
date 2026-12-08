@@ -117,10 +117,10 @@ function resetAllowlist() {
 // 问题 1：明文 apiKey 进宿主 provider 配置 / 清除 / 保活 / 误报
 // ---------------------------------------------------------------------------
 
-test('用例1 - saveKey 成功后必须经凭据桥写入（channel:credentials）', async () => {
+test('用例1 - saveKey 成功后必须经凭据桥写入（channel:settings）', async () => {
   const setCalls = [];
   const configBridge = {
-    setApiKey: async (key) => { setCalls.push(key); return { ok: true, reason: 'ok', channel: 'credentials' }; },
+    setApiKey: async (key) => { setCalls.push(key); return { ok: true, reason: 'ok', channel: 'settings' }; },
     clearApiKey: async () => ({ ok: true }),
     readHostKey: async () => ({ status: 'ok', found: true, apiKey: '' })
   };
@@ -130,7 +130,7 @@ test('用例1 - saveKey 成功后必须经凭据桥写入（channel:credentials�
   const res = await bridge.saveKey(KEY_SAMPLE);
   assert.equal(res.success, true);
   assert.equal(res.hostReceived, true);
-  assert.equal(res.channel, 'credentials');
+  assert.equal(res.channel, 'settings');
   assert.deepEqual(setCalls, [KEY_SAMPLE], 'setApiKey 必须以用户填入的 key 调用');
 });
 
@@ -167,7 +167,7 @@ test('用例3 - 宿主通道全缺失时必须明确标记「本地已存/宿主
   assert.equal(res.hostReceived, false);
   assert.equal(res.hostKeyStillOld, true);
   assert.equal(res.reason, 'no-bridge', '无 settings 桥时如实标注');
-  assert.match(res.warning, /宿主凭据通道未确认写入/);
+  assert.match(res.warning, /宿主配置未确认写入/);
   assert.match(res.warning, /对话不会切换/);
   assert.equal(res.warning.split('\n').length, 2, '提示必须是两行：现状 + 补救');
   assert.equal(localStorage.getItem('WINETOKEN_API_KEY'), KEY_SAMPLE, '本地确实已存');
@@ -178,14 +178,13 @@ test('用例4 - 已有字面 apiKey 在 configEditor 与 cordis.patch.yml 两处
   sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
   const chatModels = sync.buildManifestModels(LIVE_CHAT_IDS.map(id => ({ id })));
 
-  // configEditor 路径：已有 provider 的字面 key 必须原样保留，且不被补 apiKeyEnv。
+  // configEditor 路径：已有 provider 的字面 key 原样保留，且无条件补 apiKeyEnv（v2.5.41）。
   const edits = [];
   await sync.applyProviderModelsWithConfigEditor(makeConfigEditorCtx(edits), chatModels, KEY_SAMPLE);
   assert.equal(edits.length, 1);
   const kept = edits[0]({ providers: { winetoken: { apiKey: KEY_SAMPLE, models: [] } } });
   assert.equal(kept.providers.winetoken.apiKey, KEY_SAMPLE, '不能传显式旧 key 覆盖字面新 key');
-  assert.equal(Object.prototype.hasOwnProperty.call(kept.providers.winetoken, 'apiKeyEnv'), false);
-  // provider 完全不存在时才用 apiKeyEnv 兜底
+  assert.equal(kept.providers.winetoken.apiKeyEnv, 'WINETOKEN_API_KEY', '已存在 provider 也必须补 env');
   const fresh = edits[0]({ providers: {} });
   assert.equal(fresh.providers.winetoken.apiKeyEnv, 'WINETOKEN_API_KEY');
 
@@ -199,7 +198,7 @@ test('用例4 - 已有字面 apiKey 在 configEditor 与 cordis.patch.yml 两处
     sync.updateCordisPatch({ apiKey: KEY_SAMPLE, models: chatModels }, { patchFile: patched });
     let text = fs.readFileSync(patched, 'utf8');
     assert.match(text, /apiKey: "sk-v2534-regression-key"/, 'patch 字面 key 必须保留');
-    assert.ok(!text.includes('apiKeyEnv'), '字面态不得补 apiKeyEnv');
+    assert.ok(text.includes('apiKeyEnv: WINETOKEN_API_KEY'), '字面态必须与 apiKeyEnv 并存');
 
     // 再跑一次带旧 key 的同步：字面 key 不能被覆盖
     sync.updateCordisPatch({ apiKey: 'sk-old-key-should-not-win', models: chatModels }, { patchFile: patched });
