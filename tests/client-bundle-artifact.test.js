@@ -147,6 +147,38 @@ test('Artifact - 阶段隔离冷启动：ESM 顶层导入无 require 不抛错�
   });
 });
 
+// 用例 1b（v2.5.42 A）：loader 初始缺失仍注册（deferLoader）——覆盖旧守卫静默跳过的真机冷启动路径。
+test('Artifact - loader 初始缺失仍补注册：setter 陷阱 + 幂等 + 无 reload + 零 console.error', (t) => {
+  withArtifact(t, (code) => {
+    const React = makeTestReact();
+    const seed = makeSeedRequire({ react: React });
+    let reloadCalls = 0;
+
+    const result = runWebBootBundle(code, seed, {
+      deferLoader: true,
+      filename: DIST_CLIENT,
+      windowExtras: { location: { reload() { reloadCalls++; } } },
+      afterStage1(ctx) {
+        assert.equal(ctx.windowObj.__ModuleLoader__, undefined, '阶段 1 宿主 loader 应缺席');
+        assert.equal(ctx.registered.length, 0, 'loader 缺席时阶段 1 不应有注册（旧守卫在此静默跳过）');
+        assert.equal(ctx.windowObj.__WINETOKEN_CLIENT_MODULE_STATE__, 'pending', 'loader 缺席时状态应为 pending');
+        // 宿主晚到：赋值安装 loader → 触发 setter 陷阱补注册
+        ctx.windowObj.__ModuleLoader__ = { load(def) { ctx.registered.push(def); } };
+        assert.equal(ctx.registered.length, 1, 'loader 到达后应立即补注册一次');
+        assert.equal(ctx.windowObj.__WINETOKEN_CLIENT_MODULE_STATE__, 'registered', '注册后状态应为 registered');
+        // 幂等：再次赋值不得重复注册
+        ctx.windowObj.__ModuleLoader__ = { load(def) { ctx.registered.push(def); } };
+        assert.equal(ctx.registered.length, 1, '幂等闸应杜绝二次注册');
+      }
+    });
+
+    assert.ok(result.plugin && typeof result.plugin.apply === 'function', 'factory 应最终可用');
+    assert.equal(result.registered.length, 1, 'factory 仅注册一次');
+    assert.equal(reloadCalls, 0, '不得调用 location.reload');
+    assert.equal(result.consoleErrors.length, 0, '零 console.error');
+  });
+});
+
 // 用例 2：Studio 载荷可构建 + createStudioHistoryItem 唯一 id（严格无 require/module/exports 沙箱）
 test('Artifact - Studio 载荷（buildImageRequest / sendImageRequest / buildVideoPayload）可构建且历史项唯一 id', (t) => {
   withArtifact(t, (code) => {

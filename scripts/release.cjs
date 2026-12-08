@@ -61,14 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 回退 settings 字面 key + Node 镜像主通道，apiKeyEnv 无条件自愈`;
+  const releaseTitle = `Release ${version} - 冷启动首载即挂载 + 保存后宿主密钥提示即时一致`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 主通道回退 settings 字面 key + Node 镜像：setApiKey 在同一次 settings.mutate 提交两条 set（apiKey 字面值 + \`apiKeyEnv='WINETOKEN_API_KEY'\`），回读逐字比对两者一致才算成功；creds.set 从成功路径结构性移除（零调用）
-- sync.js 去锁死自愈：winetoken provider 无条件发射 apiKeyEnv，字面 apiKey 与之并存，下一次任意同步自动补回指针；configEditor 去「仅首建补 env」限制；基线模型三处不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
-- credentials 降为只读信息通道：readHostKey 主状态来自 settings/Node 镜像；creds.describe 按真机 \`{configured,source,writable,masked}\` 形状解析，只附加 \`credential\` 展示，绝不把描述符对象 String() 成 \`[object Object]\`
-- clearApiKey 写 \`apiKey:''\` 且保留 apiKeyEnv，由 Node 镜像删 file ref 使 key 真正失效；credsUnset 零调用
-- 测试：双树隔离 HOME 全量各 319/319 全绿；装后探针 \`diagnose()\` 只列方法名，不返回任何 key
+- A 冷启动挂载：ModuleLoader 注册从「有 loader 才注册」改为「loader 迟早会到就补注册」——setter 陷阱 + 有界重试（≤5s）双保险、幂等闸、只读状态标记 \`window.__WINETOKEN_CLIENT_MODULE_STATE__\`；不再静默跳过、不做自动 reload
+- B 提示滞后：账户中心「宿主当前使用另一把密钥」提示改为保存成功后即时刷新——writeAuth 逐字回读结果同步清除旧快照，并抽 \`refreshHostMismatch()\` 统一刷新入口（保存/清空/同步/挂载）；v2.5.41 已验收的保存语义（settings 字面 key + Node 镜像、apiKeyEnv 双写与自愈）完全不动
+- C muse-spark 基线：官方规格硬门槛未通过（dev.meta.ai 官方文档直连不可达，精确数值仅见于搜索索引片段），按纪律暂缓，本版不写入未核实规格；A+B 照常发版
+- 测试：双树隔离 HOME 全量测试保持全绿（319 基准 + v2.5.42 新增冷启动/提示刷新用例）；产物 0 裸/相对 require，双树 dist SHA 一致
 
 ---
 

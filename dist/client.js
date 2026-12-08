@@ -12473,8 +12473,19 @@ $owner.Dispose()
             return isMatch ? { ...x, localPath } : x;
           });
         }
-        if (typeof window !== "undefined" && window.__ModuleLoader__) {
-          window.__ModuleLoader__.load({
+        var __wtModuleRegistered = false;
+        var __wtStateKey = "__WINETOKEN_CLIENT_MODULE_STATE__";
+        var __wtLoaderKey = "__ModuleLoader__";
+        var __wtMarkState = function(state) {
+          try {
+            if (typeof window !== "undefined") window[__wtStateKey] = state;
+          } catch (_) {
+          }
+        };
+        function __wtDoRegister(loader) {
+          if (__wtModuleRegistered) return;
+          if (!loader || typeof loader.load !== "function") return;
+          loader.load({
             id: "@winetoken/dsh-plugin-winetoken",
             factory(require2) {
               if (typeof globalThis !== "undefined" && globalThis && typeof require2 === "function") {
@@ -12848,17 +12859,17 @@ $owner.Dispose()
                   listeners.add(listener);
                   return () => listeners.delete(listener);
                 }, []);
-                React.useEffect(() => {
-                  let alive = true;
+                const refreshHostMismatch = async (isAlive) => {
                   try {
-                    Promise.resolve(WineTokenCredentialBridge.verifyHostKey()).then((verify) => {
-                      if (alive && verify && verify.status === "mismatch" && verify.localKey) {
-                        setHostMismatch(true);
-                      }
-                    }).catch(() => {
-                    });
+                    const verify = await Promise.resolve(WineTokenCredentialBridge.verifyHostKey());
+                    if (typeof isAlive === "function" && !isAlive()) return;
+                    setHostMismatch(Boolean(verify && verify.status === "mismatch" && verify.localKey));
                   } catch (_) {
                   }
+                };
+                React.useEffect(() => {
+                  let alive = true;
+                  refreshHostMismatch(() => alive);
                   return () => {
                     alive = false;
                   };
@@ -12914,6 +12925,8 @@ $owner.Dispose()
                   setCurrentKey(trimmed);
                   setKeyInput("");
                   setShowKeyInput(false);
+                  setHostMismatch(false);
+                  refreshHostMismatch();
                   setStatusTip("\u6B63\u5728\u8FDE\u63A5\u5E76\u540C\u6B65\u5168\u5C40\u51ED\u636E...");
                   await updateBilling();
                   try {
@@ -12940,6 +12953,7 @@ $owner.Dispose()
                     setTimeout(() => setStatusTip(""), 8e3);
                     return;
                   }
+                  refreshHostMismatch();
                   setStatusTip("\u5DF2\u6062\u590D\u672A\u914D\u7F6E\u72B6\u6001\uFF01");
                   setTimeout(() => setStatusTip(""), 3e3);
                 };
@@ -12952,6 +12966,7 @@ $owner.Dispose()
                     return;
                   }
                   setHostMismatch(false);
+                  refreshHostMismatch();
                   setStatusTip("\u5DF2\u540C\u6B65\u5230\u5BBF\u4E3B\u914D\u7F6E\u3002");
                   setTimeout(() => setStatusTip(""), 3e3);
                 };
@@ -22340,7 +22355,105 @@ ${script}` }
               };
             }
           });
+          __wtModuleRegistered = true;
+          __wtMarkState("registered");
+          __wtTeardown();
         }
+        var __wtTrapInstalled = false;
+        var __wtOriginalDesc = null;
+        var __wtHadOriginal = false;
+        var __wtRetryTimer = null;
+        var __wtWaitedMs = 0;
+        var __wtMaxWaitMs = 5e3;
+        var __wtRetryStepMs = 100;
+        var __wtWarned = false;
+        function __wtTeardown() {
+          if (__wtTrapInstalled) {
+            try {
+              if (__wtHadOriginal && __wtOriginalDesc && "value" in __wtOriginalDesc) {
+                Object.defineProperty(window, __wtLoaderKey, Object.assign({}, __wtOriginalDesc, { value: window[__wtLoaderKey] }));
+              } else if (__wtHadOriginal && __wtOriginalDesc) {
+                Object.defineProperty(window, __wtLoaderKey, __wtOriginalDesc);
+              } else {
+                Object.defineProperty(window, __wtLoaderKey, { configurable: true, enumerable: true, writable: true, value: window[__wtLoaderKey] });
+              }
+            } catch (_) {
+            }
+            __wtTrapInstalled = false;
+          }
+          if (__wtRetryTimer) {
+            try {
+              clearTimeout(__wtRetryTimer);
+            } catch (_) {
+            }
+            __wtRetryTimer = null;
+          }
+        }
+        function __wtInstallSetterTrap() {
+          if (__wtTrapInstalled || __wtModuleRegistered) return;
+          try {
+            __wtHadOriginal = Object.prototype.hasOwnProperty.call(window, __wtLoaderKey);
+            __wtOriginalDesc = Object.getOwnPropertyDescriptor(window, __wtLoaderKey);
+            var stored = window[__wtLoaderKey];
+            Object.defineProperty(window, __wtLoaderKey, {
+              configurable: true,
+              enumerable: true,
+              get: function() {
+                return stored;
+              },
+              set: function(value) {
+                stored = value;
+                __wtDoRegister(value);
+              }
+            });
+            __wtTrapInstalled = true;
+          } catch (_) {
+            __wtTrapInstalled = false;
+          }
+        }
+        function __wtTryRegister() {
+          if (__wtModuleRegistered) return true;
+          var loader = null;
+          try {
+            loader = window[__wtLoaderKey];
+          } catch (_) {
+          }
+          if (loader && typeof loader.load === "function") {
+            __wtDoRegister(loader);
+            return __wtModuleRegistered;
+          }
+          return false;
+        }
+        function __wtScheduleRetry() {
+          if (__wtModuleRegistered || __wtRetryTimer) return;
+          if (__wtWaitedMs >= __wtMaxWaitMs) {
+            if (!__wtWarned) {
+              __wtWarned = true;
+              __wtMarkState("timeout");
+              if (typeof console !== "undefined" && console.warn) {
+                try {
+                  console.warn("[WineToken] \u6A21\u5757\u6CE8\u518C\u8D85\u65F6\uFF1A\u7B49\u5F85\u5BBF\u4E3B __ModuleLoader__ \u8D85\u8FC7 " + __wtMaxWaitMs + "ms \u4ECD\u672A\u5C31\u7EEA\uFF0C\u63D2\u4EF6 UI \u672A\u6302\u8F7D\u3002\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u52A0\u8F7D\u65F6\u5E8F\uFF08\u672C\u7248\u672C\u4E0D\u4F1A\u81EA\u52A8 reload\uFF09\u3002");
+                } catch (_) {
+                }
+              }
+            }
+            return;
+          }
+          __wtRetryTimer = setTimeout(function() {
+            __wtRetryTimer = null;
+            __wtWaitedMs += __wtRetryStepMs;
+            if (!__wtTryRegister()) __wtScheduleRetry();
+          }, __wtRetryStepMs);
+        }
+        function registerClientModule() {
+          if (typeof window === "undefined") return;
+          __wtMarkState("pending");
+          if (!__wtTryRegister()) {
+            __wtInstallSetterTrap();
+            __wtScheduleRetry();
+          }
+        }
+        registerClientModule();
         if (typeof module !== "undefined") {
           module.exports = {
             updateBilling,

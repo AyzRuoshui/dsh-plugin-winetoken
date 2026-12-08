@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.41)
+ * WineToken DSH Client Module (v2.5.42)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -1991,9 +1991,19 @@ $owner.Dispose()
     });
   }
 
-  // 官方标准 ModuleLoader 注册
-  if (typeof window !== 'undefined' && window.__ModuleLoader__) {
-    window.__ModuleLoader__.load({
+  // v2.5.42 A：健壮 ModuleLoader 注册 —— loader 迟早会到就补注册（setter 陷阱 + 有界重试双保险），
+  // 幂等闸杜绝双注册；只读状态标记供真机验收；超时只告警，绝不自动 reload。
+  // 历史缺陷：原 `if (window.__ModuleLoader__)` 守卫在冷启动 loader 未就绪时静默跳过且无重试。
+  var __wtModuleRegistered = false;
+  var __wtStateKey = '__WINETOKEN_CLIENT_MODULE_STATE__';
+  var __wtLoaderKey = '__ModuleLoader__';
+  var __wtMarkState = function (state) {
+    try { if (typeof window !== 'undefined') window[__wtStateKey] = state; } catch (_) {}
+  };
+  function __wtDoRegister(loader) {
+    if (__wtModuleRegistered) return;
+    if (!loader || typeof loader.load !== 'function') return;
+    loader.load({
       id: '@winetoken/dsh-plugin-winetoken',
       factory(require) {
         if (typeof globalThis !== 'undefined' && globalThis && typeof require === 'function') {
@@ -2371,16 +2381,20 @@ $owner.Dispose()
             return () => listeners.delete(listener);
           }, []);
 
+          // v2.5.42 B：统一刷新「宿主当前使用另一把密钥」提示的入口。
+          // 判据为 verifyHostKey 的逐字比对；isAlive 为可选挂载存活判定，卸载后的异步回读不写状态。
+          const refreshHostMismatch = async (isAlive) => {
+            try {
+              const verify = await Promise.resolve(WineTokenCredentialBridge.verifyHostKey());
+              if (typeof isAlive === 'function' && !isAlive()) return;
+              setHostMismatch(Boolean(verify && verify.status === 'mismatch' && verify.localKey));
+            } catch (_) {}
+          };
+
           // v2.5.36：面板打开时校验宿主当前密钥；脱敏时 skip，不误报。
           React.useEffect(() => {
             let alive = true;
-            try {
-              Promise.resolve(WineTokenCredentialBridge.verifyHostKey()).then((verify) => {
-                if (alive && verify && verify.status === 'mismatch' && verify.localKey) {
-                  setHostMismatch(true);
-                }
-              }).catch(() => {});
-            } catch (_) {}
+            refreshHostMismatch(() => alive);
             return () => { alive = false; };
           }, []);
 
@@ -2446,6 +2460,10 @@ $owner.Dispose()
             setCurrentKey(trimmed);
             setKeyInput('');
             setShowKeyInput(false);
+            // v2.5.42 B：saveRes.success 即 writeAuth 逐字回读确认宿主 key 与本次写入一致，
+            // 先同步清掉挂载时的旧 mismatch 快照避免闪烁，再异步复核兜底外部 revision 变动。
+            setHostMismatch(false);
+            refreshHostMismatch();
             setStatusTip('正在连接并同步全局凭据...');
             await updateBilling();
             try {
@@ -2474,6 +2492,8 @@ $owner.Dispose()
               setTimeout(() => setStatusTip(''), 8000);
               return;
             }
+            // v2.5.42 B：清空后按宿主实际状态刷新提示，不沿用写入前的旧快照。
+            refreshHostMismatch();
             setStatusTip('已恢复未配置状态！');
             setTimeout(() => setStatusTip(''), 3000);
           };
@@ -2488,6 +2508,7 @@ $owner.Dispose()
               return;
             }
             setHostMismatch(false);
+            refreshHostMismatch();
             setStatusTip('已同步到宿主配置。');
             setTimeout(() => setStatusTip(''), 3000);
           };
@@ -12017,7 +12038,97 @@ $owner.Dispose()
         };
       }
     });
+    __wtModuleRegistered = true;
+    __wtMarkState('registered');
+    __wtTeardown();
   }
+
+  // v2.5.42 A：注册辅助 —— setter 陷阱（宿主赋值 loader 即触发）+ 有界重试（宿主用 defineProperty 安装时兜底）。
+  var __wtTrapInstalled = false;
+  var __wtOriginalDesc = null;
+  var __wtHadOriginal = false;
+  var __wtRetryTimer = null;
+  var __wtWaitedMs = 0;
+  var __wtMaxWaitMs = 5000;
+  var __wtRetryStepMs = 100;
+  var __wtWarned = false;
+
+  function __wtTeardown() {
+    if (__wtTrapInstalled) {
+      try {
+        if (__wtHadOriginal && __wtOriginalDesc && 'value' in __wtOriginalDesc) {
+          Object.defineProperty(window, __wtLoaderKey, Object.assign({}, __wtOriginalDesc, { value: window[__wtLoaderKey] }));
+        } else if (__wtHadOriginal && __wtOriginalDesc) {
+          Object.defineProperty(window, __wtLoaderKey, __wtOriginalDesc);
+        } else {
+          Object.defineProperty(window, __wtLoaderKey, { configurable: true, enumerable: true, writable: true, value: window[__wtLoaderKey] });
+        }
+      } catch (_) {}
+      __wtTrapInstalled = false;
+    }
+    if (__wtRetryTimer) { try { clearTimeout(__wtRetryTimer); } catch (_) {} __wtRetryTimer = null; }
+  }
+
+  function __wtInstallSetterTrap() {
+    if (__wtTrapInstalled || __wtModuleRegistered) return;
+    try {
+      __wtHadOriginal = Object.prototype.hasOwnProperty.call(window, __wtLoaderKey);
+      __wtOriginalDesc = Object.getOwnPropertyDescriptor(window, __wtLoaderKey);
+      var stored = window[__wtLoaderKey];
+      Object.defineProperty(window, __wtLoaderKey, {
+        configurable: true,
+        enumerable: true,
+        get: function () { return stored; },
+        set: function (value) {
+          stored = value;
+          __wtDoRegister(value);
+        }
+      });
+      __wtTrapInstalled = true;
+    } catch (_) {
+      __wtTrapInstalled = false;
+    }
+  }
+
+  function __wtTryRegister() {
+    if (__wtModuleRegistered) return true;
+    var loader = null;
+    try { loader = window[__wtLoaderKey]; } catch (_) {}
+    if (loader && typeof loader.load === 'function') {
+      __wtDoRegister(loader);
+      return __wtModuleRegistered;
+    }
+    return false;
+  }
+
+  function __wtScheduleRetry() {
+    if (__wtModuleRegistered || __wtRetryTimer) return;
+    if (__wtWaitedMs >= __wtMaxWaitMs) {
+      if (!__wtWarned) {
+        __wtWarned = true;
+        __wtMarkState('timeout');
+        if (typeof console !== 'undefined' && console.warn) {
+          try { console.warn('[WineToken] 模块注册超时：等待宿主 __ModuleLoader__ 超过 ' + __wtMaxWaitMs + 'ms 仍未就绪，插件 UI 未挂载。请检查宿主加载时序（本版本不会自动 reload）。'); } catch (_) {}
+        }
+      }
+      return;
+    }
+    __wtRetryTimer = setTimeout(function () {
+      __wtRetryTimer = null;
+      __wtWaitedMs += __wtRetryStepMs;
+      if (!__wtTryRegister()) __wtScheduleRetry();
+    }, __wtRetryStepMs);
+  }
+
+  function registerClientModule() {
+    if (typeof window === 'undefined') return;
+    __wtMarkState('pending');
+    if (!__wtTryRegister()) {
+      __wtInstallSetterTrap();
+      __wtScheduleRetry();
+    }
+  }
+  registerClientModule();
 
   if (typeof module !== 'undefined') {
     module.exports = {

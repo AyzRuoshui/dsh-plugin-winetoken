@@ -96,13 +96,37 @@ function createWebBootSandbox(opts = {}) {
   const registered = [];
   const consoleErrors = [];
   const localStorageStub = opts.localStorage || createMemoryLocalStorage();
+  const deferLoader = opts.deferLoader === true;
 
-  const windowObj = Object.assign({
+  // v2.5.42 A：deferLoader 场景下 setTimeout 改为可控队列，使"有界重试"路径可被测试驱动；
+  // 默认仍是 no-op，既有用例行为完全不变。
+  const timerQueue = [];
+  let timerSeq = 0;
+  function queueTimeout(fn) {
+    const handle = { id: ++timerSeq, fn, cancelled: false };
+    timerQueue.push(handle);
+    return handle;
+  }
+  function queueClearTimeout(handle) {
+    if (handle && typeof handle === 'object') handle.cancelled = true;
+  }
+  function flushTimers(maxSteps = 500) {
+    let n = 0;
+    while (timerQueue.length && n < maxSteps) {
+      const t = timerQueue.shift();
+      n++;
+      if (!t.cancelled) t.fn();
+    }
+    return n;
+  }
+
+  const windowObj = Object.assign(deferLoader ? {} : {
     __ModuleLoader__: {
       load(def) {
         registered.push(def);
       }
-    },
+    }
+  }, {
     localStorage: localStorageStub,
     addEventListener() {},
     removeEventListener() {}
@@ -117,8 +141,8 @@ function createWebBootSandbox(opts = {}) {
     },
     setInterval: () => ({ unref() {} }),
     clearInterval: () => {},
-    setTimeout: () => ({ unref() {} }),
-    clearTimeout: () => {},
+    setTimeout: deferLoader ? queueTimeout : () => ({ unref() {} }),
+    clearTimeout: deferLoader ? queueClearTimeout : () => {},
     localStorage: localStorageStub,
     window: windowObj
   };
@@ -141,7 +165,10 @@ function createWebBootSandbox(opts = {}) {
     windowObj,
     registered,
     consoleErrors,
-    localStorage: localStorageStub
+    localStorage: localStorageStub,
+    deferLoader,
+    timerQueue,
+    flushTimers
   };
 }
 
