@@ -58,6 +58,29 @@ function applyOps(root, ops) {
   }
 }
 
+// v2.5.39：真机 describe() 信封 {ok,value:{namespaces:[...]}}；llm-pi-ai 放在 namespaces[2]，
+// 前后放 ns 不同的干扰项，证明是按 ns 命中而非按位置命中。
+function describeEnvelope(revision, state, itemOverride) {
+  const snapshot = JSON.parse(JSON.stringify(state));
+  const item = itemOverride || {
+    ns: 'llm-pi-ai',
+    autoGenerate: false,
+    schema: {},
+    value: snapshot,
+    base: JSON.parse(JSON.stringify(snapshot)),
+    user: JSON.parse(JSON.stringify(snapshot)),
+    applies: [],
+    secrets: [],
+    revision
+  };
+  const namespaces = [];
+  for (let i = 0; i < 23; i++) {
+    namespaces.push({ ns: `noise-ns-${i}`, revision: 1, value: { providers: {} } });
+  }
+  namespaces[2] = item;
+  return { ok: true, value: { writable: true, hasDocument: true, namespaces } };
+}
+
 // ---------------------------------------------------------------------------
 // 客户端 ctx 桩（真机服务表形状）
 // ---------------------------------------------------------------------------
@@ -132,7 +155,7 @@ function makeSettings(initialProvider, opts = {}) {
     async describe() {
       describeCalls.push(revision);
       if (opts.describeThrows) throw new Error('describe exploded');
-      return { namespaces: [{ id: 'llm-pi-ai', revision, value: JSON.parse(JSON.stringify(state)) }] };
+      return describeEnvelope(revision, state);
     },
     async mutate(ns, ops, baseRev) {
       mutateCalls.push({ ns, ops: JSON.parse(JSON.stringify(ops)), baseRev });

@@ -57,6 +57,29 @@ function applyOps(root, ops) {
   }
 }
 
+// v2.5.39：真机 describe() 信封 {ok,value:{namespaces:[...]}}；llm-pi-ai 放在 namespaces[2]，
+// 前后放 ns 不同的干扰项，证明是按 ns 命中而非按位置命中。
+function describeEnvelope(revision, state) {
+  const snapshot = JSON.parse(JSON.stringify(state));
+  const item = {
+    ns: 'llm-pi-ai',
+    autoGenerate: false,
+    schema: {},
+    value: snapshot,
+    base: JSON.parse(JSON.stringify(snapshot)),
+    user: JSON.parse(JSON.stringify(snapshot)),
+    applies: [],
+    secrets: [],
+    revision
+  };
+  const namespaces = [];
+  for (let i = 0; i < 23; i++) {
+    namespaces.push({ ns: `noise-ns-${i}`, revision: 1, value: { providers: {} } });
+  }
+  namespaces[2] = item;
+  return { ok: true, value: { writable: true, hasDocument: true, namespaces } };
+}
+
 // ---------------------------------------------------------------------------
 // 客户端加载 / ctx 桩（与 v2536 同构，但 remote 可为 undefined，建模真机故障形态）
 // ---------------------------------------------------------------------------
@@ -132,7 +155,7 @@ function makeSettings(initialProvider, opts = {}) {
   const settings = {
     async describe() {
       if (opts.describeThrows) throw new Error('describe exploded');
-      return { namespaces: [{ id: 'llm-pi-ai', revision, value: JSON.parse(JSON.stringify(state)) }] };
+      return describeEnvelope(revision, state);
     },
     async mutate(ns, ops, baseRev) {
       mutateCalls.push({ ns, ops: JSON.parse(JSON.stringify(ops)), baseRev });
@@ -171,7 +194,7 @@ function makeNoProviderSettings() {
   const state = { providers: {} };
   return {
     async describe() {
-      return { namespaces: [{ id: 'llm-pi-ai', revision, value: JSON.parse(JSON.stringify(state)) }] };
+      return describeEnvelope(revision, state);
     },
     async mutate() { return { ok: false, error: new Error('no provider') }; }
   };
@@ -194,7 +217,7 @@ test('T1 inject 声明存在性：两树 package.json 含 conversation + api-rem
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkgPath = path.join(root, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    assert.equal(pkg.version, '2.5.38', `${root}: 版本必须是 2.5.38（v2.5.38 随版本升级同步）`);
+    assert.equal(pkg.version, '2.5.39', `${root}: 版本必须是 2.5.39（v2.5.38 随版本升级同步）`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.ok(Array.isArray(inject), `${root}: dsh.client.inject 必须是数组`);
     assert.ok(inject.includes('@deepseek-ai/dsh-client-ui-conversation'), `${root}: 必须保留 conversation`);

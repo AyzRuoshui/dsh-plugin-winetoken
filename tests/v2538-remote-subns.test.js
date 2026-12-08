@@ -102,14 +102,37 @@ function makeHostModeledCtx(injectArray, opts = {}) {
   return { ctx, registered };
 }
 
-// 明文 provider 的 settings 桩：describe() 直接给出 winetoken provider，可读到明文 key。
+// v2.5.39：真机 describe() 信封 {ok,value:{namespaces:[...]}}；llm-pi-ai 放在 namespaces[2]，
+// 前后放 ns 不同的干扰项，证明是按 ns 命中而非按位置命中。
+function describeEnvelope(revision, state) {
+  const snapshot = JSON.parse(JSON.stringify(state));
+  const item = {
+    ns: 'llm-pi-ai',
+    autoGenerate: false,
+    schema: {},
+    value: snapshot,
+    base: JSON.parse(JSON.stringify(snapshot)),
+    user: JSON.parse(JSON.stringify(snapshot)),
+    applies: [],
+    secrets: [],
+    revision
+  };
+  const namespaces = [];
+  for (let i = 0; i < 23; i++) {
+    namespaces.push({ ns: `noise-ns-${i}`, revision: 1, value: { providers: {} } });
+  }
+  namespaces[2] = item;
+  return { ok: true, value: { writable: true, hasDocument: true, namespaces } };
+}
+
+// 明文 provider 的 settings 桩：describe() 按真机信封给出 winetoken provider，可读到明文 key。
 function makePlaintextSettings(apiKey) {
   const state = { providers: { winetoken: { apiKey } } };
   const stub = {
     describeCalls: 0,
     async describe() {
       stub.describeCalls++;
-      return { namespaces: [{ id: 'llm-pi-ai', revision: 1, value: JSON.parse(JSON.stringify(state)) }] };
+      return describeEnvelope(1, state);
     },
     async mutate() { return { ok: false, error: new Error('read-only stub') }; }
   };
@@ -141,7 +164,7 @@ async function runWithInject(injectArray) {
 test('T1 双树 package.json 版本 2.5.38，包名层 inject 仍为 conversation + api-remotes', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.38', `${root}: 版本必须是 2.5.38`);
+    assert.equal(pkg.version, '2.5.39', `${root}: 版本必须是 2.5.39`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.deepStrictEqual(
       Array.from(inject),

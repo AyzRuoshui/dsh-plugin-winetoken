@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.38)
+ * WineToken DSH Client Module (v2.5.39)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -28,6 +28,8 @@
  *    按宿主官方写法在运行时 inject 数组单独列出 remote.settings 与 remote.credentials，
  *    使账户中心 settings.mutate 存 key 通道、钱包区 base URL 通道在宿主实例化的 ctx 上可用；
  *    resolveRemote / resolveSettings / resolveCredentials / 全局登记 / diagnose 等逻辑一律不动
+ * 9. v2.5.39 适配 describe() 真机信封：pickNamespaceView 先拆 {ok,value:{namespaces:[...]}} 信封，
+ *    数组项匹配补 v.ns；旧形状 / 直接视图兼容分支保留，其余逻辑一律不动
  */
 
 (function () {
@@ -11672,17 +11674,25 @@ $owner.Dispose()
                   return (value && value.providers && value.providers.winetoken) || null;
                 };
 
-                // describe() 形状按真机兼容：namespaces 数组 / views 数组 / 对象映射 / 直接视图。
+                // describe() 形状按真机兼容：信封 {ok,value:{namespaces/views}} → namespaces 数组 / views 数组 / 对象映射 / 直接视图。
+                // v2.5.39：真机 describe() 把命名空间放在 value 信封里，且项标识字段是 ns；旧形状与直接视图兼容分支保留。
                 const pickNamespaceView = (d, ns) => {
                   if (!d || typeof d !== 'object') return null;
-                  if (hasOwn(d, ns)) return d[ns];
-                  if (Array.isArray(d.views)) {
-                    return d.views.find(v => v && (v.id === ns || v.namespace === ns || v.name === ns)) || null;
+                  const inner = d.value;
+                  const root = (inner && typeof inner === 'object'
+                    && (Array.isArray(inner.namespaces) || Array.isArray(inner.views) || hasOwn(inner, ns)))
+                    ? inner : d;
+                  if (hasOwn(root, ns)) return root[ns];
+                  const match = v => v && (v.ns === ns || v.id === ns || v.namespace === ns || v.name === ns);
+                  if (Array.isArray(root.views)) {
+                    const hit = root.views.find(match);
+                    if (hit) return hit;
                   }
-                  if (Array.isArray(d.namespaces)) {
-                    return d.namespaces.find(v => v && (v.id === ns || v.namespace === ns || v.name === ns)) || null;
+                  if (Array.isArray(root.namespaces)) {
+                    const hit = root.namespaces.find(match);
+                    if (hit) return hit;
                   }
-                  if (hasOwn(d, 'revision') || hasOwn(d, 'value')) return d;
+                  if (hasOwn(root, 'revision') || hasOwn(root, 'value')) return root;
                   return null;
                 };
 

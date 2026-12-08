@@ -61,14 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 补 remote.settings / remote.credentials 运行时 inject`;
+  const releaseTitle = `Release ${version} - describe() 真机信封与 ns 形状适配`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 运行时 inject 数组补 \`remote.settings\` / \`remote.credentials\`（包名层 inject 仍为 conversation + api-remotes，不动）：修复宿主只挂 remote 挂载器、未实例化 settings 子服务，导致账户中心存 key 通道返回 no-settings 的问题
-- 钱包区 base URL 通道继续读 \`ctx.remote.credentials\`；diagnose() 装后探针现应返回 settings / settingsMutate / credentials 三项 true
-- 其余逻辑（resolveRemote / resolveSettings / resolveCredentials / 全局登记 / diagnose / v2.5.36 回读四条件与脱敏降级）一律不动
-- 模型基线不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
-- 测试：双树全量各 292/292 全绿（具体条数见执行报告）
+- 修复真机 readHostKey 返回 no-provider / 保存走 local-only：describe() 真机形状为 \`{ok,value:{namespaces:[...]}}\` 信封、项标识字段为 \`ns\`；\`pickNamespaceView\` 先拆信封、数组项匹配补 \`v.ns\`，旧形状与直接视图兼容分支保留
+- 只改形状适配层：viewOf / providerOf / readLlmPiAi / writeAuth / setApiKey / clearApiKey / diagnose / 运行时 inject 声明一律不动；模型基线不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
+- 修复后账户中心「保存并连接」走 settings 通道，宿主 \`cordis.patch.yml\` 的 \`providers.winetoken.apiKey\` 更新且 \`apiKeyEnv\` 消失；装后探针 \`read.status\` 应为 ok 或 redacted
+- 测试：双树全量各 300/300 全绿（具体条数见执行报告）
 
 ---
 

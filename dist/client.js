@@ -22034,14 +22034,19 @@ ${script}` }
                       };
                       const pickNamespaceView = (d, ns) => {
                         if (!d || typeof d !== "object") return null;
-                        if (hasOwn(d, ns)) return d[ns];
-                        if (Array.isArray(d.views)) {
-                          return d.views.find((v) => v && (v.id === ns || v.namespace === ns || v.name === ns)) || null;
+                        const inner = d.value;
+                        const root = inner && typeof inner === "object" && (Array.isArray(inner.namespaces) || Array.isArray(inner.views) || hasOwn(inner, ns)) ? inner : d;
+                        if (hasOwn(root, ns)) return root[ns];
+                        const match = (v) => v && (v.ns === ns || v.id === ns || v.namespace === ns || v.name === ns);
+                        if (Array.isArray(root.views)) {
+                          const hit = root.views.find(match);
+                          if (hit) return hit;
                         }
-                        if (Array.isArray(d.namespaces)) {
-                          return d.namespaces.find((v) => v && (v.id === ns || v.namespace === ns || v.name === ns)) || null;
+                        if (Array.isArray(root.namespaces)) {
+                          const hit = root.namespaces.find(match);
+                          if (hit) return hit;
                         }
-                        if (hasOwn(d, "revision") || hasOwn(d, "value")) return d;
+                        if (hasOwn(root, "revision") || hasOwn(root, "value")) return root;
                         return null;
                       };
                       const readLlmPiAi = async (settings) => {
