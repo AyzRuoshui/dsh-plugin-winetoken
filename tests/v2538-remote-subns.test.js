@@ -5,10 +5,9 @@
  *  - T2：真实 apply 路径导出的 plugin.inject 严格等于
  *        ['slots','layout','remote','remote.settings','remote.credentials']；
  *  - T3：按真实宿主建模的 ctx 桩——ctx 上只挂 inject 数组里声明过的服务。
- *        旧声明（无 remote.settings）→ diagnose settings:false / readHostKey no-settings；
- *        新声明（有 remote.settings + remote.credentials）→ diagnose 三项 true、
- *        readHostKey 经 settings.describe 读到明文 key（status ok 且 key 一致）。
- *        这条是本版核心回归：证明缺声明时失败、补声明后通路成立。
+ *        v2.5.40：readHostKey 主状态来自 creds；旧声明（无 remote.credentials）→ no-credentials；
+ *        新声明（有 remote.credentials）→ diagnose 三项 true、creds 读到明文 key（status ok），
+ *        不依赖 settings.describe（settings 挂起的变体放新文件 T6）。
  *
  * 纪律：只用合成假 key（sk-v2538-fake-*），不写真密钥；ctx 桩按 inject 声明建模，
  *       未声明的服务绝不出现在 ctx 上（对齐宿主 remoteServiceKey + createNamespace 语义）。
@@ -139,16 +138,27 @@ function makePlaintextSettings(apiKey) {
   return stub;
 }
 
-function makeCredentialsStub() {
-  return { async set() {}, async unset() {} };
+function makeCredentialsStub(initialKey) {
+  const stub = {
+    calls: { set: [], describe: [] },
+    async set(ref, value) { stub.calls.set.push([ref, value]); },
+    async unset() {},
+    async delete() {},
+    async get(ref) { return initialKey == null ? { ok: false } : { ok: true, value: initialKey }; },
+    async describe(refs) {
+      stub.calls.describe.push(refs);
+      return { ok: true, value: [{ ref: refs[0], value: initialKey }] };
+    }
+  };
+  return stub;
 }
 
 // 对同一份真实 apply 实现，只替换 inject 数组跑一遍，模拟旧/新声明差异。
-async function runWithInject(injectArray) {
+async function runWithInject(injectArray, opts = {}) {
   const { plugin, sandbox } = loadClientWithPlugin();
   const modeled = { inject: injectArray, apply: plugin.apply };
-  const settings = makePlaintextSettings(KEY);
-  const credentials = makeCredentialsStub();
+  const settings = opts.settings || makePlaintextSettings(KEY);
+  const credentials = opts.credentials || makeCredentialsStub(KEY);
   const { ctx } = makeHostModeledCtx(modeled.inject, { settings, credentials });
   modeled.apply(ctx);
   const pb = sandbox.window.__winetoken_provider_config_bridge;
@@ -161,10 +171,10 @@ async function runWithInject(injectArray) {
 // T1–T3
 // ---------------------------------------------------------------------------
 
-test('T1 双树 package.json 版本 2.5.38，包名层 inject 仍为 conversation + api-remotes', () => {
+test('T1 双树 package.json 版本 2.5.40，包名层 inject 仍为 conversation + api-remotes', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.39', `${root}: 版本必须是 2.5.39`);
+    assert.equal(pkg.version, '2.5.40', `${root}: 版本必须是 2.5.40`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.deepStrictEqual(
       Array.from(inject),
@@ -180,29 +190,29 @@ test('T2 真实 apply 路径的 plugin.inject 严格等于 [slots, layout, remot
   assert.equal(typeof plugin.apply, 'function');
 });
 
-test('T3 宿主建模桩：缺声明失败、补声明后 settings/mutate/credentials 三项 true 且 readHostKey 读到明文 key', async () => {
-  // 旧声明：只有 'remote'，宿主不会实例化 remote.settings → 复现真机 no-settings 故障
-  const oldRun = await runWithInject(OLD_INJECT);
+test('T3 宿主建模桩：缺 credentials 声明 → no-credentials；补声明后 creds 读到明文 key', async () => {
+  // 旧声明：有 remote + remote.settings，但没有 remote.credentials → no-credentials
+  const oldRun = await runWithInject(
+    ['slots', 'layout', 'remote', 'remote.settings'],
+    { credentials: makeCredentialsStub(KEY) }
+  );
   const oldDiag = oldRun.pb.diagnose();
-  assert.equal(oldDiag.remote, true, '旧声明下 ctx.remote 存在（挂载器在）');
-  assert.equal(oldDiag.settings, false, '旧声明下 ctx.remote.settings 不存在 —— 这正是 v2.5.37 真机故障');
-  assert.equal(oldDiag.settingsMutate, false);
-  assert.equal(oldDiag.credentials, false);
-  assert.equal((await oldRun.pb.readHostKey()).status, 'no-settings');
-  assert.equal(oldRun.settings.describeCalls, 0, '无 settings 子服务时根本不该调到 describe');
+  assert.equal(oldDiag.remote, true, '旧声明下 ctx.remote 存在');
+  assert.equal(oldDiag.settings, true, 'settings 子服务在');
+  assert.equal(oldDiag.credentials, false, '核心：旧声明下没有 credentials 子服务');
+  assert.equal((await oldRun.pb.readHostKey()).status, 'no-credentials');
 
-  // 新声明：remote.settings 与 remote.credentials 单独列出 → 通路成立
+  // 新声明：三项 true，creds 给 key → status ok，且不依赖 settings.describe
   const newRun = await runWithInject(NEW_INJECT);
   const diag = newRun.pb.diagnose();
   assert.equal(diag.bridge, true);
   assert.equal(diag.remote, true);
-  assert.equal(diag.settings, true, '核心：补声明后 settings 子服务在 ctx 上可见');
-  assert.equal(diag.settingsMutate, true, '核心：settings.mutate 存 key 通道可用');
-  assert.equal(diag.credentials, true, '核心：remote.credentials 子服务可用');
-
+  assert.equal(diag.settings, true);
+  assert.equal(diag.settingsMutate, true);
+  assert.equal(diag.credentials, true);
   const read = await newRun.pb.readHostKey();
-  assert.equal(read.status, 'ok', '桩给明文 key 时必须 ok');
+  assert.equal(read.status, 'ok');
   assert.equal(read.found, true);
-  assert.equal(read.apiKey, KEY, '读回的 key 必须与桩里的一致');
-  assert.ok(newRun.settings.describeCalls > 0, 'readHostKey 必须经 settings.describe 读取');
+  assert.equal(read.apiKey, KEY);
+  assert.equal(newRun.credentials.calls.describe.length, 0, 'creds.describe 适配器未被调用（get 可用）');
 });

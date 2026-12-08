@@ -61,13 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - describe() 真机信封与 ns 形状适配`;
+  const releaseTitle = `Release ${version} - 密钥保存改走 credentials 主通道，apiKeyEnv 保留`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 修复真机 readHostKey 返回 no-provider / 保存走 local-only：describe() 真机形状为 \`{ok,value:{namespaces:[...]}}\` 信封、项标识字段为 \`ns\`；\`pickNamespaceView\` 先拆信封、数组项匹配补 \`v.ns\`，旧形状与直接视图兼容分支保留
-- 只改形状适配层：viewOf / providerOf / readLlmPiAi / writeAuth / setApiKey / clearApiKey / diagnose / 运行时 inject 声明一律不动；模型基线不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
-- 修复后账户中心「保存并连接」走 settings 通道，宿主 \`cordis.patch.yml\` 的 \`providers.winetoken.apiKey\` 更新且 \`apiKeyEnv\` 消失；装后探针 \`read.status\` 应为 ok 或 redacted
-- 测试：双树全量各 300/300 全绿（具体条数见执行报告）
+- 密钥保存改走 remote.credentials 主通道：setApiKey = creds.set('WINETOKEN_API_KEY') + 回读核验；回读脱敏按既有 redacted 语义判成功；clearApiKey 走 creds.delete/unset 为主
+- 任何路径都不再删除 apiKeyEnv：宿主 \`cordis.patch.yml\` 的 \`apiKeyEnv: WINETOKEN_API_KEY\` 永久保留；settings 仅可选尽力同步（仅 set 字面 apiKey，硬超时 1500/800ms），失败/挂起不改成败判定
+- readHostKey 主状态来自 credentials，settings 只附加 hasApiKeyEnv；模型基线不动（glm-5.3 / kimi-k3 仍为四档 low/medium/high/max）
+- 测试：双树隔离 HOME 全量各 310/310 全绿；装后探针 \`diagnose()\` 只列方法名，不返回任何 key
 
 ---
 

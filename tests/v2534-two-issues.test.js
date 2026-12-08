@@ -117,10 +117,10 @@ function resetAllowlist() {
 // 问题 1：明文 apiKey 进宿主 provider 配置 / 清除 / 保活 / 误报
 // ---------------------------------------------------------------------------
 
-test('用例1 - saveKey 成功后必须经 settings 桥把 key 写进 providers.winetoken.apiKey', async () => {
+test('用例1 - saveKey 成功后必须经凭据桥写入（channel:credentials）', async () => {
   const setCalls = [];
   const configBridge = {
-    setApiKey: async (key) => { setCalls.push(key); return { ok: true, reason: 'ok', channel: 'settings' }; },
+    setApiKey: async (key) => { setCalls.push(key); return { ok: true, reason: 'ok', channel: 'credentials' }; },
     clearApiKey: async () => ({ ok: true }),
     readHostKey: async () => ({ status: 'ok', found: true, apiKey: '' })
   };
@@ -130,11 +130,11 @@ test('用例1 - saveKey 成功后必须经 settings 桥把 key 写进 providers.
   const res = await bridge.saveKey(KEY_SAMPLE);
   assert.equal(res.success, true);
   assert.equal(res.hostReceived, true);
-  assert.equal(res.channel, 'settings');
+  assert.equal(res.channel, 'credentials');
   assert.deepEqual(setCalls, [KEY_SAMPLE], 'setApiKey 必须以用户填入的 key 调用');
 });
 
-test('用例2 - clearKey 只走 settings cleared 态，不再调用 credentials.unset', async () => {
+test('用例2 - clearKey 经凭据桥清除，不再直接调用 credentials.unset', async () => {
   let cleared = 0;
   let unsetRef = 0;
   const configBridge = {
@@ -167,7 +167,7 @@ test('用例3 - 宿主通道全缺失时必须明确标记「本地已存/宿主
   assert.equal(res.hostReceived, false);
   assert.equal(res.hostKeyStillOld, true);
   assert.equal(res.reason, 'no-bridge', '无 settings 桥时如实标注');
-  assert.match(res.warning, /宿主仍在用旧密钥/);
+  assert.match(res.warning, /宿主凭据通道未确认写入/);
   assert.match(res.warning, /对话不会切换/);
   assert.equal(res.warning.split('\n').length, 2, '提示必须是两行：现状 + 补救');
   assert.equal(localStorage.getItem('WINETOKEN_API_KEY'), KEY_SAMPLE, '本地确实已存');

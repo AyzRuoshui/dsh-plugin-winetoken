@@ -1,12 +1,9 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.36 方案 A 回归：saveKey/clearKey 只走 ctx.remote.settings，
- * 宿主侧 sync/patch/credentials 三处不再冲掉鉴权字段，并把字面 key 镜像进 credentials。
- *
- * 纪律：
- *  - 客户端用例从真实 plugin.apply(ctx) 走通；ctx.get 存在但 configEditor 恒 undefined，
- *    remote.settings 按文档形状返回 { ok, value: { revision, value } }；
- *  - remote.credentials 故意提供可计数桩，断言 save/clear 期间零调用（旧通道已删）；
+ * v2.5.40 回归：密钥保存改走 remote.credentials 主通道，apiKeyEnv 永久保留。
+ *  - 客户端用例从真实 plugin.apply(ctx) 走通；ctx.get 恒 undefined，configEditor 不探测；
+ *  - remote.credentials 提供可计数桩（set/get/delete/unset/describe），断言 save/clear 必走 creds；
+ *    settings 仅尽力同步，ops 绝不含删除 apiKeyEnv；
  *  - 宿主 require 用 tests/helpers/host-require-stub.cjs 的 makeHostRequire，禁止万能 require；
  *  - 宿主文件（~/.dsh）在 USERPROFILE 隔离的临时目录里，绝不碰真实凭据；
  *  - 只用合成假 key，任何真实密钥不得进入本文件。
@@ -20,8 +17,7 @@ const vm = require('node:vm');
 const https = require('node:https');
 const { EventEmitter } = require('node:events');
 
-// 必须在 require credentials.js / sync.js 之前改指向，两个模块的路径常量在加载时固化。
-const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'v2536-home-'));
+const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'v2540-v2536-home-'));
 process.env.USERPROFILE = TMP_HOME;
 delete process.env.WINETOKEN_API_KEY;
 delete process.env.ZHAIZHU_API_KEY;
@@ -58,8 +54,7 @@ function applyOps(root, ops) {
   }
 }
 
-// v2.5.39：真机 describe() 信封 {ok,value:{namespaces:[...]}}；llm-pi-ai 放在 namespaces[2]，
-// 前后放 ns 不同的干扰项，证明是按 ns 命中而非按位置命中。
+// v2.5.39：真机 describe() 信封 {ok,value:{namespaces:[...]}}，仍用于 settings 可选同步/附加信息。
 function describeEnvelope(revision, state, itemOverride) {
   const snapshot = JSON.parse(JSON.stringify(state));
   const item = itemOverride || {
@@ -124,7 +119,7 @@ function loadClientWithPlugin() {
   const bridge = sandbox.module.exports && sandbox.module.exports.WineTokenCredentialBridge;
   assert.equal(typeof (bridge && bridge.saveKey), 'function', '必须导出凭据桥');
   assert.equal(typeof (bridge && bridge.clearKey), 'function', '必须导出 clearKey');
-  assert.equal(typeof (bridge && bridge.verifyHostKey), 'function', 'v2.5.36 必须导出 verifyHostKey');
+  assert.equal(typeof (bridge && bridge.verifyHostKey), 'function', '必须导出 verifyHostKey');
   return { plugin, bridge, sandbox, localStorage, warnings, hostRequire };
 }
 
@@ -184,18 +179,54 @@ function makeSettings(initialProvider, opts = {}) {
   return { settings, mutateCalls, describeCalls, getState: () => state };
 }
 
-function makeCredentialsStub() {
-  return {
-    setCalls: [],
-    unsetCalls: [],
-    async set(ref, value) { this.setCalls.push([ref, value]); },
-    async unset(ref) { this.unsetCalls.push(ref); }
+// v2.5.40：creds 桩——set/get/delete/unset/describe 可计数，回读值可配置。
+function makeCredentialsStub(opts = {}) {
+  const calls = { set: [], get: [], delete: [], unset: [], describe: [] };
+  let stored = opts.initialKey == null ? undefined : opts.initialKey;
+  const readback = () => {
+    if (opts.readbackMode === 'missing') return undefined;
+    if (opts.readbackMode === 'redacted') return '******';
+    if (opts.readbackMode === 'mismatch') return (opts.mismatchValue || 'sk-v2536-other-key');
+    if (opts.readbackMode === 'throw') throw new Error('credentials read exploded');
+    return stored;
   };
+  const stub = {
+    calls,
+    stored: () => stored,
+    async set(ref, value) {
+      calls.set.push([ref, value]);
+      if (opts.setThrows) throw new Error('credentials set exploded');
+      stored = value;
+    },
+    async delete(ref) {
+      calls.delete.push(ref);
+      if (opts.deleteThrows) throw new Error('credentials delete exploded');
+      stored = undefined;
+    },
+    async unset(ref) {
+      calls.unset.push(ref);
+      if (opts.unsetThrows) throw new Error('credentials unset exploded');
+      stored = undefined;
+    }
+  };
+  if (!opts.noGet) stub.get = async (ref) => {
+    calls.get.push(ref);
+    const v = readback();
+    return (v == null) ? { ok: false } : { ok: true, value: v };
+  };
+  if (!opts.noDescribe) stub.describe = async (refs) => {
+    calls.describe.push(refs);
+    return { ok: true, value: [{ ref: refs[0], value: readback() }] };
+  };
+  return stub;
 }
 
-function assertNoOldChannel(credentials, getCalls) {
-  assert.deepEqual(credentials.setCalls, [], 'save/clear 绝不能调用 remote.credentials.set');
-  assert.deepEqual(credentials.unsetCalls, [], 'save/clear 绝不能调用 remote.credentials.unset');
+// 通道账目反转：creds.set 必调用 + settings ops 从不出现删除 apiKeyEnv。
+function assertCredsChannel(credentials, mutateCalls, getCalls) {
+  assert.ok(credentials.calls.set.length >= 1, 'save 必须调用 remote.credentials.set');
+  for (const call of mutateCalls) {
+    assert.equal(JSON.stringify(call.ops).includes('apiKeyEnv'), false, 'settings ops 绝不能含 apiKeyEnv');
+  }
   assert.deepEqual(getCalls, [], 'apply 不得再探测 ctx.get(configEditor)');
 }
 
@@ -207,7 +238,7 @@ function TwoLineWarning(warning) {
 // T1–T13：客户端保存/清除/校验/产物
 // ---------------------------------------------------------------------------
 
-test('T1 保存成功：ops 含 set apiKey + unset apiKeyEnv，回读一致 → hostReceived=true', async () => {
+test('T1 保存成功：creds.set 为主通道，settings ops 无 apiKeyEnv → hostReceived=true', async () => {
   const { settings, mutateCalls } = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
   const credentials = makeCredentialsStub();
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
@@ -215,110 +246,109 @@ test('T1 保存成功：ops 含 set apiKey + unset apiKeyEnv，回读一致 → 
   plugin.apply(makeClientCtx(settings, credentials, getCalls));
 
   const providerBridge = sandbox.window.__winetoken_provider_config_bridge;
-  assert.ok(providerBridge, 'apply 必须挂载 settings 桥');
+  assert.ok(providerBridge, 'apply 必须挂载凭据桥');
   const r = await providerBridge.setApiKey(KEY_SAMPLE);
   assert.equal(r.ok, true);
   assert.equal(r.reason, 'ok');
-  assert.equal(r.channel, 'settings');
-  const call = mutateCalls[0];
-  assert.equal(call.ns, 'llm-pi-ai');
-  assert.deepEqual(call.ops, [
-    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY_SAMPLE },
-    { op: 'unset', path: ['providers', 'winetoken', 'apiKeyEnv'] }
+  assert.equal(r.channel, 'credentials');
+  assert.deepEqual(credentials.calls.set, [['WINETOKEN_API_KEY', KEY_SAMPLE]]);
+  assert.equal(mutateCalls[0].ns, 'llm-pi-ai');
+  assert.deepEqual(mutateCalls[0].ops, [
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: KEY_SAMPLE }
   ]);
 
   const saved = await bridge.saveKey(KEY_SAMPLE);
   assert.equal(saved.success, true);
   assert.equal(saved.hostReceived, true);
   assert.equal(saved.hostKeyStillOld, false);
-  assert.equal(saved.channel, 'settings');
+  assert.equal(saved.channel, 'credentials');
   assert.equal(sandbox.localStorage.getItem('WINETOKEN_API_KEY'), KEY_SAMPLE);
-  assertNoOldChannel(credentials, getCalls);
+  assertCredsChannel(credentials, mutateCalls, getCalls);
 });
 
-test('T2 无 settings：local-only + hostKeyStillOld=true + 两行文案，不报成功', async () => {
-  const credentials = makeCredentialsStub();
-  const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  const getCalls = [];
-  plugin.apply(makeClientCtx(null, credentials, getCalls));
+test('T2 无 settings 但 creds 在 → 成功；无 credentials 面 → no-remote-credentials', async () => {
+  // A) settings=null、creds 可用：仍成功
+  const creds = makeCredentialsStub();
+  const A = loadClientWithPlugin();
+  A.plugin.apply(makeClientCtx(null, creds));
+  const ra = await A.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
+  assert.equal(ra.ok, true);
+  assert.equal(ra.reason, 'ok');
+  assert.equal(ra.channel, 'credentials');
+  assert.deepEqual(creds.calls.set, [['WINETOKEN_API_KEY', KEY_SAMPLE]]);
+  const savedA = await A.bridge.saveKey(KEY_SAMPLE);
+  assert.equal(savedA.success, true);
+  assert.equal(savedA.hostReceived, true);
 
-  const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
-  assert.equal(r.ok, false);
-  // v2.5.37：no-remote-settings 已拆成 no-remote-namespace / no-settings；
-  // 本用例 ctx.remote 存在但 settings=null，属「宿主无数据/形状不兼容」= no-settings。
-  assert.equal(r.reason, 'no-settings');
-
-  const saved = await bridge.saveKey(KEY_SAMPLE);
-  assert.equal(saved.success, false);
-  assert.equal(saved.status, 'local-only');
-  assert.equal(saved.hostReceived, false);
-  assert.equal(saved.hostKeyStillOld, true);
-  assert.equal(saved.reason, 'no-settings');
-  assert.match(saved.warning, /宿主仍在用旧密钥/);
-  assert.match(saved.warning, /对话不会切换/);
-  TwoLineWarning(saved.warning);
-  assertNoOldChannel(credentials, getCalls);
+  // B) remote 在但 credentials=null：no-remote-credentials（不再 no-settings）
+  const B = loadClientWithPlugin();
+  const bSettings = makeSettings({ apiKey: KEY_OLD });
+  B.plugin.apply(makeClientCtx(bSettings.settings, null));
+  const rb = await B.sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
+  assert.equal(rb.ok, false);
+  assert.equal(rb.reason, 'no-remote-credentials');
+  const savedB = await B.bridge.saveKey(KEY_SAMPLE);
+  assert.equal(savedB.success, false);
+  assert.equal(savedB.status, 'local-only');
+  assert.equal(savedB.reason, 'no-remote-credentials');
+  TwoLineWarning(savedB.warning);
+  assert.doesNotMatch(savedB.warning, /宿主仍在用旧密钥/);
 });
 
-test('T3 settings 拒绝：settings-rejected 带 message 摘要，不报成功', async () => {
+test('T3 settings.mutate 拒绝只是同步失败：creds 成功为准，settingsSync=failed', async () => {
   const { settings } = makeSettings({ apiKey: KEY_OLD }, { reject: true });
   const credentials = makeCredentialsStub();
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
   plugin.apply(makeClientCtx(settings, credentials));
 
   const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
-  assert.equal(r.ok, false);
-  assert.equal(r.reason, 'settings-rejected');
-  assert.match(r.message, /schema rejected/);
-
-  const saved = await bridge.saveKey(KEY_SAMPLE);
-  assert.equal(saved.success, false);
-  assert.equal(saved.hostKeyStillOld, true);
-  assert.equal(saved.reason, 'settings-rejected');
-  assert.match(saved.reasonMessage, /schema rejected/);
-});
-
-test('T4 mutate 抛错：settings-threw，不报成功', async () => {
-  const { settings } = makeSettings({ apiKey: KEY_OLD }, { throwOnOp: true });
-  const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, makeCredentialsStub()));
-
-  const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
-  assert.equal(r.ok, false);
-  assert.equal(r.reason, 'settings-threw');
-  assert.match(r.message, /settings write exploded/);
-
-  const saved = await bridge.saveKey(KEY_SAMPLE);
-  assert.equal(saved.success, false);
-  assert.equal(saved.hostKeyStillOld, true);
-  assert.equal(saved.reason, 'settings-threw');
-});
-
-test('T5 revision 冲突：只重试一次，用新 revision 成功后 hostReceived=true', async () => {
-  const { settings, mutateCalls } = makeSettings(
-    { apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' },
-    { conflictOnce: true }
-  );
-  const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, makeCredentialsStub()));
-
-  const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
-  assert.equal(r.ok, true, '冲突重试后最终成功');
-  assert.equal(mutateCalls.length, 2, '只重试一次');
-  assert.equal(mutateCalls[0].baseRev, 1);
-  assert.equal(mutateCalls[1].baseRev, 2, '重试必须用刷新后的 revision');
+  assert.equal(r.ok, true, 'settings 失败不 gate creds 成功');
+  assert.equal(r.channel, 'credentials');
+  assert.equal(r.settingsSync, 'failed');
   const saved = await bridge.saveKey(KEY_SAMPLE);
   assert.equal(saved.success, true);
   assert.equal(saved.hostReceived, true);
 });
 
-test('T6 回读不一致：mutate ok 但回读仍是旧 key → readback-mismatch，绝不 success', async () => {
-  const { settings } = makeSettings(
-    { apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' },
-    { readbackOverride: (p) => ({ ...p, apiKey: KEY_OLD }) }
-  );
+test('T4 settings.mutate 抛错不 gate：creds 成功为准', async () => {
+  const { settings } = makeSettings({ apiKey: KEY_OLD }, { throwOnOp: true });
+  const credentials = makeCredentialsStub();
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, makeCredentialsStub()));
+  plugin.apply(makeClientCtx(settings, credentials));
+
+  const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
+  assert.equal(r.ok, true);
+  assert.equal(r.settingsSync, 'failed');
+  const saved = await bridge.saveKey(KEY_SAMPLE);
+  assert.equal(saved.success, true);
+  assert.equal(saved.hostReceived, true);
+});
+
+test('T5 revision 冲突只发生在可选 settings 同步：creds.set 一次成功', async () => {
+  const { settings, mutateCalls } = makeSettings(
+    { apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' },
+    { conflictOnce: true }
+  );
+  const credentials = makeCredentialsStub();
+  const { plugin, bridge, sandbox } = loadClientWithPlugin();
+  plugin.apply(makeClientCtx(settings, credentials));
+
+  const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
+  assert.equal(r.ok, true, '冲突重试后最终成功');
+  assert.equal(credentials.calls.set.length, 1, 'creds.set 只调一次');
+  assert.equal(mutateCalls.length, 2, 'settings 同步内部只重试一次');
+  assert.equal(mutateCalls[1].baseRev, 2, '重试必须用刷新后的 revision');
+  assert.equal(r.settingsSync, 'ok');
+  const saved = await bridge.saveKey(KEY_SAMPLE);
+  assert.equal(saved.success, true);
+  assert.equal(saved.hostReceived, true);
+});
+
+test('T6 creds 回读不一致 → readback-mismatch，绝不 success', async () => {
+  const { settings } = makeSettings({ apiKey: KEY_OLD });
+  const creds = makeCredentialsStub({ readbackMode: 'mismatch' });
+  const { plugin, bridge, sandbox } = loadClientWithPlugin();
+  plugin.apply(makeClientCtx(settings, creds));
 
   const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
   assert.equal(r.ok, false);
@@ -329,75 +359,64 @@ test('T6 回读不一致：mutate ok 但回读仍是旧 key → readback-mismatc
   assert.equal(saved.reason, 'readback-mismatch');
 });
 
-test('T7 回读仍带 apiKeyEnv → readback-env-still-present，不报成功', async () => {
-  const { settings } = makeSettings(
-    { apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' },
-    { readbackOverride: (p) => ({ ...p, apiKeyEnv: 'WINETOKEN_API_KEY' }) }
-  );
+test('T8 creds 回读脱敏 → 成功 + status:redacted，无 unverified', async () => {
+  const { settings } = makeSettings({ apiKey: KEY_OLD });
+  const creds = makeCredentialsStub({ readbackMode: 'redacted' });
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, makeCredentialsStub()));
-  const saved = await bridge.saveKey(KEY_SAMPLE);
-  assert.equal(saved.success, false);
-  assert.equal(saved.reason, 'readback-env-still-present');
-});
-
-test('T8 脱敏回读：unverified + warning，不报成功', async () => {
-  const { settings } = makeSettings(
-    { apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' },
-    { readbackOverride: () => ({ apiKey: '***', apiKeyEnv: undefined }) }
-  );
-  const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, makeCredentialsStub()));
+  plugin.apply(makeClientCtx(settings, creds));
 
   const r = await sandbox.window.__winetoken_provider_config_bridge.setApiKey(KEY_SAMPLE);
-  assert.equal(r.ok, false);
-  assert.equal(r.status, 'unverified');
-  assert.equal(r.reason, 'readback-redacted');
+  assert.equal(r.ok, true);
+  assert.equal(r.status, 'redacted');
+  assert.equal(r.channel, 'credentials');
+  assert.equal(Object.prototype.hasOwnProperty.call(r, 'unverified'), false);
   const saved = await bridge.saveKey(KEY_SAMPLE);
-  assert.equal(saved.success, false);
-  assert.equal(saved.status, 'unverified');
-  assert.equal(saved.hostReceived, false);
-  assert.match(saved.warning, /回读被脱敏/);
-  assert.match(saved.warning, /宿主设置页/);
-  TwoLineWarning(saved.warning);
+  assert.equal(saved.success, true);
+  assert.equal(saved.hostReceived, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(saved, 'unverified'), false);
 });
 
-test('T9 清除成功：ops 为 set apiKey="" + unset apiKeyEnv，回读无 key → hostCleared=true', async () => {
+test('T9 清除成功：creds.delete 为主，settings ops 仅 set apiKey:""', async () => {
   const { settings, mutateCalls } = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
-  const credentials = makeCredentialsStub();
+  const credentials = makeCredentialsStub({ initialKey: KEY_OLD });
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, credentials));
+  const getCalls = [];
+  plugin.apply(makeClientCtx(settings, credentials, getCalls));
 
   const r = await sandbox.window.__winetoken_provider_config_bridge.clearApiKey();
   assert.equal(r.ok, true);
+  assert.equal(credentials.calls.delete.length + credentials.calls.unset.length, 1);
   assert.deepEqual(mutateCalls[0].ops, [
-    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' },
-    { op: 'unset', path: ['providers', 'winetoken', 'apiKeyEnv'] }
+    { op: 'set', path: ['providers', 'winetoken', 'apiKey'], value: '' }
   ]);
   const cleared = await bridge.clearKey();
   assert.equal(cleared.success, true);
   assert.equal(cleared.hostCleared, true);
   assert.equal(cleared.hostKeyStillThere, false);
   assert.equal(cleared.warning, '');
-  assertNoOldChannel(credentials, []);
+  for (const call of mutateCalls) {
+    assert.equal(JSON.stringify(call.ops).includes('apiKeyEnv'), false);
+  }
+  assert.deepEqual(getCalls, []);
 });
 
-test('T10 清除失败：mutate 抛错 → hostKeyStillThere=true + warning', async () => {
-  const { settings } = makeSettings({ apiKey: KEY_OLD }, { throwOnOp: true });
+test('T10 creds.delete 抛错 → hostKeyStillThere=true + 新文案', async () => {
+  const { settings } = makeSettings({ apiKey: KEY_OLD });
+  const creds = makeCredentialsStub({ initialKey: KEY_OLD, deleteThrows: true });
   const { plugin, bridge } = loadClientWithPlugin();
-  plugin.apply(makeClientCtx(settings, makeCredentialsStub()));
+  plugin.apply(makeClientCtx(settings, creds));
 
   const cleared = await bridge.clearKey();
   assert.equal(cleared.success, true, '本地已清仍算 success:true');
   assert.equal(cleared.hostCleared, false);
   assert.equal(cleared.hostKeyStillThere, true);
-  assert.equal(cleared.reason, 'settings-threw');
-  assert.match(cleared.warning, /宿主仍保留旧密钥/);
+  assert.equal(cleared.reason, 'credentials-threw');
+  assert.match(cleared.warning, /凭据未确认清除/);
 });
 
-test('T11 旧通道零调用：apply 时 remote.credentials 在也不许被 save/clear 使用', async () => {
-  const { settings } = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
-  const credentials = makeCredentialsStub();
+test('T11 creds 通道必被调用：save 用 set、clear 用 delete/unset；ops 从不删除 apiKeyEnv', async () => {
+  const { settings, mutateCalls } = makeSettings({ apiKey: KEY_OLD, apiKeyEnv: 'WINETOKEN_API_KEY' });
+  const credentials = makeCredentialsStub({ initialKey: KEY_OLD });
   const { plugin, bridge, sandbox } = loadClientWithPlugin();
   const getCalls = [];
   plugin.apply(makeClientCtx(settings, credentials, getCalls));
@@ -405,37 +424,42 @@ test('T11 旧通道零调用：apply 时 remote.credentials 在也不许被 save
 
   await bridge.saveKey(KEY_SAMPLE);
   await bridge.clearKey();
-  assertNoOldChannel(credentials, getCalls);
-  assert.equal(credentials.setCalls.length + credentials.unsetCalls.length, 0);
+  assert.equal(credentials.calls.set.length, 1, 'save 必须走 creds.set');
+  assert.equal(credentials.calls.delete.length + credentials.calls.unset.length, 1, 'clear 必须走 creds.delete/unset');
+  for (const call of mutateCalls) {
+    assert.equal(JSON.stringify(call.ops).includes('apiKeyEnv'), false, 'ops 从不出现删除 apiKeyEnv');
+  }
+  assert.deepEqual(getCalls, []);
 });
 
-test('T12 面板校验：verifyHostKey 不一致 → mismatch；一致 → ok；脱敏 → skipped', async () => {
-  // 不一致
-  const a = makeSettings({ apiKey: KEY_OLD });
-  const ca = makeCredentialsStub();
+test('T12 面板校验：creds mismatch → mismatch；一致 → ok；脱敏/缺失/错误 → skipped', async () => {
+  // 不一致：creds 里是 KEY_OLD，本地是 KEY_SAMPLE
   const A = loadClientWithPlugin();
-  A.plugin.apply(makeClientCtx(a.settings, ca));
+  A.plugin.apply(makeClientCtx(makeSettings({ apiKey: KEY_OLD }).settings,
+    makeCredentialsStub({ initialKey: KEY_OLD })));
   A.localStorage.setItem('WINETOKEN_API_KEY', KEY_SAMPLE);
   const v1 = await A.bridge.verifyHostKey();
   assert.equal(v1.status, 'mismatch');
   assert.ok(v1.localKey && v1.hostKey, '只返回脱敏后的两端 key');
 
   // 一致
-  const b = makeSettings({ apiKey: KEY_SAMPLE });
   const B = loadClientWithPlugin();
-  B.plugin.apply(makeClientCtx(b.settings, makeCredentialsStub()));
+  B.plugin.apply(makeClientCtx(makeSettings({ apiKey: KEY_SAMPLE }).settings,
+    makeCredentialsStub({ initialKey: KEY_SAMPLE })));
   B.localStorage.setItem('WINETOKEN_API_KEY', KEY_SAMPLE);
   assert.equal((await B.bridge.verifyHostKey()).status, 'ok');
 
-  // 脱敏：跳过，不误报 mismatch
-  const c = makeSettings({ apiKey: '***' });
-  const C = loadClientWithPlugin();
-  C.plugin.apply(makeClientCtx(c.settings, makeCredentialsStub()));
-  C.localStorage.setItem('WINETOKEN_API_KEY', KEY_SAMPLE);
-  assert.equal((await C.bridge.verifyHostKey()).status, 'skipped');
+  // 脱敏 / 缺失 / 错误：一律 skipped，不误报 mismatch
+  for (const mode of ['redacted', 'missing', 'throw']) {
+    const X = loadClientWithPlugin();
+    X.plugin.apply(makeClientCtx(makeSettings({ apiKey: KEY_SAMPLE }).settings,
+      makeCredentialsStub({ readbackMode: mode })));
+    X.localStorage.setItem('WINETOKEN_API_KEY', KEY_SAMPLE);
+    assert.equal((await X.bridge.verifyHostKey()).status, 'skipped', mode);
+  }
 });
 
-test('T13 dist 产物：含 settings 桥与两行文案，无客户端 configEditor 探测', (t) => {
+test('T13 dist 产物：含 credentials 主通道与新枚举，无旧通道残留', (t) => {
   if (!fs.existsSync(DIST_CLIENT)) {
     t.skip('dist/client.js 不存在；先跑 npm run build:client');
     return;
@@ -447,15 +471,19 @@ test('T13 dist 产物：含 settings 桥与两行文案，无客户端 configEdi
   }).join('');
   const contains = (token) => code.includes(token) || code.includes(unicodeEscape(token));
   for (const token of [
-    'no-remote-namespace', 'no-settings', 'diagnose', 'settings-rejected', 'settings-threw',
-    'readback-mismatch', 'readback-env-still-present', 'readback-redacted',
-    'hostKeyStillOld', 'hostKeyStillThere', 'verifyHostKey',
-    '宿主仍在用旧密钥', '宿主仍保留旧密钥', '回读被脱敏'
+    'no-remote-namespace', 'no-remote-credentials', 'credentials-threw', 'readback-mismatch',
+    'readback-missing', 'diagnose', 'credentialsMethods', 'hostKeyStillOld', 'hostKeyStillThere',
+    'verifyHostKey', 'WINETOKEN_API_KEY', '宿主凭据通道未确认写入', '宿主凭据未确认清除'
   ]) {
     assert.ok(contains(token), `产物必须包含 ${token}`);
   }
   assert.ok(!code.includes("ctx.get('configEditor')"), '客户端产物不得探测 configEditor');
-  assert.ok(!contains('no-remote-credentials'), '旧通道 reason 不得残留');
+  assert.ok(!contains('readback-env-still-present'), '旧判据不得残留');
+  assert.ok(!contains('unverified'), '旧 unverified 分支不得残留');
+  assert.ok(!contains('回读被脱敏'), '旧文案不得残留');
+  assert.ok(!contains('宿主仍在用旧密钥'), '旧文案不得残留');
+  assert.ok(!contains('宿主仍保留旧密钥'), '旧文案不得残留');
+  assert.ok(!code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), '产物不得含删除 apiKeyEnv 的 ops');
 });
 
 // ---------------------------------------------------------------------------
