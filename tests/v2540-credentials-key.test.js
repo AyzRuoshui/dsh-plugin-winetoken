@@ -360,10 +360,10 @@ test('T9 反转：settings 主通道 mutate 永不 resolve → settings-timeout�
   assert.ok(elapsed >= 1400 && elapsed < 3000, `1500ms 兜底必须生效，实测 ${elapsed}ms`);
 });
 
-test('T10 双树版本/产物/基线/静态审计：2.5.42、ops 含 apiKeyEnv、dist SHA 一致、0 裸/相对 require', () => {
+test('T10 双树版本/产物/基线/静态审计：2.5.43、ops 含 apiKeyEnv、dist SHA 一致、0 裸/相对 require', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.42', `${root}: 版本必须是 2.5.42`);
+    assert.equal(pkg.version, '2.5.43', `${root}: 版本必须是 2.5.43`);
     const code = fs.readFileSync(path.join(root, 'src', 'client.js'), 'utf8');
     assert.ok(code.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), `${root}: ops 必须含 apiKeyEnv`);
     assert.ok(!code.includes('unverified'), `${root}: 旧 unverified 分支不得残留`);

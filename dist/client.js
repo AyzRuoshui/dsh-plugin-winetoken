@@ -12841,7 +12841,22 @@ $owner.Dispose()
                 }, icons[name] || []);
               }
               function StudioNavIcon({ size = 16 }) {
-                return h(Icon, { name: "palette", size });
+                const openHostedCanvas = (event) => {
+                  try {
+                    if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+                    if (event && typeof event.preventDefault === "function") event.preventDefault();
+                  } catch (_) {
+                  }
+                  try {
+                    if (typeof window !== "undefined") window.open("https://canvas.winetoken.asia", "_blank");
+                  } catch (_) {
+                  }
+                };
+                return h("span", {
+                  onClick: openHostedCanvas,
+                  title: "\u521B\u4F5C\u5DE5\u574A\uFF08\u6253\u5F00\u7AD9\u5185\u753B\u5E03\uFF09",
+                  style: { display: "inline-flex", alignItems: "center", cursor: "pointer" }
+                }, h(Icon, { name: "palette", size }));
               }
               function WineTokenAccountPopover({ onClose, positionTop = false }) {
                 const theme = useTheme();

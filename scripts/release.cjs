@@ -61,13 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 冷启动首载即挂载 + 保存后宿主密钥提示即时一致`;
+  const releaseTitle = `Release ${version} - 创作工坊入口改开站内画布`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- A 冷启动挂载：ModuleLoader 注册从「有 loader 才注册」改为「loader 迟早会到就补注册」——setter 陷阱 + 有界重试（≤5s）双保险、幂等闸、只读状态标记 \`window.__WINETOKEN_CLIENT_MODULE_STATE__\`；不再静默跳过、不做自动 reload
-- B 提示滞后：账户中心「宿主当前使用另一把密钥」提示改为保存成功后即时刷新——writeAuth 逐字回读结果同步清除旧快照，并抽 \`refreshHostMismatch()\` 统一刷新入口（保存/清空/同步/挂载）；v2.5.41 已验收的保存语义（settings 字面 key + Node 镜像、apiKeyEnv 双写与自愈）完全不动
-- C muse-spark 基线：官方规格硬门槛未通过（dev.meta.ai 官方文档直连不可达，精确数值仅见于搜索索引片段），按纪律暂缓，本版不写入未核实规格；A+B 照常发版
-- 测试：双树隔离 HOME 全量测试保持全绿（319 基准 + v2.5.42 新增冷启动/提示刷新用例）；产物 0 裸/相对 require，双树 dist SHA 一致
+- 创作工坊入口（名称与位置不变）点击改为打开站内画布 https://canvas.winetoken.asia ，不再切换到插件内置的原生工坊页面
+- 原生工坊相关代码全部保留，未删除、未改动
+- 测试：双树隔离 HOME 全量 332 项全绿；本版产物 0 裸/相对 require，双树 dist SHA 一致
+- 配套画布为站内预填版：首次打开自动带好 WineToken 渠道与模型清单，填入站内令牌即可使用
 
 ---
 

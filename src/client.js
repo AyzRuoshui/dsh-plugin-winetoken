@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.42)
+ * WineToken DSH Client Module (v2.5.43)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -2358,8 +2358,23 @@ $owner.Dispose()
         }
 
         // 1. 左侧边栏导航图标 (Palette 单色矢量)
+        // 创作工坊入口（名称、位置不变）：点击改为打开站内画布新标签，
+        // 不再把 main 槽切到原生 StudioPage；原生工坊代码保留不删。
         function StudioNavIcon({ size = 16 }) {
-          return h(Icon, { name: 'palette', size: size });
+          const openHostedCanvas = (event) => {
+            try {
+              if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+              if (event && typeof event.preventDefault === 'function') event.preventDefault();
+            } catch (_) {}
+            try {
+              if (typeof window !== 'undefined') window.open('https://canvas.winetoken.asia', '_blank');
+            } catch (_) {}
+          };
+          return h('span', {
+            onClick: openHostedCanvas,
+            title: '创作工坊（打开站内画布）',
+            style: { display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }
+          }, h(Icon, { name: 'palette', size: size }));
         }
 
         // 2. 原生账户与密钥管理中心 Popover
