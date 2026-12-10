@@ -61,13 +61,12 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 创作工坊入口改开站内画布`;
+  const releaseTitle = `Release ${version} - 离线基线对齐现行模型阵容`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 创作工坊入口（名称与位置不变）点击改为打开站内画布 https://canvas.winetoken.asia ，不再切换到插件内置的原生工坊页面
-- 原生工坊相关代码全部保留，未删除、未改动
+- 插件离线基线对齐现行模型阵容：移除已下线的豆包轻量对话模型，其余模型不变
+- 已保存该模型配置的账号，列表中该模型会消失，切换其他模型即可正常使用
 - 测试：双树隔离 HOME 全量 332 项全绿；本版产物 0 裸/相对 require，双树 dist SHA 一致
-- 配套画布为站内预填版：首次打开自动带好 WineToken 渠道与模型清单，填入站内令牌即可使用
 
 ---
 

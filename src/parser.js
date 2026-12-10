@@ -332,15 +332,6 @@ const EXACT_MODEL_SPECS = {
     // 档位存疑待站长定，暂不声明
     isReasoning: false
   },
-  // 字节豆包 Doubao
-  'doubao-seed-lite': {
-    name: 'doubao-seed-lite',
-    contextWindow: 1024000,
-    maxTokens: 256000,
-    input: ['text', 'image'], // vision=true
-    isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
-  },
   // MiniMax
   'minimax-m4': {
     name: 'minimax-m4',

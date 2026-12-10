@@ -148,10 +148,10 @@ async function runWithInject(injectArray, opts = {}) {
   return { pb, settings, credentials };
 }
 
-test('T1 双树 package.json 版本 2.5.43，包名层 inject 仍为 conversation + api-remotes', () => {
+test('T1 双树 package.json 版本 2.5.44，包名层 inject 仍为 conversation + api-remotes', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.43', `${root}: 版本必须是 2.5.43`);
+    assert.equal(pkg.version, '2.5.44', `${root}: 版本必须是 2.5.44`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.deepStrictEqual(
       Array.from(inject),

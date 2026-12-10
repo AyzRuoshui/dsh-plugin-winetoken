@@ -1119,7 +1119,6 @@ function getBaselineModels() {
     { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'nemotron-3.5-super-vl', name: 'Nemotron 3.5 Super VL', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'] },
-    { id: 'doubao-seed-lite', name: 'doubao-seed-lite', contextWindow: 1024000, maxTokens: 256000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'minimax-m4', name: 'minimax-m4', contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'qwen-3.8-flash', name: 'qwen-3.8-flash', contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } }
   ];

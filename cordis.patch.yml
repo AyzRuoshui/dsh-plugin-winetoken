@@ -301,17 +301,6 @@
             input:
               - text
               - image
-          - id: doubao-seed-lite
-            name: doubao-seed-lite
-            contextWindow: 1024000
-            maxTokens: 256000
-            input:
-              - text
-              - image
-            reasoningEfforts:
-              low: low
-              medium: medium
-              high: high
           - id: minimax-m4
             name: minimax-m4
             contextWindow: 1048576
