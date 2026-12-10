@@ -61,12 +61,12 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 离线基线对齐现行模型阵容`;
+  const releaseTitle = `Release ${version} - 创作工坊恢复 H3 首尾帧视频`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 插件离线基线对齐现行模型阵容：移除已下线的豆包轻量对话模型，其余模型不变
-- 已保存该模型配置的账号，列表中该模型会消失，切换其他模型即可正常使用
-- 测试：双树隔离 HOME 全量 332 项全绿；本版产物 0 裸/相对 require，双树 dist SHA 一致
+- 创作工坊 / 聊天工具 / 画布恢复 MiniMax-H3 尾帧：首帧+尾帧同传可生成「从 A 画面过渡到 B 画面」的视频，尾帧须配首帧，帧图与参考图保持互斥
+- Kling-V3 尾帧同步保留；模型介绍文案同步为「首尾帧」
+- 测试：双树隔离 HOME 全量 340 项全绿；本版产物 0 裸/相对 require，双树 dist SHA 一致
 
 ---
 

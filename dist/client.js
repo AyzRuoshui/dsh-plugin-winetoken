@@ -1689,6 +1689,7 @@
             supportsMultiRef: true,
             maxRefImages: 9,
             multiRefExclusiveWithFirstFrame: true,
+            supportsLastFrame: true,
             refField: "metadata.content",
             disallowImagesArray: true,
             // MiniMax-H3 单模型：768P 默认、2K 由 resolution 参数选择；旧 H3-2K 模型名保留兼容
@@ -1731,6 +1732,7 @@
           supportsMultiRef: false,
           maxRefImages: 1,
           multiRefExclusiveWithFirstFrame: false,
+          supportsLastFrame: /kling/i.test(chosen),
           refField: protocol === "minimax-videos" ? "metadata.first_frame_image" : "image_url",
           disallowImagesArray: true,
           durations: [5],
@@ -2068,6 +2070,7 @@
         duration = 5,
         size = "1280x720",
         firstFrameUrl = "",
+        lastFrameUrl = "",
         referenceImages = [],
         referenceMode = "auto",
         ratio = ""
@@ -2101,6 +2104,7 @@
           payload.resolution = typeof size === "string" && /2K|4K|1440|1080/i.test(size) ? "2K" : "768P";
         }
         const first = typeof firstFrameUrl === "string" ? firstFrameUrl.trim() : "";
+        const last = typeof lastFrameUrl === "string" ? lastFrameUrl.trim() : "";
         const refs = Array.isArray(referenceImages) ? referenceImages.map((s) => typeof s === "string" ? s.trim() : "").filter(Boolean) : [];
         const mode = referenceMode === "first_frame" || referenceMode === "reference" ? referenceMode : "auto";
         const cleanRatio = typeof ratio === "string" && ratio.trim() ? ratio.trim() : snapVideoAspectRatio(size);
@@ -2124,9 +2128,10 @@
           } else if (mode !== "reference") {
             const single = first || refs[0] || "";
             if (single) {
-              assertVideoPayloadBudget([single]);
+              assertVideoPayloadBudget([single, last].filter(Boolean));
               payload.image = single;
               payload.metadata = { first_frame_image: single };
+              if (last) payload.metadata.last_frame_image = last;
             }
           }
           if (H3_ALLOWED_RATIOS.has(cleanRatio)) {
@@ -2142,6 +2147,19 @@
             } else {
               payload.metadata = { reference_images: effective };
             }
+          }
+        } else if (/kling/i.test(chosenModel)) {
+          const single = first || refs[0] || "";
+          if (single || last) {
+            assertVideoPayloadBudget([single, last].filter(Boolean));
+            if (single) {
+              payload.image = single;
+              payload.input_reference = single;
+            }
+            payload.metadata = {
+              ...single ? { first_frame_image: single } : {},
+              ...last ? { last_frame_image: last } : {}
+            };
           }
         } else if (/minimax|hailuo/i.test(chosenModel)) {
           const single = first || refs[0] || "";
@@ -11261,7 +11279,7 @@
               { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" },
               { val: 15, label: "15 \u79D2", tag: "\u65D7\u8230" }
             ],
-            desc: "\u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u9ED8\u8BA4 768P\uFF1B\u9009 2K \u5C3A\u5BF8\u5373\u51FA 2K \u8D85\u6E05\uFF08\xA50.20/\u79D2\uFF0C\u4F1A\u5458 \xA50.16/\u79D2\uFF09\u3002\u539F\u751F\u652F\u6301 4~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u5355\u9996\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
+            desc: "\u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u9ED8\u8BA4 768P\uFF1B\u9009 2K \u5C3A\u5BF8\u5373\u51FA 2K \u8D85\u6E05\uFF08\xA50.20/\u79D2\uFF0C\u4F1A\u5458 \xA50.16/\u79D2\uFF09\u3002\u539F\u751F\u652F\u6301 4~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u9996\u5C3E\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
             resolutions: [
               { label: "720P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
               { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" },
@@ -19421,6 +19439,8 @@ ${script}` }
                 const fileInputRef = React.useRef(null);
                 const [firstFrame, setFirstFrame] = React.useState(null);
                 const firstFrameInputRef = React.useRef(null);
+                const [lastFrame, setLastFrame] = React.useState(null);
+                const lastFrameInputRef = React.useRef(null);
                 const [history, setHistory] = React.useState(() => {
                   let localList = [];
                   try {
@@ -19490,6 +19510,7 @@ ${script}` }
                 const isH3StudioModel = Boolean(videoCaps.supportsMultiRef && videoCaps.multiRefExclusiveWithFirstFrame);
                 const isOmniStudioModel = Boolean(videoCaps.supportsMultiRef && !videoCaps.multiRefExclusiveWithFirstFrame);
                 const isVideoMultiRefActive = mode === "video" && (isOmniStudioModel || isH3StudioModel && videoRefType === "reference");
+                const supportsLastFrame = Boolean(videoCaps.supportsLastFrame && !isVideoMultiRefActive);
                 React.useEffect(() => {
                   if (currentModels && currentModels.length > 0) {
                     const exists = currentModels.some((m) => m.id === selectedModel);
@@ -19621,11 +19642,16 @@ ${script}` }
                   loadImageFileToFrame(e.target.files && e.target.files[0], setFirstFrame);
                   if (e.target) e.target.value = "";
                 };
+                const handleLastFrameChange = (e) => {
+                  loadImageFileToFrame(e.target.files && e.target.files[0], setLastFrame);
+                  if (e.target) e.target.value = "";
+                };
                 const frameMigrationRef = React.useRef({ mode, multiRef: isVideoMultiRefActive });
                 React.useEffect(() => {
                   const prev = frameMigrationRef.current;
                   frameMigrationRef.current = { mode, multiRef: isVideoMultiRefActive };
                   if (prev.mode === mode && prev.multiRef === isVideoMultiRefActive) return;
+                  if (isVideoMultiRefActive || mode === "image") setLastFrame(null);
                   if (mode === "video" && isVideoMultiRefActive) {
                     setReferenceSlots((cur) => {
                       if (cur.length > 0 || !firstFrame) return cur;
@@ -19807,6 +19833,11 @@ ${script}` }
                 const handleGenerate = async () => {
                   const activeVideoSlots = isVideoMultiRefActive ? referenceSlots.slice(0, maxRefSlots).filter((s) => s && s.dataUrl) : [];
                   const hasVideoFrame = !isVideoMultiRefActive && Boolean(firstFrame && firstFrame.dataUrl);
+                  const hasVideoLastFrame = !isVideoMultiRefActive && Boolean(lastFrame && lastFrame.dataUrl);
+                  if (mode === "video" && hasVideoLastFrame && !hasVideoFrame) {
+                    alert("\u5C3E\u5E27\u5FC5\u987B\u642D\u914D\u9996\u5E27\u4F7F\u7528\uFF08\u7F51\u5173\u8981\u6C42 last_frame \u987B\u6709 input_reference\uFF09\uFF0C\u8BF7\u5148\u4E0A\u4F20\u9996\u5E27\u753B\u9762");
+                    return;
+                  }
                   if (mode === "video") {
                     if (isH3StudioModel && videoRefType !== "reference" && !prompt.trim()) {
                       alert("H3 \u9996\u5E27\u6A21\u5F0F\u5FC5\u987B\u586B\u5199\u89C6\u9891\u63CF\u8FF0\u63D0\u793A\u8BCD (Prompt)");
@@ -19920,6 +19951,7 @@ ${script}` }
                       const rawVideoPrompt = prompt.trim();
                       const compiledVideoPrompt = CanvasVideoUtils && CanvasVideoUtils.compileVideoPrompt ? CanvasVideoUtils.compileVideoPrompt(rawVideoPrompt, activeVideoSlots) : rawVideoPrompt;
                       const frameFirstUrl = hasVideoFrame ? firstFrame.dataUrl : "";
+                      const frameLastUrl = hasVideoLastFrame ? lastFrame.dataUrl : "";
                       const refMode = isH3StudioModel && videoRefType === "reference" ? "reference" : isOmniStudioModel ? refDataUrls.length > 1 ? "reference" : "auto" : "first_frame";
                       setStatusMsg(`AI \u6B63\u5728\u5411\u4E91\u7AEF\u63D0\u4EA4\u89C6\u9891\u6E32\u67D3\u4EFB\u52A1 (${selectedModel}, ${duration}\u79D2${refDataUrls.length > 0 ? `, ${refDataUrls.length}\u56FE\u53C2\u8003` : ""})...`);
                       const videoPayload = CanvasVideoUtils && CanvasVideoUtils.buildVideoPayload ? CanvasVideoUtils.buildVideoPayload({
@@ -19928,6 +19960,7 @@ ${script}` }
                         duration: duration || 5,
                         size: size || "1280x720",
                         firstFrameUrl: frameFirstUrl,
+                        lastFrameUrl: frameLastUrl,
                         referenceImages: refDataUrls,
                         referenceMode: refMode,
                         ratio: availableResolutions.find((r) => r.val === size)?.icon === "ratio9_16" ? "9:16" : "16:9"
@@ -19937,7 +19970,13 @@ ${script}` }
                         seconds: duration || 5,
                         duration: duration || 5,
                         resolution: resolveFallbackVideoResolution(selectedModel || "MiniMax-H3"),
-                        ...frameFirstUrl ? { image: frameFirstUrl, metadata: { first_frame_image: frameFirstUrl } } : {}
+                        ...frameFirstUrl || frameLastUrl ? {
+                          ...frameFirstUrl ? { image: frameFirstUrl } : {},
+                          metadata: {
+                            ...frameFirstUrl ? { first_frame_image: frameFirstUrl } : {},
+                            ...frameLastUrl ? { last_frame_image: frameLastUrl } : {}
+                          }
+                        } : {}
                       };
                       const endpoints = CanvasVideoUtils ? CanvasVideoUtils.resolveVideoEndpoints(BASE_URL, videoPayload.model) : (() => {
                         const clean = (BASE_URL || "").trim().replace(/\/+$/, "");
@@ -20581,7 +20620,7 @@ ${script}` }
                             h(
                               "label",
                               { style: { fontSize: "12px", fontWeight: "500", color: theme.textSecondary } },
-                              mode === "image" ? `\u53C2\u8003\u56FE\u5E93 (${referenceSlots.length}/5)` : isVideoMultiRefActive ? `${isH3StudioModel ? "\u5168\u80FD\u53C2\u8003\u56FE\u5E93" : "\u53C2\u8003\u56FE\u5E93"} (${referenceSlots.length}/${maxRefSlots})` : "\u89C6\u9891\u753B\u9762\u5E27 (\u9996\u5E27)"
+                              mode === "image" ? `\u53C2\u8003\u56FE\u5E93 (${referenceSlots.length}/5)` : isVideoMultiRefActive ? `${isH3StudioModel ? "\u5168\u80FD\u53C2\u8003\u56FE\u5E93" : "\u53C2\u8003\u56FE\u5E93"} (${referenceSlots.length}/${maxRefSlots})` : videoCaps.supportsLastFrame ? "\u89C6\u9891\u753B\u9762\u5E27 (\u9996\u5E27/\u5C3E\u5E27)" : "\u89C6\u9891\u753B\u9762\u5E27 (\u9996\u5E27)"
                             ),
                             (mode === "image" || isVideoMultiRefActive) && referenceSlots.length > 0 && h("span", { style: { fontSize: "10.5px", color: theme.textMuted } }, "\u53EF\u62D6\u62FD\u81F3\u8F93\u5165\u6846")
                           ]),
@@ -20590,10 +20629,10 @@ ${script}` }
                             {
                               style: {
                                 fontSize: "11px",
-                                color: mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme.textMuted : firstFrame ? "#22c55e" : theme.textMuted : referenceSlots.length > 5 ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme.textMuted
+                                color: mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme.textMuted : lastFrame && !firstFrame ? "#f59e0b" : firstFrame ? "#22c55e" : theme.textMuted : referenceSlots.length > 5 ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme.textMuted
                               }
                             },
-                            mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D ${maxRefSlots} \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE` : isH3StudioModel ? "\u9700\u81F3\u5C11 1 \u5F20\u53C2\u8003\u56FE" : `\u53EF\u9009 \xB7 \u6700\u591A ${maxRefSlots} \u5F20` : firstFrame ? "\u9996\u5E27\u9A71\u52A8 \xB7 \u6A21\u578B\u660E\u786E\u8BC6\u522B\u5F00\u573A\u753B\u9762" : "\u53EF\u9009" : referenceSlots.length > 5 ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D 5 \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u57AB\u56FE` : "\u53EF\u9009"
+                            mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D ${maxRefSlots} \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE` : isH3StudioModel ? "\u9700\u81F3\u5C11 1 \u5F20\u53C2\u8003\u56FE" : `\u53EF\u9009 \xB7 \u6700\u591A ${maxRefSlots} \u5F20` : firstFrame ? lastFrame ? "\u9996\u5C3E\u5E27\u9A71\u52A8 \xB7 \u6A21\u578B\u660E\u786E\u8BC6\u522B\u5F00\u573A/\u7ED3\u675F\u753B\u9762" : "\u9996\u5E27\u9A71\u52A8 \xB7 \u6A21\u578B\u660E\u786E\u8BC6\u522B\u5F00\u573A\u753B\u9762" : lastFrame ? "\u4EC5\u5C3E\u5E27 \xB7 \u987B\u8865\u9996\u5E27" : "\u53EF\u9009" : referenceSlots.length > 5 ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D 5 \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u57AB\u56FE` : "\u53EF\u9009"
                           )
                         ]),
                         // H3 专属分段开关: 首帧画面 vs 全能参考 (二者互斥)
@@ -20648,6 +20687,14 @@ ${script}` }
                           style: { display: "none" },
                           onChange: handleFirstFrameChange
                         }),
+                        // 尾帧专用隐藏文件输入框 (仅 H3 / Kling 显示，须配首帧)
+                        mode === "video" && videoCaps.supportsLastFrame && h("input", {
+                          ref: lastFrameInputRef,
+                          type: "file",
+                          accept: "image/png,image/jpeg,image/webp,image/gif",
+                          style: { display: "none" },
+                          onChange: handleLastFrameChange
+                        }),
                         // 多图参考模式静态提示栏
                         mode === "video" && isVideoMultiRefActive && h(
                           "div",
@@ -20673,7 +20720,10 @@ ${script}` }
                             gap: "6px"
                           }
                         }, [
-                          renderFrameCard("\u9996\u5E27 \xB7 \u5F00\u573A\u753B\u9762", firstFrame, setFirstFrame, firstFrameInputRef, "\u4E0A\u4F20\u5F00\u573A\u753B\u9762", "#22c55e", "\u89C6\u9891\u5C06\u4EE5\u6B64\u753B\u9762\u5F00\u573A (\u63A8\u8350\u4E0E\u6210\u7247\u6BD4\u4F8B\u4E00\u81F4)"),
+                          supportsLastFrame ? h("div", { style: { display: "flex", flexDirection: "row", gap: "8px" } }, [
+                            renderFrameCard("\u9996\u5E27 \xB7 \u5F00\u573A\u753B\u9762", firstFrame, setFirstFrame, firstFrameInputRef, "\u4E0A\u4F20\u5F00\u573A\u753B\u9762", "#22c55e", "\u89C6\u9891\u5C06\u4EE5\u6B64\u753B\u9762\u5F00\u573A (\u63A8\u8350\u4E0E\u6210\u7247\u6BD4\u4F8B\u4E00\u81F4)"),
+                            renderFrameCard("\u5C3E\u5E27 \xB7 \u7ED3\u675F\u753B\u9762", lastFrame, setLastFrame, lastFrameInputRef, "\u4E0A\u4F20\u7ED3\u675F\u753B\u9762", "#a855f7", "\u89C6\u9891\u5C06\u4EE5\u6B64\u753B\u9762\u6536\u5C3E (\u987B\u5148\u4E0A\u4F20\u9996\u5E27)")
+                          ]) : renderFrameCard("\u9996\u5E27 \xB7 \u5F00\u573A\u753B\u9762", firstFrame, setFirstFrame, firstFrameInputRef, "\u4E0A\u4F20\u5F00\u573A\u753B\u9762", "#22c55e", "\u89C6\u9891\u5C06\u4EE5\u6B64\u753B\u9762\u5F00\u573A (\u63A8\u8350\u4E0E\u6210\u7247\u6BD4\u4F8B\u4E00\u81F4)"),
                           !videoCaps.supportsMultiRef && h("div", {
                             style: {
                               fontSize: "10.5px",
@@ -21277,7 +21327,7 @@ ${script}` }
                           h(
                             "span",
                             {},
-                            mode === "image" ? referenceSlots.length > 0 ? `\u7ACB\u5373\u57AB\u56FE\u751F\u6210 \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : `\u7ACB\u5373\u751F\u6210 \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : isVideoMultiRefActive && referenceSlots.length > 0 ? `\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891 (${Math.min(referenceSlots.length, maxRefSlots)}\u56FE / ${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : !isVideoMultiRefActive && firstFrame ? `\u63D0\u4EA4\u9996\u5E27\u751F\u89C6\u9891 (${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : `\u63D0\u4EA4\u6587\u751F\u89C6\u9891 (${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}`
+                            mode === "image" ? referenceSlots.length > 0 ? `\u7ACB\u5373\u57AB\u56FE\u751F\u6210 \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : `\u7ACB\u5373\u751F\u6210 \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : isVideoMultiRefActive && referenceSlots.length > 0 ? `\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891 (${Math.min(referenceSlots.length, maxRefSlots)}\u56FE / ${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : !isVideoMultiRefActive && firstFrame ? `\u63D0\u4EA4${lastFrame ? "\u9996\u5C3E\u5E27" : "\u9996\u5E27"}\u751F\u89C6\u9891 (${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : `\u63D0\u4EA4\u6587\u751F\u89C6\u9891 (${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}`
                           )
                         ])
                       ])
@@ -21712,7 +21762,7 @@ ${script}` }
                             h(
                               "p",
                               { style: { margin: "0", fontSize: "12px", color: theme.textMuted, lineHeight: "1.5" } },
-                              isGenerating ? statusMsg || "\u8BF7\u7A0D\u5019\u7247\u523B\uFF0C\u6B63\u5728\u751F\u6210\u9AD8\u5206\u8FA8\u7387\u7EC6\u8282..." : mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > 0 ? `\u5DF2\u9009\u62E9 ${Math.min(referenceSlots.length, maxRefSlots)} \u5F20\u53C2\u8003\u56FE\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3` : `\u5728\u5DE6\u4FA7\u4E0A\u4F20 1~${maxRefSlots} \u5F20\u53C2\u8003\u56FE\u5E76\u914D\u7F6E\u53C2\u6570\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C` : firstFrame ? "\u5DF2\u8BBE\u7F6E\u9996\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u9996\u5E27\u751F\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3" : "\u5728\u5DE6\u4FA7\u914D\u7F6E\u6A21\u578B\u6216\u4E0A\u4F20\u9996\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u6587\u751F\u89C6\u9891\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C" : referenceSlots.length > 0 ? `\u5DF2\u9009\u62E9 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE\uFF0C\u70B9\u51FB\u300C\u7ACB\u5373\u57AB\u56FE\u751F\u6210\u300D\u5373\u53EF\u5F00\u59CB` : "\u5728\u5DE6\u4FA7\u914D\u7F6E\u6A21\u578B\u6216\u4E0A\u4F20\u53C2\u8003\u5E95\u56FE\uFF0C\u70B9\u51FB\u300C\u7ACB\u5373\u751F\u6210\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C"
+                              isGenerating ? statusMsg || "\u8BF7\u7A0D\u5019\u7247\u523B\uFF0C\u6B63\u5728\u751F\u6210\u9AD8\u5206\u8FA8\u7387\u7EC6\u8282..." : mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > 0 ? `\u5DF2\u9009\u62E9 ${Math.min(referenceSlots.length, maxRefSlots)} \u5F20\u53C2\u8003\u56FE\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3` : `\u5728\u5DE6\u4FA7\u4E0A\u4F20 1~${maxRefSlots} \u5F20\u53C2\u8003\u56FE\u5E76\u914D\u7F6E\u53C2\u6570\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C` : firstFrame ? lastFrame ? "\u5DF2\u8BBE\u7F6E\u9996\u5C3E\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u9996\u5C3E\u5E27\u751F\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3" : "\u5DF2\u8BBE\u7F6E\u9996\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u9996\u5E27\u751F\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3" : lastFrame ? "\u4EC5\u8BBE\u7F6E\u5C3E\u5E27\uFF0C\u5C3E\u5E27\u987B\u642D\u914D\u9996\u5E27\uFF1A\u8BF7\u5148\u4E0A\u4F20\u9996\u5E27\u753B\u9762" : "\u5728\u5DE6\u4FA7\u914D\u7F6E\u6A21\u578B\u6216\u4E0A\u4F20\u9996\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u6587\u751F\u89C6\u9891\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C" : referenceSlots.length > 0 ? `\u5DF2\u9009\u62E9 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE\uFF0C\u70B9\u51FB\u300C\u7ACB\u5373\u57AB\u56FE\u751F\u6210\u300D\u5373\u53EF\u5F00\u59CB` : "\u5728\u5DE6\u4FA7\u914D\u7F6E\u6A21\u578B\u6216\u4E0A\u4F20\u53C2\u8003\u5E95\u56FE\uFF0C\u70B9\u51FB\u300C\u7ACB\u5373\u751F\u6210\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C"
                             )
                           ])
                         ])

@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.44)
+ * WineToken DSH Client Module (v2.5.45)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -681,7 +681,7 @@
         { val: 10, label: '10 秒', tag: '长片' },
         { val: 15, label: '15 秒', tag: '旗舰' }
       ],
-      desc: '电影级光影，默认 768P；选 2K 尺寸即出 2K 超清（¥0.20/秒，会员 ¥0.16/秒）。原生支持 4~15 秒生成时长，支持单首帧或最多 9 张全能多图参考驱动动态',
+      desc: '电影级光影，默认 768P；选 2K 尺寸即出 2K 超清（¥0.20/秒，会员 ¥0.16/秒）。原生支持 4~15 秒生成时长，支持首尾帧或最多 9 张全能多图参考驱动动态',
       resolutions: [
         { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
         { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' },
@@ -8921,10 +8921,12 @@ $owner.Dispose()
           const [savingId, setSavingId] = React.useState(null);
           const [fileToast, setFileToast] = React.useState('');
           const fileInputRef = React.useRef(null);
-          // 首帧独立槽位 (视频模式专用：语义在 UI 层定死，模型按显式字段识别开场画面，不再猜图)
-          // 尾帧已下线 (2026-11-25 站长决定)：上游中转接口不支持 last_frame，工坊不再提供尾帧。
+          // 首尾帧独立槽位 (视频模式专用：语义在 UI 层定死，模型按显式字段识别开场/结束画面，不再猜图)
+          // 尾帧按模型能力开放：仅 H3 / Kling 显示尾帧入口；帧与参考图互斥，尾帧须配首帧。
           const [firstFrame, setFirstFrame] = React.useState(null);  // { id, name, dataUrl, size }
           const firstFrameInputRef = React.useRef(null);
+          const [lastFrame, setLastFrame] = React.useState(null);  // { id, name, dataUrl, size }
+          const lastFrameInputRef = React.useRef(null);
 
           const [history, setHistory] = React.useState(() => {
             let localList = [];
@@ -9013,6 +9015,7 @@ $owner.Dispose()
           const isH3StudioModel = Boolean(videoCaps.supportsMultiRef && videoCaps.multiRefExclusiveWithFirstFrame);
           const isOmniStudioModel = Boolean(videoCaps.supportsMultiRef && !videoCaps.multiRefExclusiveWithFirstFrame);
           const isVideoMultiRefActive = mode === 'video' && (isOmniStudioModel || (isH3StudioModel && videoRefType === 'reference'));
+          const supportsLastFrame = Boolean(videoCaps.supportsLastFrame && !isVideoMultiRefActive);
 
           // 当可用模型列表变化或模式切换时，自动纠偏当前选中的模型
           React.useEffect(() => {
@@ -9175,12 +9178,20 @@ $owner.Dispose()
             if (e.target) e.target.value = '';
           };
 
+          const handleLastFrameChange = (e) => {
+            loadImageFileToFrame(e.target.files && e.target.files[0], setLastFrame);
+            if (e.target) e.target.value = '';
+          };
+
           // 模式/参考形态切换时的首帧与多参考图槽位双向迁移 (切模型保留槽位，仅标灰超限部分)
           const frameMigrationRef = React.useRef({ mode, multiRef: isVideoMultiRefActive });
           React.useEffect(() => {
             const prev = frameMigrationRef.current;
             frameMigrationRef.current = { mode, multiRef: isVideoMultiRefActive };
             if (prev.mode === mode && prev.multiRef === isVideoMultiRefActive) return;
+
+            // 帧与参考图互斥：切到多参考模式时清空尾帧，避免残留字段随参考图载荷下发
+            if (isVideoMultiRefActive || mode === 'image') setLastFrame(null);
 
             if (mode === 'video' && isVideoMultiRefActive) {
               setReferenceSlots(cur => {
@@ -9353,6 +9364,11 @@ $owner.Dispose()
               ? referenceSlots.slice(0, maxRefSlots).filter(s => s && s.dataUrl)
               : [];
             const hasVideoFrame = !isVideoMultiRefActive && Boolean(firstFrame && firstFrame.dataUrl);
+            const hasVideoLastFrame = !isVideoMultiRefActive && Boolean(lastFrame && lastFrame.dataUrl);
+            if (mode === 'video' && hasVideoLastFrame && !hasVideoFrame) {
+              alert('尾帧必须搭配首帧使用（网关要求 last_frame 须有 input_reference），请先上传首帧画面');
+              return;
+            }
             if (mode === 'video') {
               if (isH3StudioModel && videoRefType !== 'reference' && !prompt.trim()) {
                 alert('H3 首帧模式必须填写视频描述提示词 (Prompt)');
@@ -9486,6 +9502,7 @@ $owner.Dispose()
                   ? CanvasVideoUtils.compileVideoPrompt(rawVideoPrompt, activeVideoSlots)
                   : rawVideoPrompt;
                 const frameFirstUrl = hasVideoFrame ? firstFrame.dataUrl : '';
+                const frameLastUrl = hasVideoLastFrame ? lastFrame.dataUrl : '';
                 const refMode = (isH3StudioModel && videoRefType === 'reference')
                   ? 'reference'
                   : (isOmniStudioModel ? (refDataUrls.length > 1 ? 'reference' : 'auto') : 'first_frame');
@@ -9498,6 +9515,7 @@ $owner.Dispose()
                       duration: duration || 5,
                       size: size || '1280x720',
                       firstFrameUrl: frameFirstUrl,
+                      lastFrameUrl: frameLastUrl,
                       referenceImages: refDataUrls,
                       referenceMode: refMode,
                       ratio: (availableResolutions.find(r => r.val === size)?.icon === 'ratio9_16') ? '9:16' : '16:9'
@@ -9508,7 +9526,13 @@ $owner.Dispose()
                       seconds: duration || 5,
                       duration: duration || 5,
                       resolution: resolveFallbackVideoResolution(selectedModel || 'MiniMax-H3'),
-                      ...(frameFirstUrl ? { image: frameFirstUrl, metadata: { first_frame_image: frameFirstUrl } } : {})
+                      ...(frameFirstUrl || frameLastUrl ? {
+                        ...(frameFirstUrl ? { image: frameFirstUrl } : {}),
+                        metadata: {
+                          ...(frameFirstUrl ? { first_frame_image: frameFirstUrl } : {}),
+                          ...(frameLastUrl ? { last_frame_image: frameLastUrl } : {})
+                        }
+                      } : {})
                     };
 
                 const endpoints = CanvasVideoUtils
@@ -10193,7 +10217,7 @@ $owner.Dispose()
                           ? `参考图库 (${referenceSlots.length}/5)`
                           : (isVideoMultiRefActive
                               ? `${isH3StudioModel ? '全能参考图库' : '参考图库'} (${referenceSlots.length}/${maxRefSlots})`
-                              : '视频画面帧 (首帧)')
+                              : (videoCaps.supportsLastFrame ? '视频画面帧 (首帧/尾帧)' : '视频画面帧 (首帧)'))
                       ),
                       (mode === 'image' || isVideoMultiRefActive) && referenceSlots.length > 0 && h('span', { style: { fontSize: '10.5px', color: theme.textMuted } }, '可拖拽至输入框')
                     ]),
@@ -10203,7 +10227,7 @@ $owner.Dispose()
                         color: (mode === 'video'
                           ? (isVideoMultiRefActive
                               ? (referenceSlots.length > maxRefSlots ? '#f59e0b' : (referenceSlots.length > 0 ? '#22c55e' : theme.textMuted))
-                              : (firstFrame ? '#22c55e' : theme.textMuted))
+                              : (lastFrame && !firstFrame ? '#f59e0b' : (firstFrame ? '#22c55e' : theme.textMuted)))
                           : (referenceSlots.length > 5 ? '#f59e0b' : (referenceSlots.length > 0 ? '#22c55e' : theme.textMuted)))
                       }
                     },
@@ -10214,7 +10238,9 @@ $owner.Dispose()
                                 : (referenceSlots.length > 0
                                     ? `已启用 ${referenceSlots.length} 张参考图`
                                     : (isH3StudioModel ? '需至少 1 张参考图' : `可选 · 最多 ${maxRefSlots} 张`)))
-                            : (firstFrame ? '首帧驱动 · 模型明确识别开场画面' : '可选'))
+                            : (firstFrame
+                                ? (lastFrame ? '首尾帧驱动 · 模型明确识别开场/结束画面' : '首帧驱动 · 模型明确识别开场画面')
+                                : (lastFrame ? '仅尾帧 · 须补首帧' : '可选')))
                         : (referenceSlots.length > 5
                             ? `已传 ${referenceSlots.length} 张 (仅前 5 张生效)`
                             : (referenceSlots.length > 0 ? `已启用 ${referenceSlots.length} 张垫图` : '可选'))
@@ -10276,6 +10302,15 @@ $owner.Dispose()
                     onChange: handleFirstFrameChange
                   }),
 
+                  // 尾帧专用隐藏文件输入框 (仅 H3 / Kling 显示，须配首帧)
+                  mode === 'video' && videoCaps.supportsLastFrame && h('input', {
+                    ref: lastFrameInputRef,
+                    type: 'file',
+                    accept: 'image/png,image/jpeg,image/webp,image/gif',
+                    style: { display: 'none' },
+                    onChange: handleLastFrameChange
+                  }),
+
                   // 多图参考模式静态提示栏
                   mode === 'video' && isVideoMultiRefActive && h('div', {
                     style: {
@@ -10301,7 +10336,12 @@ $owner.Dispose()
                       gap: '6px'
                     }
                   }, [
-                    renderFrameCard('首帧 · 开场画面', firstFrame, setFirstFrame, firstFrameInputRef, '上传开场画面', '#22c55e', '视频将以此画面开场 (推荐与成片比例一致)'),
+                    supportsLastFrame
+                      ? h('div', { style: { display: 'flex', flexDirection: 'row', gap: '8px' } }, [
+                          renderFrameCard('首帧 · 开场画面', firstFrame, setFirstFrame, firstFrameInputRef, '上传开场画面', '#22c55e', '视频将以此画面开场 (推荐与成片比例一致)'),
+                          renderFrameCard('尾帧 · 结束画面', lastFrame, setLastFrame, lastFrameInputRef, '上传结束画面', '#a855f7', '视频将以此画面收尾 (须先上传首帧)')
+                        ])
+                      : renderFrameCard('首帧 · 开场画面', firstFrame, setFirstFrame, firstFrameInputRef, '上传开场画面', '#22c55e', '视频将以此画面开场 (推荐与成片比例一致)'),
                     !videoCaps.supportsMultiRef && h('div', {
                       style: {
                         fontSize: '10.5px',
@@ -10888,7 +10928,7 @@ $owner.Dispose()
                       : (isVideoMultiRefActive && referenceSlots.length > 0
                           ? `提交全能参考视频 (${Math.min(referenceSlots.length, maxRefSlots)}图 / ${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`
                           : (!isVideoMultiRefActive && firstFrame
-                              ? `提交首帧生视频 (${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`
+                              ? `提交${lastFrame ? '首尾帧' : '首帧'}生视频 (${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`
                               : `提交文生视频 (${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`))
                     )
                   ])
@@ -11349,8 +11389,12 @@ $owner.Dispose()
                                     ? `已选择 ${Math.min(referenceSlots.length, maxRefSlots)} 张参考图，点击「提交全能参考视频」即可开始渲染`
                                     : `在左侧上传 1~${maxRefSlots} 张参考图并配置参数，点击「提交全能参考视频」即可在此呈现成果`)
                                 : (firstFrame
-                                    ? '已设置首帧画面，点击「提交首帧生视频」即可开始渲染'
-                                    : '在左侧配置模型或上传首帧画面，点击「提交文生视频」即可在此呈现成果'))
+                                    ? (lastFrame
+                                        ? '已设置首尾帧画面，点击「提交首尾帧生视频」即可开始渲染'
+                                        : '已设置首帧画面，点击「提交首帧生视频」即可开始渲染')
+                                    : (lastFrame
+                                        ? '仅设置尾帧，尾帧须搭配首帧：请先上传首帧画面'
+                                        : '在左侧配置模型或上传首帧画面，点击「提交文生视频」即可在此呈现成果')))
                             : (referenceSlots.length > 0 ? `已选择 ${referenceSlots.length} 张参考图，点击「立即垫图生成」即可开始` : '在左侧配置模型或上传参考底图，点击「立即生成」即可在此呈现成果')
                         )
                       )

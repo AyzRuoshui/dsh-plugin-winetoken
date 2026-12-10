@@ -318,18 +318,22 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     payload.metadata = { ...(payload.metadata || {}), ratio };
   }
 
-  if (image_url) {
-    let finalImageUrl = image_url;
-    // 本地首帧文件自动转 Base64 管道 (与生图工具 TOOL-02 同款)：用户给本机图片路径时直接读文件随请求发送，无需先传图床
-    if (typeof image_url === 'string' && fs.existsSync(image_url)) {
-      try {
-        const fileBuf = fs.readFileSync(image_url);
-        const ext = path.extname(image_url).toLowerCase().replace('.', '') || 'png';
-        finalImageUrl = `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${fileBuf.toString('base64')}`;
-      } catch (err) {
-        console.warn('[WineToken Tool] 读取本地首帧图失败，降级使用原始路径:', err.message);
-      }
+  // 本机图片路径 → data URL 管道 (首帧/尾帧共用)：用户给本机文件路径时直接读文件随请求发送，无需先传图床
+  const toSendableImage = (value, label) => {
+    if (typeof value !== 'string' || !value) return value;
+    if (!fs.existsSync(value)) return value;
+    try {
+      const fileBuf = fs.readFileSync(value);
+      const ext = path.extname(value).toLowerCase().replace('.', '') || 'png';
+      return `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${fileBuf.toString('base64')}`;
+    } catch (err) {
+      console.warn(`[WineToken Tool] 读取本地${label}图失败，降级使用原始路径:`, err.message);
+      return value;
     }
+  };
+
+  if (image_url) {
+    const finalImageUrl = toSendableImage(image_url, '首帧');
     payload.image = finalImageUrl;
     payload.image_url = finalImageUrl;
     payload.first_frame_image = finalImageUrl;
@@ -337,6 +341,15 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     if (/minimax|hailuo/i.test(chosenModel) || /^omni-1\.2-flash$/i.test(chosenModel)) {
       payload.metadata = { ...(payload.metadata || {}), first_frame_image: finalImageUrl };
     }
+  }
+
+  // MiniMax H3 尾帧：写 metadata.last_frame_image（插件 h3Content 认这个字段，不是裸 last_frame）。
+  // 尾帧须配首帧；网关对无首帧尾帧直接 400，这里本地先拦一道。
+  if (last_frame && /minimax-h3/i.test(chosenModel)) {
+    if (!image_url && !payload.first_frame_image) {
+      throw new Error('MiniMax-H3 尾帧必须搭配首帧（image_url / input_reference），请先提供首帧图');
+    }
+    payload.metadata = { ...(payload.metadata || {}), last_frame_image: toSendableImage(last_frame, '尾帧') };
   }
 
   const endpoints = (typeof resolveVideoEndpoints === 'function')
@@ -580,7 +593,7 @@ function registerWineTokenTools(ctx) {
       name: 'winetoken_generate_video',
       label: 'WineToken 创作工坊·AI视频生成',
       category: 'creative',
-      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。',
+      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧/尾帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。',
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -617,7 +630,7 @@ function registerWineTokenTools(ctx) {
           },
           last_frame: {
             type: 'string',
-            description: '尾帧图（可选，仅 Kling-V3 支持，下发给 last_frame）；可传公网直链或本机图片完整路径'
+            description: '尾帧图（可选，MiniMax-H3 下发给 metadata.last_frame_image，Kling-V3 下发给 last_frame；H3 须同时提供首帧）；可传公网直链或本机图片完整路径'
           },
           reference_images: {
             type: 'array',

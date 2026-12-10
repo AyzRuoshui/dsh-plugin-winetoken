@@ -63,6 +63,7 @@ function getVideoModelCapabilities(model = '') {
       supportsMultiRef: true,
       maxRefImages: 9,
       multiRefExclusiveWithFirstFrame: true,
+      supportsLastFrame: true,
       refField: 'metadata.content',
       disallowImagesArray: true,
       // MiniMax-H3 单模型：768P 默认、2K 由 resolution 参数选择；旧 H3-2K 模型名保留兼容
@@ -105,6 +106,7 @@ function getVideoModelCapabilities(model = '') {
     supportsMultiRef: false,
     maxRefImages: 1,
     multiRefExclusiveWithFirstFrame: false,
+    supportsLastFrame: /kling/i.test(chosen),
     refField: protocol === 'minimax-videos' ? 'metadata.first_frame_image' : 'image_url',
     disallowImagesArray: true,
     durations: [5],
@@ -481,8 +483,8 @@ async function downscaleImageDataUrl(dataUrl, options = {}) {
 
 /**
  * 生成请求体 (与 StudioPage 已验证协议完全一致，绝不臆造上游参数)。
- * 支持 H3 1~9 图 (metadata.content)、Omni 1~3 图 (metadata.reference_images) 与单首帧向后兼容；
- * 尾帧已下线，Grok 族绝不用 images 数组。
+ * 支持 H3 1~9 图 (metadata.content)、Omni 1~3 图 (metadata.reference_images) 与首/尾帧向后兼容；
+ * 帧图与参考图互斥，尾帧须配首帧；Grok 族绝不用 images 数组。
  */
 function buildVideoPayload({
   model = 'MiniMax-H3',
@@ -490,6 +492,7 @@ function buildVideoPayload({
   duration = 5,
   size = '1280x720',
   firstFrameUrl = '',
+  lastFrameUrl = '',
   referenceImages = [],
   referenceMode = 'auto',
   ratio = ''
@@ -528,6 +531,7 @@ function buildVideoPayload({
   }
 
   const first = typeof firstFrameUrl === 'string' ? firstFrameUrl.trim() : '';
+  const last = typeof lastFrameUrl === 'string' ? lastFrameUrl.trim() : '';
   const refs = Array.isArray(referenceImages)
     ? referenceImages.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
     : [];
@@ -538,7 +542,9 @@ function buildVideoPayload({
     payload.aspect_ratio = ['16:9', '9:16', '1:1'].includes(cleanRatio) ? cleanRatio : snapVideoAspectRatio(size);
   }
 
-  // 尾帧已下线 (2026-11-25 站长决定)：上游中转接口不收 last_frame，载荷绝不下发任何尾帧字段。
+  // 帧图与参考图互斥：reference 分支绝不下发首/尾帧；帧分支才写首尾帧字段。
+  // 尾帧须配首帧：网关 spec lastFrameRequiresFirstFrame，无首帧单独给尾帧必 400。
+  // ratio 走 size 形式（relay 把 ratio 翻成 size），帧模式下不下发显式 aspect_ratio（网关会 400）。
   if (/minimax-h3/i.test(chosenModel)) {
     const useH3Reference = mode === 'reference' ? refs.length > 0 : (mode === 'auto' && refs.length > 1);
     if (useH3Reference) {
@@ -556,9 +562,10 @@ function buildVideoPayload({
     } else if (mode !== 'reference') {
       const single = first || refs[0] || '';
       if (single) {
-        assertVideoPayloadBudget([single]);
+        assertVideoPayloadBudget([single, last].filter(Boolean));
         payload.image = single;
         payload.metadata = { first_frame_image: single };
+        if (last) payload.metadata.last_frame_image = last;
       }
     }
     if (H3_ALLOWED_RATIOS.has(cleanRatio)) {
@@ -574,6 +581,19 @@ function buildVideoPayload({
       } else {
         payload.metadata = { reference_images: effective };
       }
+    }
+  } else if (/kling/i.test(chosenModel)) {
+    const single = first || refs[0] || '';
+    if (single || last) {
+      assertVideoPayloadBudget([single, last].filter(Boolean));
+      if (single) {
+        payload.image = single;
+        payload.input_reference = single;
+      }
+      payload.metadata = {
+        ...(single ? { first_frame_image: single } : {}),
+        ...(last ? { last_frame_image: last } : {})
+      };
     }
   } else if (/minimax|hailuo/i.test(chosenModel)) {
     const single = first || refs[0] || '';

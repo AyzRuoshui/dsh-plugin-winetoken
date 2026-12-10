@@ -404,10 +404,10 @@ test('N7 真机信封 + mutate 视图：setApiKey / clearApiKey 主通道成功�
 // ---------------------------------------------------------------------------
 // N8 双树版本 / 产物 / 基线 / 静态审计
 // ---------------------------------------------------------------------------
-test('N8 双树 2.5.44、ops 含 apiKeyEnv、sync 去锁死、dist SHA 一致、0 裸/相对 require、基线不动', () => {
+test('N8 双树 2.5.45、ops 含 apiKeyEnv、sync 去锁死、dist SHA 一致、0 裸/相对 require、基线不动', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.44', `${root}: 版本必须是 2.5.44`);
+    assert.equal(pkg.version, '2.5.45', `${root}: 版本必须是 2.5.45`);
     const client = fs.readFileSync(path.join(root, 'src', 'client.js'), 'utf8');
     assert.ok(client.includes("path: ['providers', 'winetoken', 'apiKeyEnv']"), `${root}: ops 必须含 apiKeyEnv`);
     assert.ok(!client.includes("channel: 'credentials'"), `${root}: 旧主通道账目不得残留`);
