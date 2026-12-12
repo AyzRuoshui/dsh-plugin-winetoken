@@ -604,14 +604,14 @@ function registerWineTokenTools(ctx) {
           },
           model: {
             type: 'string',
-            enum: ['MiniMax-H3', 'Kling-V3', 'grok-imagine-video-1.5', 'omni-1.2-flash'],
-            description: '视频基底模型：MiniMax-H3 (电影感/默认 768P，选 2K 尺寸即出 2K/支持5~15秒)，Kling-V3 (可灵 V3/默认 768P，size 短边更大即 2K/支持整数秒/首帧、尾帧与参考图)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (谷歌出品/原生音频/720P/支持3~15秒任意整数秒)。只能用用户指定的模型，不得自行替换。需要 2K 画质时仍选 MiniMax-H3，并把 size 设为 2560x1440 / 1440x2560（工具传 resolution=2K，默认 768P）；Kling-V3 同样按 size 选择 768P/2K 两档。',
+            enum: ['MiniMax-H3', 'Kling-V3', 'grok-imagine-video-1.5', 'omni-1.2-flash', 'seedance-2.5', 'happywan'],
+            description: '视频基底模型：MiniMax-H3 (电影感/默认 768P，选 2K 尺寸即出 2K/支持5~15秒)，Kling-V3 (可灵 V3/默认 768P，size 短边更大即 2K/支持整数秒/首帧、尾帧与参考图)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (原生音频/720P/支持3~15秒任意整数秒)。seedance-2.5 面向高品质短片与分镜预演，支持 720p 画质、5 至 30 秒时长、首尾帧驱动及参考图、参考视频、参考音频等多素材输入，运动连贯、光影层次自然，适合广告分镜、剧情片段与动态概念稿制作。happywan 面向多规格成片与批量生产，提供 480p、720p、1080p 三档画质、4 至 45 秒时长、首尾帧驱动与音效开关，画质切换灵活，适合分镜预演、广告短视频与产品展示。只能用用户指定的模型，不得自行替换。需要 2K 画质时仍选 MiniMax-H3，并把 size 设为 2560x1440 / 1440x2560（工具传 resolution=2K，默认 768P）；Kling-V3 同样按 size 选择 768P/2K 两档。',
             default: 'MiniMax-H3'
           },
           duration: {
             type: 'number',
-            enum: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-            description: '视频生成时长秒数，下发为 seconds（omni-1.2-flash 支持 3~15 秒任意整数；MiniMax-H3 支持 5, 6, 10, 15 秒；Kling-V3 用整数秒，默认 5 秒；Grok 支持 5, 10 秒）',
+            enum: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 25, 30, 35, 40, 45],
+            description: '视频生成时长秒数，下发为 seconds（omni-1.2-flash 支持 3~15 秒任意整数；MiniMax-H3 支持 5, 6, 10, 15 秒；Kling-V3 用整数秒，默认 5 秒；Grok 支持 5, 10 秒；seedance-2.5 支持 5~30 秒；happywan 支持 4~45 秒）',
             default: 5
           },
           size: {

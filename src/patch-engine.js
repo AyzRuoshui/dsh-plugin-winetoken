@@ -794,6 +794,7 @@ function serializeProviderYaml(providerConfig, indent = '      ') {
     const safeName = sanitizeModelDisplayName(m.name, m.id).replace(/"/g, '\\"');
     lines.push(`${mIndent}- id: ${m.id}`);
     lines.push(`${mIndent}  name: "${safeName}"`);
+    if (m.desc) lines.push(`${mIndent}  desc: "${String(m.desc).replace(/"/g, '\\"')}"`);
     if (m.contextWindow) lines.push(`${mIndent}  contextWindow: ${m.contextWindow}`);
     if (m.maxTokens) lines.push(`${mIndent}  maxTokens: ${m.maxTokens}`);
 
@@ -1061,6 +1062,9 @@ function getBaselineModels() {
             const matchName = line.match(/^[ \t]+name:\s*([^\r\n#]+)/);
             if (matchName) currentModel.name = matchName[1].trim().replace(/^['"]|['"]$/g, '');
 
+            const matchDesc = line.match(/^[ \t]+desc:\s*([^\r\n#]+)/);
+            if (matchDesc) currentModel.desc = matchDesc[1].trim().replace(/^['"]|['"]$/g, '');
+
             const matchCtx = line.match(/^[ \t]+contextWindow:\s*(\d+)/);
             if (matchCtx) currentModel.contextWindow = parseInt(matchCtx[1], 10);
 
@@ -1099,7 +1103,7 @@ function getBaselineModels() {
     { id: 'glm-5.4', name: 'GLM-5.4', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.3', name: 'glm-5.3', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', desc: '新一代高阶推理模型，面向复杂分析与长链路任务场景。原生支持图文理解、多档思考与并行工具调用，在深度分析、代码生成、数学推导与多步规划上表现稳定；可直接承担智能体主循环中的规划与反思环节，对模糊需求具备较强的澄清、拆解与自校验能力，长上下文下仍能保持论证连贯与重点聚焦。适合复杂问题研判、技术方案设计、长文档分析与高质量内容创作，兼顾推理深度与响应效率。', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'gpt-6-luna', name: 'GPT-6 Luna', contextWindow: 1050000, maxTokens: 128000, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
@@ -1118,7 +1122,10 @@ function getBaselineModels() {
     { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'minimax-m4', name: 'minimax-m4', contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    { id: 'qwen-3.8-flash', name: 'qwen-3.8-flash', contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } }
+    { id: 'qwen-3.8-flash', name: 'qwen-3.8-flash', contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
+    // Meta Muse：官方上下文 1,048,576；Ember 最大输出 524,288（官方）；Spark 最大输出官方未公开，沿用清单兜底 131072
+    { id: 'muse-ember-1.1', name: 'Meta Muse Ember 1.1', desc: 'Meta Muse 系列高效执行模型，面向高并发、重复性的智能体子任务与路由场景。支持图文输入与原生工具调用，具备多档思考能力并默认采用最高思考档，在指令遵循、批量分类、信息抽取与子任务编排上表现稳定；擅长在大规模图片、文档与记录集合中并行处理同类工作，延迟与资源占用可控。适合作为主模型的外围执行层，承担工具调用、请求路由、字段提取与批量预处理等高频任务。', contextWindow: 1048576, maxTokens: 524288, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    { id: 'muse-spark', name: 'Meta Muse Spark', desc: 'Meta Muse 系列多模态推理模型，面向智能体主循环与复杂编码场景。支持图文理解、多档思考与并行工具调用，具备长上下文推理与结构化输出能力，在多步工具协作、知识密集问答、代码编写与长文档分析上表现均衡；可在单一会话内维持跨轮次上下文，适合规划与拆解复杂任务、驱动多轮工具链、完成研究与创作型工作，在多轮交互中保持稳定风格与事实一致性。兼顾推理质量与处理效率。', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } }
   ];
 }
 

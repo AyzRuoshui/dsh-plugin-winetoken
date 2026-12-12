@@ -16688,6 +16688,8 @@ ${script}` }
                             return usable.map((m) => h("option", {
                               key: m.id,
                               value: m.id,
+                              // 厂商与模型介绍随服务端 manifest 下发；悬停即可见，避免只显示裸 id
+                              title: [m.provider, m.desc].filter(Boolean).join(" \xB7 "),
                               style: { background: theme.bgSidebar, color: theme.textPrimary }
                             }, m.name || m.id));
                           })())

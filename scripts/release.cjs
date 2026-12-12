@@ -61,13 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - gpt-6.3-astra 上架 / gpt-6.2-astra 下架（离线基线对齐）`;
+  const releaseTitle = `Release ${version} - Muse 双模型元数据补齐（介绍与厂商可见）`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 离线基线三处（cordis.patch.yml / src/parser.js / src/patch-engine.js）同步上架 gpt-6.3-astra（GPT-6.3 Astra，1,050,000 上下文 / 128,000 输出，图文输入，low/medium/high/max 四档），移除 gpt-6.2-astra
-- 规格照线上 6.2 现值平移；模型介绍只写定位与能力，不含渠道来源与价格
-- 双树 6.2 大小写不敏感检索 0 命中；构建产物 0 裸/相对 require，双树 dist SHA 一致
-- 测试：双树隔离 HOME npm test 346/346 全绿；全程未调用任何模型、未改生产配置
+- 离线基线三处（cordis.patch.yml / src/parser.js / src/patch-engine.js）补齐 muse-ember-1.1 与 muse-spark：厂商 Meta、官方上下文 1,048,576、图文输入、推理档位；Ember 最大输出 524,288（官方），Spark 最大输出官方未公开沿用清单兜底
+- 服务端 subscription.py 同步补齐元数据，manifest 不再下发启发式空规格；对话下拉选项 tooltip 直接显示厂商 + 介绍
+- 模型介绍只写定位与能力，不含渠道来源与价格；构建产物 0 裸/相对 require，双树 dist SHA 一致
+- 测试：双树隔离 HOME npm test 352/352 全绿；全程未调用任何模型、未改生产配置
 
 ---
 
