@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.46)
+ * WineToken DSH Client Module (v2.5.47)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)

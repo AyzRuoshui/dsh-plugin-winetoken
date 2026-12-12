@@ -105,8 +105,8 @@ const EXACT_MODEL_SPECS = {
   },
 
   // OpenAI GPT 系列
-  'gpt-6.2-astra': {
-    name: 'GPT-6.2 Astra',
+  'gpt-6.3-astra': {
+    name: 'GPT-6.3 Astra',
     contextWindow: 1050000, // OpenAI 官方 1,050,000
     maxTokens: 128000,     // OpenAI 官方 128,000
     input: ['text', 'image'],

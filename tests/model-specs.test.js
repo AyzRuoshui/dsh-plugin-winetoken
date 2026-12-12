@@ -30,7 +30,7 @@ test('ModelParser - 19 款在架对话推理模型必须全部通过解析并具
     'deepseek-v4.1-flash',
     'glm-5.4',
     'glm-5.3-flash',
-    'gpt-6.2-astra',
+    'gpt-6.3-astra',
     'gpt-6.2-sol',
     'gpt-5.6-luna',
     'gpt-6-luna',

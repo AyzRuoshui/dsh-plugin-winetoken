@@ -61,12 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 下架三款失效模型（离线基线对齐）`;
+  const releaseTitle = `Release ${version} - gpt-6.3-astra 上架 / gpt-6.2-astra 下架（离线基线对齐）`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 离线基线三处（cordis.patch.yml / src/parser.js / src/patch-engine.js）同步移除 claude-fable-5-2 与 nemotron-3.5-super-vl；doubao-seed-lite 已于 v2.5.44 移除，本版零残留
-- 双树下架模型大小写不敏感检索 0 命中；构建产物 0 裸/相对 require，双树 dist SHA 一致
-- 测试：双树隔离 HOME npm test 340/340 全绿；全程未调用任何模型、未改生产配置
+- 离线基线三处（cordis.patch.yml / src/parser.js / src/patch-engine.js）同步上架 gpt-6.3-astra（GPT-6.3 Astra，1,050,000 上下文 / 128,000 输出，图文输入，low/medium/high/max 四档），移除 gpt-6.2-astra
+- 规格照线上 6.2 现值平移；模型介绍只写定位与能力，不含渠道来源与价格
+- 双树 6.2 大小写不敏感检索 0 命中；构建产物 0 裸/相对 require，双树 dist SHA 一致
+- 测试：双树隔离 HOME npm test 346/346 全绿；全程未调用任何模型、未改生产配置
 
 ---
 

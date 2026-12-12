@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 25, '基线模型数量必须严格为 25 个（v2.5.46 下架 fable/nemotron 后）');
+  assert.equal(models.length, 25, '基线模型数量必须严格为 25 个（v2.5.47 6.3 上架 / 6.2 下架后）');
 
   const expectedNames = {
     'claude-opus-5-5': 'Claude 5.5 Opus',
@@ -87,7 +87,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'glm-5.4': 'GLM-5.4',
     'glm-5.3': 'glm-5.3',
     'glm-5.3-flash': 'GLM-5.3 Flash',
-    'gpt-6.2-astra': 'GPT-6.2 Astra',
+    'gpt-6.3-astra': 'GPT-6.3 Astra',
     'gpt-6.2-sol': 'GPT-6.2 Sol',
     'gpt-5.6-luna': 'GPT-5.6 Luna',
     'gpt-6-luna': 'GPT-6 Luna',
@@ -137,7 +137,8 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'claude-sonnet-4-6',
     'deepseek-v4-flash',
     'claude-fable-5-2',
-    'nemotron-3.5-super-vl'
+    'nemotron-3.5-super-vl',
+    'gpt-6.2-astra'
   ];
   for (const id of removedModels) {
     assert.ok(!modelIds.has(id), `已下架模型严禁出现: ${id}`);
