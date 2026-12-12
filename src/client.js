@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.48)
+ * WineToken DSH Client Module (v2.5.49)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -760,6 +760,44 @@
         { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
         { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' }
       ]
+    },
+    {
+      id: 'seedance-2.5',
+      name: 'Seedance 2.5',
+      tag: '电影感',
+      pricePerSecond: 0.45,
+      vipPricePerSecond: 0.36,
+      priceText: '原¥0.45/秒',
+      vipPriceText: '会员 ¥0.36/秒',
+      unit: '秒',
+      durations: [5, 6, 8, 10, 12, 15, 16, 20, 25, 30].map(v => ({ val: v, label: `${v} 秒`, tag: v <= 10 ? '标配' : '长片' })),
+      desc: '电影感视频生成模型，面向高质量短片与分镜预演场景。支持 5 至 30 秒时长、720p 画质与首尾帧驱动，可结合参考图控制运镜、构图与主体一致性，画面运动连贯、光影层次自然，适合广告分镜、剧情片段、产品演示与动态概念稿制作；对多素材参考与镜头衔接有较好支撑，整体风格可在提示词中细调，便于保持系列素材的一致性。可在较短周期内产出可直接审片或二次编辑的成片素材。',
+      resolutions: [
+        { label: '720p 横屏', icon: 'ratio16_9', val: '1280x720' },
+        { label: '720p 竖屏', icon: 'ratio9_16', val: '720x1280' }
+      ]
+    },
+    {
+      id: 'happywan',
+      name: 'Happywan',
+      tag: '全能画质',
+      pricePerSecond: 0.40,
+      vipPricePerSecond: 0.32,
+      priceText: '原¥0.40/秒起',
+      vipPriceText: '会员 ¥0.32/秒起',
+      unit: '秒',
+      costPerSecByResolution: { '480p': 0.25, '720p': 0.40, '1080p': 0.70 },
+      vipCostPerSecByResolution: { '480p': 0.20, '720p': 0.32, '1080p': 0.56 },
+      durations: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45].map(v => ({ val: v, label: `${v} 秒`, tag: v <= 10 ? '标配' : (v <= 25 ? '长片' : '旗舰') })),
+      desc: '全能画质视频生成模型，面向多规格成片与动态内容批量生产场景。支持 4 至 45 秒时长与 480p、720p、1080p 三档画质，具备首尾帧驱动、参考图控制与音效开关，运动自然、细节完整，适配从社媒短片到宣传片的多种画幅与清晰度需求；适合分镜预演、广告短视频、产品展示与创意概念验证，输出可直接用于后期剪辑与包装。可在同一工作流内按交付规格灵活切换档位。',
+      resolutions: [
+        { label: '480p 横屏', icon: 'ratio16_9', val: '854x480' },
+        { label: '480p 竖屏', icon: 'ratio9_16', val: '480x854' },
+        { label: '720p 横屏', icon: 'ratio16_9', val: '1280x720' },
+        { label: '720p 竖屏', icon: 'ratio9_16', val: '720x1280' },
+        { label: '1080p 横屏', icon: 'ratio16_9', val: '1920x1080' },
+        { label: '1080p 竖屏', icon: 'ratio9_16', val: '1080x1920' }
+      ]
     }
   ];
 
@@ -845,6 +883,8 @@
       priceText: raw.priceText || (costSec === 0 ? '限免 ¥0.00/秒' : `原¥${costSec.toFixed(2)}/秒`),
       vipPriceText: raw.vipPriceText || (vipCostSec === 0 ? '限免 ¥0.00/秒' : `VIP ¥${vipCostSec.toFixed(2)}/秒`),
       unit: '秒',
+      costPerSecByResolution: (raw.costPerSecByResolution && typeof raw.costPerSecByResolution === 'object') ? { ...raw.costPerSecByResolution } : null,
+      vipCostPerSecByResolution: (raw.vipCostPerSecByResolution && typeof raw.vipCostPerSecByResolution === 'object') ? { ...raw.vipCostPerSecByResolution } : null,
       durations: durations.length > 0 ? durations : [{ val: 5, label: '5 秒', tag: '标配' }],
       desc: raw.desc || '',
       resolutions: resolutions.length > 0 ? resolutions : [
@@ -7770,7 +7810,7 @@ $owner.Dispose()
                   const chosenVidModel = (itemData.params?.model) || (availableVideoModels[0]?.id) || 'MiniMax-H3';
                   const modelObj = availableVideoModels.find(m => m.id === chosenVidModel) || { id: chosenVidModel };
                   const pInfo = CanvasPricingUtils
-                    ? CanvasPricingUtils.calculateVideoPrice(modelObj, { duration: itemData.params?.duration || 5, isVip, isSvip, isSuper })
+                    ? CanvasPricingUtils.calculateVideoPrice(modelObj, { duration: itemData.params?.duration || 5, resolution: itemData.params?.resolution, isVip, isSvip, isSuper })
                     : { priceText: '' };
                   priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : '';
                 }

@@ -1589,12 +1589,24 @@
         const isSuper = Boolean(options.isSuper);
         const isSvip = Boolean(options.isSvip);
         const isVip = Boolean(options.isVip);
-        const duration = Math.max(1, Math.min(30, Math.round(toPositiveNumber(options.duration, 5))));
+        const duration = Math.max(1, Math.min(45, Math.round(toPositiveNumber(options.duration, 5))));
+        const TIER_BY_VAL = {
+          "854x480": "480p",
+          "480x854": "480p",
+          "1280x720": "720p",
+          "720x1280": "720p",
+          "1920x1080": "1080p",
+          "1080x1920": "1080p"
+        };
+        const resRaw = String(options.resolution || "").toLowerCase();
+        const tier = TIER_BY_VAL[resRaw] || (resRaw.endsWith("p") ? resRaw : "");
+        const tierMap = model.costPerSecByResolution || model.priceByResolution || null;
+        const vipTierMap = model.vipCostPerSecByResolution || null;
         const baseSecPrice = toPositiveNumber(
-          model.costPerSec != null ? model.costPerSec : model.pricePerSecond
+          tier && tierMap && tierMap[tier] != null ? tierMap[tier] : model.costPerSec != null ? model.costPerSec : model.pricePerSecond
         );
         const vipSecPrice = toPositiveNumber(
-          model.vipCostPerSec != null ? model.vipCostPerSec : model.vipPricePerSecond
+          tier && vipTierMap && vipTierMap[tier] != null ? vipTierMap[tier] : model.vipCostPerSec != null ? model.vipCostPerSec : model.vipPricePerSecond
         );
         const tag = typeof model.tag === "string" ? model.tag : "";
         const isExplicitFree = baseSecPrice === 0 || tag.includes("\u9650\u514D");
@@ -7968,7 +7980,9 @@
       var DEFAULT_VIDEO_MODELS_FALLBACK = [
         { id: "MiniMax-H3", name: "MiniMax H3", tag: "\u7535\u5F71\u611F/2K" },
         { id: "omni-1.2-flash", name: "Omni 1.2 Flash", tag: "\u539F\u751F\u97F3\u9891" },
-        { id: "grok-imagine-video-1.5", name: "Grok Imagine \u89C6\u9891\u65D7\u8230", tag: "\u7269\u7406\u8FDE\u8D2F" }
+        { id: "grok-imagine-video-1.5", name: "Grok Imagine \u89C6\u9891\u65D7\u8230", tag: "\u7269\u7406\u8FDE\u8D2F" },
+        { id: "seedance-2.5", name: "Seedance 2.5", tag: "\u7535\u5F71\u611F" },
+        { id: "happywan", name: "Happywan", tag: "\u5168\u80FD\u753B\u8D28" }
       ];
       var MAX_IMAGE_REF_IMAGES = 5;
       var DEFAULT_IMAGE_MODELS_FALLBACK = [
@@ -11358,6 +11372,44 @@
               { label: "720P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
               { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" }
             ]
+          },
+          {
+            id: "seedance-2.5",
+            name: "Seedance 2.5",
+            tag: "\u7535\u5F71\u611F",
+            pricePerSecond: 0.45,
+            vipPricePerSecond: 0.36,
+            priceText: "\u539F\xA50.45/\u79D2",
+            vipPriceText: "\u4F1A\u5458 \xA50.36/\u79D2",
+            unit: "\u79D2",
+            durations: [5, 6, 8, 10, 12, 15, 16, 20, 25, 30].map((v) => ({ val: v, label: `${v} \u79D2`, tag: v <= 10 ? "\u6807\u914D" : "\u957F\u7247" })),
+            desc: "\u7535\u5F71\u611F\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF0C\u9762\u5411\u9AD8\u8D28\u91CF\u77ED\u7247\u4E0E\u5206\u955C\u9884\u6F14\u573A\u666F\u3002\u652F\u6301 5 \u81F3 30 \u79D2\u65F6\u957F\u3001720p \u753B\u8D28\u4E0E\u9996\u5C3E\u5E27\u9A71\u52A8\uFF0C\u53EF\u7ED3\u5408\u53C2\u8003\u56FE\u63A7\u5236\u8FD0\u955C\u3001\u6784\u56FE\u4E0E\u4E3B\u4F53\u4E00\u81F4\u6027\uFF0C\u753B\u9762\u8FD0\u52A8\u8FDE\u8D2F\u3001\u5149\u5F71\u5C42\u6B21\u81EA\u7136\uFF0C\u9002\u5408\u5E7F\u544A\u5206\u955C\u3001\u5267\u60C5\u7247\u6BB5\u3001\u4EA7\u54C1\u6F14\u793A\u4E0E\u52A8\u6001\u6982\u5FF5\u7A3F\u5236\u4F5C\uFF1B\u5BF9\u591A\u7D20\u6750\u53C2\u8003\u4E0E\u955C\u5934\u8854\u63A5\u6709\u8F83\u597D\u652F\u6491\uFF0C\u6574\u4F53\u98CE\u683C\u53EF\u5728\u63D0\u793A\u8BCD\u4E2D\u7EC6\u8C03\uFF0C\u4FBF\u4E8E\u4FDD\u6301\u7CFB\u5217\u7D20\u6750\u7684\u4E00\u81F4\u6027\u3002\u53EF\u5728\u8F83\u77ED\u5468\u671F\u5185\u4EA7\u51FA\u53EF\u76F4\u63A5\u5BA1\u7247\u6216\u4E8C\u6B21\u7F16\u8F91\u7684\u6210\u7247\u7D20\u6750\u3002",
+            resolutions: [
+              { label: "720p \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
+              { label: "720p \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" }
+            ]
+          },
+          {
+            id: "happywan",
+            name: "Happywan",
+            tag: "\u5168\u80FD\u753B\u8D28",
+            pricePerSecond: 0.4,
+            vipPricePerSecond: 0.32,
+            priceText: "\u539F\xA50.40/\u79D2\u8D77",
+            vipPriceText: "\u4F1A\u5458 \xA50.32/\u79D2\u8D77",
+            unit: "\u79D2",
+            costPerSecByResolution: { "480p": 0.25, "720p": 0.4, "1080p": 0.7 },
+            vipCostPerSecByResolution: { "480p": 0.2, "720p": 0.32, "1080p": 0.56 },
+            durations: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45].map((v) => ({ val: v, label: `${v} \u79D2`, tag: v <= 10 ? "\u6807\u914D" : v <= 25 ? "\u957F\u7247" : "\u65D7\u8230" })),
+            desc: "\u5168\u80FD\u753B\u8D28\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF0C\u9762\u5411\u591A\u89C4\u683C\u6210\u7247\u4E0E\u52A8\u6001\u5185\u5BB9\u6279\u91CF\u751F\u4EA7\u573A\u666F\u3002\u652F\u6301 4 \u81F3 45 \u79D2\u65F6\u957F\u4E0E 480p\u3001720p\u30011080p \u4E09\u6863\u753B\u8D28\uFF0C\u5177\u5907\u9996\u5C3E\u5E27\u9A71\u52A8\u3001\u53C2\u8003\u56FE\u63A7\u5236\u4E0E\u97F3\u6548\u5F00\u5173\uFF0C\u8FD0\u52A8\u81EA\u7136\u3001\u7EC6\u8282\u5B8C\u6574\uFF0C\u9002\u914D\u4ECE\u793E\u5A92\u77ED\u7247\u5230\u5BA3\u4F20\u7247\u7684\u591A\u79CD\u753B\u5E45\u4E0E\u6E05\u6670\u5EA6\u9700\u6C42\uFF1B\u9002\u5408\u5206\u955C\u9884\u6F14\u3001\u5E7F\u544A\u77ED\u89C6\u9891\u3001\u4EA7\u54C1\u5C55\u793A\u4E0E\u521B\u610F\u6982\u5FF5\u9A8C\u8BC1\uFF0C\u8F93\u51FA\u53EF\u76F4\u63A5\u7528\u4E8E\u540E\u671F\u526A\u8F91\u4E0E\u5305\u88C5\u3002\u53EF\u5728\u540C\u4E00\u5DE5\u4F5C\u6D41\u5185\u6309\u4EA4\u4ED8\u89C4\u683C\u7075\u6D3B\u5207\u6362\u6863\u4F4D\u3002",
+            resolutions: [
+              { label: "480p \u6A2A\u5C4F", icon: "ratio16_9", val: "854x480" },
+              { label: "480p \u7AD6\u5C4F", icon: "ratio9_16", val: "480x854" },
+              { label: "720p \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
+              { label: "720p \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" },
+              { label: "1080p \u6A2A\u5C4F", icon: "ratio16_9", val: "1920x1080" },
+              { label: "1080p \u7AD6\u5C4F", icon: "ratio9_16", val: "1080x1920" }
+            ]
           }
         ];
         function normalizeImageModel(raw) {
@@ -11437,6 +11489,8 @@
             priceText: raw.priceText || (costSec === 0 ? "\u9650\u514D \xA50.00/\u79D2" : `\u539F\xA5${costSec.toFixed(2)}/\u79D2`),
             vipPriceText: raw.vipPriceText || (vipCostSec === 0 ? "\u9650\u514D \xA50.00/\u79D2" : `VIP \xA5${vipCostSec.toFixed(2)}/\u79D2`),
             unit: "\u79D2",
+            costPerSecByResolution: raw.costPerSecByResolution && typeof raw.costPerSecByResolution === "object" ? { ...raw.costPerSecByResolution } : null,
+            vipCostPerSecByResolution: raw.vipCostPerSecByResolution && typeof raw.vipCostPerSecByResolution === "object" ? { ...raw.vipCostPerSecByResolution } : null,
             durations: durations.length > 0 ? durations : [{ val: 5, label: "5 \u79D2", tag: "\u6807\u914D" }],
             desc: raw.desc || "",
             resolutions: resolutions.length > 0 ? resolutions : [
@@ -18206,7 +18260,7 @@ ${script}` }
                       } else if (item.type === "video") {
                         const chosenVidModel = itemData.params?.model || availableVideoModels[0]?.id || "MiniMax-H3";
                         const modelObj = availableVideoModels.find((m) => m.id === chosenVidModel) || { id: chosenVidModel };
-                        const pInfo = CanvasPricingUtils ? CanvasPricingUtils.calculateVideoPrice(modelObj, { duration: itemData.params?.duration || 5, isVip, isSvip, isSuper }) : { priceText: "" };
+                        const pInfo = CanvasPricingUtils ? CanvasPricingUtils.calculateVideoPrice(modelObj, { duration: itemData.params?.duration || 5, resolution: itemData.params?.resolution, isVip, isSvip, isSuper }) : { priceText: "" };
                         priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : "";
                       }
                       return h("div", {

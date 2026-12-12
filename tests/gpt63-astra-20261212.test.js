@@ -52,9 +52,9 @@ test('G63 N5 源码三处大小写不敏感检索 6.2 零命中', () => {
   }
 });
 
-test('G63 N6 版本 pin 为 2.5.48 且发布正文含 ghproxy 加速地址', () => {
+test('G63 N6 版本 pin 为 2.5.49 且发布正文含 ghproxy 加速地址', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.5.48');
+  assert.equal(pkg.version, '2.5.49');
   const release = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'release.cjs'), 'utf8');
   assert.ok(release.includes('ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/'),
     'Release 正文必须带 ghproxy 国内加速地址');

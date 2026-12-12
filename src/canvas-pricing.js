@@ -89,13 +89,25 @@ function calculateVideoPrice(model, options = {}) {
   const isSuper = Boolean(options.isSuper);
   const isSvip = Boolean(options.isSvip);
   const isVip = Boolean(options.isVip);
-  const duration = Math.max(1, Math.min(30, Math.round(toPositiveNumber(options.duration, 5))));
+  const duration = Math.max(1, Math.min(45, Math.round(toPositiveNumber(options.duration, 5))));
 
+  // happywan 按分辨率计价：站点 val 为 854x480 等尺寸串，先归一到 480p/720p/1080p。
+  const TIER_BY_VAL = {
+    '854x480': '480p', '480x854': '480p',
+    '1280x720': '720p', '720x1280': '720p',
+    '1920x1080': '1080p', '1080x1920': '1080p'
+  };
+  const resRaw = String(options.resolution || '').toLowerCase();
+  const tier = TIER_BY_VAL[resRaw] || (resRaw.endsWith('p') ? resRaw : '');
+  const tierMap = model.costPerSecByResolution || model.priceByResolution || null;
+  const vipTierMap = model.vipCostPerSecByResolution || null;
   const baseSecPrice = toPositiveNumber(
-    model.costPerSec != null ? model.costPerSec : model.pricePerSecond
+    (tier && tierMap && tierMap[tier] != null) ? tierMap[tier]
+      : (model.costPerSec != null ? model.costPerSec : model.pricePerSecond)
   );
   const vipSecPrice = toPositiveNumber(
-    model.vipCostPerSec != null ? model.vipCostPerSec : model.vipPricePerSecond
+    (tier && vipTierMap && vipTierMap[tier] != null) ? vipTierMap[tier]
+      : (model.vipCostPerSec != null ? model.vipCostPerSec : model.vipPricePerSecond)
   );
   const tag = typeof model.tag === 'string' ? model.tag : '';
   const isExplicitFree = baseSecPrice === 0 || tag.includes('限免');

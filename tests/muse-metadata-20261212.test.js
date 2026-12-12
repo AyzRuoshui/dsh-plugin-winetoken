@@ -73,8 +73,8 @@ test('MUSE M4 介绍为定位+能力+场景的长体量，且不含渠道来源�
   }
 });
 
-test('MUSE M5 版本 pin 2.5.48 且对话下拉 tooltip 透出厂商与介绍', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.5.48');
+test('MUSE M5 版本 pin 2.5.49 且对话下拉 tooltip 透出厂商与介绍', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.5.49');
   assert.ok(read('src/client.js').includes('title: [m.provider, m.desc].filter(Boolean).join'),
     '对话模型选项必须带厂商+介绍 tooltip');
 });

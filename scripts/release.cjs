@@ -61,13 +61,13 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - Muse 双模型元数据补齐（介绍与厂商可见）`;
+  const releaseTitle = `Release ${version} - 新增 seedance-2.5 / happywan 双视频模型（介绍体量对齐）`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 离线基线三处（cordis.patch.yml / src/parser.js / src/patch-engine.js）补齐 muse-ember-1.1 与 muse-spark：厂商 Meta、官方上下文 1,048,576、图文输入、推理档位；Ember 最大输出 524,288（官方），Spark 最大输出官方未公开沿用清单兜底
-- 服务端 subscription.py 同步补齐元数据，manifest 不再下发启发式空规格；对话下拉选项 tooltip 直接显示厂商 + 介绍
-- 模型介绍只写定位与能力，不含渠道来源与价格；构建产物 0 裸/相对 require，双树 dist SHA 一致
-- 测试：双树隔离 HOME npm test 352/352 全绿；全程未调用任何模型、未改生产配置
+- 视频区离线基线同步新增 seedance-2.5（电影感/720p/5~30 秒）与 happywan（480p/720p/1080p/4~45 秒）：工坊下拉、画布回退、工具枚举与介绍三处一致
+- 模型介绍按约 180 字体量写足「定位句 + 能力展开 + 适用场景」，一律不写渠道来源与价格；manifest / New API models 表 / 插件基线 文案一致
+- happywan 按分辨率登记三档单价与音效开关，画布价格徽标随所选档位现算；构建产物 0 裸/相对 require，双树 dist SHA 一致
+- 测试：双树隔离 HOME npm test 356/356 全绿；全程未调用任何模型、未改生产配置
 
 ---
 
