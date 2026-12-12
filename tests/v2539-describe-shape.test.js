@@ -333,10 +333,10 @@ test('T7 revision 冲突只影响主通道 settings：每次 mutate 含完整 op
   assert.equal(stub.getState().providers.winetoken.apiKey, KEY);
 });
 
-test('T8 版本 pin 与双树修复一致：package.json 2.5.45，pickNamespaceView 不动、dist SHA 一致', () => {
+test('T8 版本 pin 与双树修复一致：package.json 2.5.46，pickNamespaceView 不动、dist SHA 一致', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.45', `${root}: 版本必须是 2.5.45`);
+    assert.equal(pkg.version, '2.5.46', `${root}: 版本必须是 2.5.46`);
     const code = fs.readFileSync(path.join(root, 'src', 'client.js'), 'utf8');
     assert.ok(code.includes('Array.isArray(inner.namespaces)'), `${root}: 必须保留 describe 信封适配`);
     assert.ok(code.includes('v.ns === ns'), `${root}: 数组项匹配必须保留 v.ns`);

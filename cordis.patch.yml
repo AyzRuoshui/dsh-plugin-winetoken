@@ -13,18 +13,6 @@
         defaultContextWindow: 1000000
         defaultMaxTokens: 128000
         models:
-          - id: claude-fable-5-2
-            name: Claude 5.2 Fable
-            contextWindow: 1048576
-            maxTokens: 131072
-            input:
-              - text
-              - image
-            reasoningEfforts:
-              low: low
-              medium: medium
-              high: high
-              max: max
           - id: claude-opus-5-5
             name: Claude 5.5 Opus
             contextWindow: 1048576
@@ -294,13 +282,6 @@
               low: low
               medium: medium
               high: high
-          - id: nemotron-3.5-super-vl
-            name: Nemotron 3.5 Super VL
-            contextWindow: 1048576
-            maxTokens: 131072
-            input:
-              - text
-              - image
           - id: minimax-m4
             name: minimax-m4
             contextWindow: 1048576

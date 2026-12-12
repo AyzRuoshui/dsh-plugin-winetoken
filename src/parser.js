@@ -26,19 +26,6 @@ const NON_CHAT_PATTERNS = [
 // 已知模型的精确规格库（100% 对齐 WineToken 线上生产数据库与离线基线）
 const EXACT_MODEL_SPECS = {
   // Anthropic Claude
-  'claude-fable-5-2': {
-    name: 'Claude 5.2 Fable',
-    contextWindow: 1048576, // 1M 上下文 (Anthropic 官方规格，Fable 5.2)
-    maxTokens: 131072,     // 128K 最大输出 (官方)
-    input: ['text', 'image'],
-    isReasoning: true,
-    reasoningEfforts: {
-      low: 'low',
-      medium: 'medium',
-      high: 'high',
-      max: 'max'
-    }
-  },
   'claude-opus-5-5': {
     name: 'Claude 5.5 Opus',
     contextWindow: 1048576, // 1M 上下文 (Anthropic 官方规格，Opus 5.5)
@@ -323,14 +310,6 @@ const EXACT_MODEL_SPECS = {
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
-  },
-  'nemotron-3.5-super-vl': {
-    name: 'Nemotron 3.5 Super VL',
-    contextWindow: 1048576, // 存疑：官方 262K / 1M / 1048576 三处矛盾，暂填 1048576
-    maxTokens: 131072,      // 存疑：官方无规格，暂填 131072
-    input: ['text', 'image'],
-    // 档位存疑待站长定，暂不声明
-    isReasoning: false
   },
   // MiniMax
   'minimax-m4': {

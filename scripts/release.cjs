@@ -61,12 +61,12 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 创作工坊恢复 H3 首尾帧视频`;
+  const releaseTitle = `Release ${version} - 下架三款失效模型（离线基线对齐）`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 创作工坊 / 聊天工具 / 画布恢复 MiniMax-H3 尾帧：首帧+尾帧同传可生成「从 A 画面过渡到 B 画面」的视频，尾帧须配首帧，帧图与参考图保持互斥
-- Kling-V3 尾帧同步保留；模型介绍文案同步为「首尾帧」
-- 测试：双树隔离 HOME 全量 340 项全绿；本版产物 0 裸/相对 require，双树 dist SHA 一致
+- 离线基线三处（cordis.patch.yml / src/parser.js / src/patch-engine.js）同步移除 claude-fable-5-2 与 nemotron-3.5-super-vl；doubao-seed-lite 已于 v2.5.44 移除，本版零残留
+- 双树下架模型大小写不敏感检索 0 命中；构建产物 0 裸/相对 require，双树 dist SHA 一致
+- 测试：双树隔离 HOME npm test 340/340 全绿；全程未调用任何模型、未改生产配置
 
 ---
 

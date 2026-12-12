@@ -78,10 +78,9 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 27, '基线模型数量必须严格为 27 个（v2.5.34 对齐线上补 glm-5.3 / kimi-k3）');
+  assert.equal(models.length, 25, '基线模型数量必须严格为 25 个（v2.5.46 下架 fable/nemotron 后）');
 
   const expectedNames = {
-    'claude-fable-5-2': 'Claude 5.2 Fable',
     'claude-opus-5-5': 'Claude 5.5 Opus',
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
     'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
@@ -105,7 +104,6 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'qwen4-max': 'Qwen4 Max',
     'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
     'gemini-4-neon': 'Gemini 4 Neon',
-    'nemotron-3.5-super-vl': 'Nemotron 3.5 Super VL',
     'minimax-m4': 'minimax-m4',
     'qwen-3.8-flash': 'qwen-3.8-flash'
   };
@@ -114,7 +112,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   assert.deepEqual(
     [...modelIds].sort(),
     Object.keys(expectedNames).sort(),
-    '基线模型 ID 集合必须与 27 款预期阵容完全一致'
+    '基线模型 ID 集合必须与 25 款预期阵容完全一致'
   );
 
   for (const m of models) {
@@ -137,7 +135,9 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'deepseek-reasoner',
     'glm-5.2',
     'claude-sonnet-4-6',
-    'deepseek-v4-flash'
+    'deepseek-v4-flash',
+    'claude-fable-5-2',
+    'nemotron-3.5-super-vl'
   ];
   for (const id of removedModels) {
     assert.ok(!modelIds.has(id), `已下架模型严禁出现: ${id}`);
@@ -209,7 +209,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
 
 test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码兜底完全一致', () => {
   const fromPatch = getBaselineModels();
-  assert.equal(fromPatch.length, 27);
+  assert.equal(fromPatch.length, 25);
   for (const m of fromPatch) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `基线模型 ${m.id} 名称不应包含括号: ${m.name}`);
   }

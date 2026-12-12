@@ -23,9 +23,8 @@ test('ModelParser - 8 款生图与视频模型必须被 isNonChatModel 准确识
   assert.equal(parsed.length, 0, '过滤非对话模型后解析结果必须为空');
 });
 
-test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
+test('ModelParser - 19 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
   const activeChatIds = [
-    'claude-fable-5-2',
     'claude-opus-5-5',
     'deepseek-v4-pro',
     'deepseek-v4.1-flash',
@@ -48,7 +47,7 @@ test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具
   ];
 
   const parsed = parseModelList(activeChatIds, true);
-  assert.equal(parsed.length, 20, '20 款对话模型必须全部通过解析且未被非对话正则误杀');
+  assert.equal(parsed.length, 19, '19 款对话模型必须全部通过解析且未被非对话正则误杀');
 
   for (const m of parsed) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `解析后的模型 ${m.id} 名称不应含括号: ${m.name}`);
@@ -83,15 +82,7 @@ test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具
     });
   }
 
-  // 2. 验证 claude-fable-5-2 规格
-  const fable = parsed.find(m => m.id === 'claude-fable-5-2');
-  assert.ok(fable, '必须解析出 claude-fable-5-2');
-  assert.equal(fable.name, 'Claude 5.2 Fable');
-  assert.equal(fable.contextWindow, 1048576);
-  assert.equal(fable.maxTokens, 131072);
-  assert.deepEqual(fable.input, ['text', 'image']);
-
-  // 3. 验证 hy4 与 hy4-flash 规格
+  // 2. 验证 hy4 与 hy4-flash 规格
   const hy4 = parsed.find(m => m.id === 'hy4');
   assert.ok(hy4, '必须解析出 hy4');
   assert.equal(hy4.name, '腾讯混元 Hy4');
@@ -104,7 +95,7 @@ test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具
   assert.equal(hy4Flash.contextWindow, 1048576);
   assert.deepEqual(hy4Flash.input, ['text', 'image']);
 
-  // 4. 验证本次补齐的 3 款模型（manifest 逐字规格；minimax-m4 / qwen-3.8-flash 按站长 2026-12-04 官方核对更正）
+  // 3. 验证本次补齐的 3 款模型（manifest 逐字规格；minimax-m4 / qwen-3.8-flash 按站长 2026-12-04 官方核对更正）
   const specs = {
     'minimax-m4': { contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     'qwen-3.8-flash': { contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], efforts: { low: 'low', medium: 'medium', high: 'high' } }
@@ -134,7 +125,7 @@ test('ModelParser - glm-5.3 / kimi-k3 四档（low/medium/high/max），名称�
 
 test('ModelParser - 基线注入模型档位仅含宿主允许集', () => {
   const ids = [
-    'deepseek-v4-pro', 'deepseek-v4.1-flash', 'claude-fable-5-2'
+    'deepseek-v4-pro', 'deepseek-v4.1-flash'
   ];
   const parsed = parseModelList(ids, true);
   const allowed = new Set(['low', 'medium', 'high', 'max']);

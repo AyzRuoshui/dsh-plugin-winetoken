@@ -9,7 +9,7 @@ test('CanvasXyFlowBundle - 独立子进程 probe 成功解构出全部组件与�
     const path = require('path');
     const React = require('react');
     const ReactDOM = require('react-dom');
-    const factoryPath = path.join('${__dirname}', '..', 'src', 'vendor', 'xyflow.factory.cjs');
+    const factoryPath = path.join(${JSON.stringify(__dirname)}, '..', 'src', 'vendor', 'xyflow.factory.cjs');
     const factoryMod = require(factoryPath);
     const init = factoryMod.default || factoryMod;
     if (typeof init !== 'function') {
