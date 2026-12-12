@@ -396,7 +396,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     throw new Error('视频接口未返回任务 ID 或直接视频链接');
   }
 
-  // 轮询最多 100 次，每次间隔 3 秒 (共最长 300 秒, 与工坊/画布一致)
+  // 轮询最多 100 次，每次间隔 3 秒 (共最长 300 秒, 与服务端终结时长 300 秒对齐)
   const pollUrl = endpoints.pollUrl(taskId);
   for (let attempt = 0; attempt < 100; attempt++) {
     await new Promise(r => setTimeout(r, 3000));
@@ -433,7 +433,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     }
   }
 
-  throw new Error(`视频生成超时 (Task ID: ${taskId})，请稍后在创作工坊历史中查看。注意: 这是等待超时而非模型不可用，必须原样向用户报告并等待指示，严禁擅自改用其他模型重新生成。`);
+  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（300 秒内服务端未终结）；服务端按失败原路退款，请在创作工坊历史按任务号核对，勿重复提交。注意: 这是等待超时而非模型不可用，必须原样向用户报告并等待指示，严禁擅自改用其他模型重新生成。`);
 }
 
 /**

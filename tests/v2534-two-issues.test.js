@@ -298,7 +298,7 @@ test('用例9 - 网关 /v1/models 回退经闸门过滤为空时整块跳过宿�
 
 test('用例10 - getBaselineModels 必须为 27 个 chat id 且零生成模型', () => {
   const models = getBaselineModels();
-  assert.equal(models.length, 27);
+  assert.equal(models.length, 28); // Muse 双模型补齐后基线为 28
   const ids = new Set(models.map(m => m.id));
   for (const gen of GENERATION_IDS) {
     assert.ok(!ids.has(gen), `基线严禁含 ${gen}`);

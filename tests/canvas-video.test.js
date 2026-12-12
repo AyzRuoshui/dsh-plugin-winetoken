@@ -62,6 +62,21 @@ test('CanvasVideo - 破坏性契约: 达到最大轮询次数判定超时而非�
   assert.equal(ok.status, VIDEO_STATUS.SUCCEEDED);
 });
 
+test('CanvasVideo - 超时文案带任务号/核对入口/退款，300s 与服务端对齐', () => {
+  const r = reducePollResponse(
+    { status: 'processing' }, DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ATTEMPTS, '',
+    'video_direct_1312831544-minimax_video_h3-abc'
+  );
+  assert.equal(r.status, VIDEO_STATUS.TIMEOUT);
+  assert.match(r.error, /视频生成已提交（任务号 video_direct_1312831544-minimax_video_h3-abc）/);
+  assert.match(r.error, /300 秒/);
+  assert.match(r.error, /创作工坊历史/);
+  assert.match(r.error, /退款/);
+  assert.match(r.error, /勿重复提交/);
+  assert.doesNotMatch(r.error, /稍后可在创作工坊历史中核对/);
+  assert.equal(DEFAULT_MAX_ATTEMPTS * 3000, 300000, '客户端轮询 300s 与服务端终结时长对齐');
+});
+
 test('CanvasVideo - 节点状态机 create/apply/isBusy/isTerminal', () => {
   const s0 = createVideoNodeState();
   assert.equal(s0.status, VIDEO_STATUS.IDLE);

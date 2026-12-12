@@ -245,10 +245,22 @@ async function readResponseErrorMessage(res, fallback = '') {
 }
 
 /**
+ * 轮询超时文案：给任务号 + 核对入口，明确服务端按失败原路退款、勿重复提交。
+ * 服务端终结时长 300s，客户端 3s × 100 次 = 300s 与之对齐；服务端先到终态时
+ * 插件会拿到 failed 而不是自己的兜底文案。
+ */
+function _timeoutMessage(taskId) {
+  const id = typeof taskId === 'string' ? taskId.trim() : '';
+  return id
+    ? `视频生成已提交（任务号 ${id}），但等待超时（300 秒内服务端未终结）；服务端按失败原路退款，请在创作工坊历史按任务号核对，勿重复提交`
+    : '视频生成已提交但等待超时（300 秒内服务端未终结，任务号未返回）；服务端按失败原路退款，请在创作工坊历史核对，勿重复提交';
+}
+
+/**
  * 轮询状态归约: 输入一次轮询响应，输出推进后的状态。
  * 返回 { status, videoUrl, error, done } —— done=true 时调用方应停止轮询。
  */
-function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = '') {
+function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = '', taskId = '') {
   const at = Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 1;
   const cap = Number.isFinite(maxAttempts) && maxAttempts > 0 ? Math.floor(maxAttempts) : DEFAULT_MAX_ATTEMPTS;
   if (!isObject(payload)) {
@@ -273,7 +285,7 @@ function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTE
   if (url) return { status: VIDEO_STATUS.SUCCEEDED, videoUrl: url, error: '', done: true };
   if (at >= cap) {
     return {
-      status: VIDEO_STATUS.TIMEOUT, videoUrl: '', error: '视频生成已提交但轮询超时，稍后可在创作工坊历史中核对', done: true
+      status: VIDEO_STATUS.TIMEOUT, videoUrl: '', error: _timeoutMessage(taskId), done: true
     };
   }
   return { status: VIDEO_STATUS.POLLING, videoUrl: '', error: '', done: false };
@@ -708,7 +720,7 @@ async function executeVideoNodeTask({
         if (signal && signal.aborted) throw new Error('已由用户取消');
         pollData = {};
       }
-      const reduced = reducePollResponse(pollData, attempt, maxAttempts, endpoints.contentUrl(parsed.taskId));
+      const reduced = reducePollResponse(pollData, attempt, maxAttempts, endpoints.contentUrl(parsed.taskId), parsed.taskId);
       notify({ status: reduced.status, attempt, error: reduced.error, videoUrl: reduced.videoUrl });
       if (reduced.error && reduced.done && reduced.status === VIDEO_STATUS.FAILED) throw new Error(reduced.error);
       if (reduced.done && reduced.status === VIDEO_STATUS.TIMEOUT) throw new Error(reduced.error);
@@ -766,6 +778,7 @@ module.exports = {
   DEFAULT_IMAGE_QUALITY,
   parseSubmitResponse,
   reducePollResponse,
+  _timeoutMessage,
   createVideoNodeState,
   applyVideoState,
   isBusy,

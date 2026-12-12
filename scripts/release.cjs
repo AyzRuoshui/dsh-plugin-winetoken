@@ -61,13 +61,14 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 新增 seedance-2.5 / happywan 双视频模型（介绍体量对齐）`;
+  const releaseTitle = `Release ${version} - 大陆加速入口真实生效 + 宿主 writer lock 锁死修复`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 视频区离线基线同步新增 seedance-2.5（电影感/720p/5~30 秒）与 happywan（480p/720p/1080p/4~45 秒）：工坊下拉、画布回退、工具枚举与介绍三处一致
-- 模型介绍按约 180 字体量写足「定位句 + 能力展开 + 适用场景」，一律不写渠道来源与价格；manifest / New API models 表 / 插件基线 文案一致
-- happywan 按分辨率登记三档单价与音效开关，画布价格徽标随所选档位现算；构建产物 0 裸/相对 require，双树 dist SHA 一致
-- 测试：双树隔离 HOME npm test 356/356 全绿；全程未调用任何模型、未改生产配置
+- 大陆加速真实生效：入口切换同步把宿主 settings 的 providers.winetoken.baseURL 写为所选地址，模型列表与对话请求统一走新入口，不再只改 UI
+- 解除手动编辑锁死：读取不再用 mutate([]) 抢占整份 package.json writer lock；插件写入单飞串行且严格限定在 providers.winetoken 子路径，其他供应商与手动编辑不再被连带锁死
+- lock 超时可恢复：writer lock 超时按可恢复错误处理，等待在途写入落地后有限重试，失败释放队列槽，不遗留占锁状态
+- openpangu-2.1-pro（华为 openPangu）离线基线维持 512K 上下文 / 384K 输出，本单不动模型阵容
+- 测试：双树隔离 HOME npm test 全绿；构建产物 0 裸/相对 require，双树 dist SHA 一致；全程未调用任何模型、未改生产配置
 
 ---
 

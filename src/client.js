@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.49)
+ * WineToken DSH Client Module (v2.5.51)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -69,6 +69,26 @@
       if (credFace && typeof credFace.set === 'function') credFace.set(BASE_URL_REF_KEY, url);
     } catch (_) {}
     BASE_URL = url;
+    // dshlock-20261213：入口切换必须落到宿主 settings 的 providers.winetoken.baseURL，
+    // 否则模型列表仍显示旧地址、实际对话请求也仍走旧入口（只改 UI 的断点）。
+    try {
+      const pb = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
+      if (pb && typeof pb.setBaseURL === 'function') {
+        const pending = pb.setBaseURL(url + '/v1');
+        if (pending && typeof pending.then === 'function') {
+          try { if (typeof window !== 'undefined') window.__WINETOKEN_BASE_URL_SYNC_PROMISE__ = pending; } catch (_) {}
+          pending.then((r) => {
+            const rec = (r && r.ok)
+              ? { ok: true, baseURL: r.baseURL, at: Date.now() }
+              : { ok: false, reason: (r && r.reason) || 'unknown', at: Date.now() };
+            try { if (typeof window !== 'undefined') window.__WINETOKEN_BASE_URL_SYNC__ = rec; } catch (_) {}
+            if (!rec.ok && typeof console !== 'undefined' && console.warn) {
+              try { console.warn('[WineToken] 入口切换未写入宿主配置:', rec.reason); } catch (_) {}
+            }
+          }).catch(() => {});
+        }
+      }
+    } catch (_) {}
     return key;
   }
   let BASE_URL = BASE_ENTRY_PRESETS[getBaseEntry()].origin;
@@ -801,6 +821,60 @@
     }
   ];
 
+  const BASE_AUDIO_MODELS_FALLBACK = [
+    {
+      id: 'MiniMax-Speech',
+      name: 'MiniMax Speech',
+      tag: '语音合成',
+      provider: 'MiniMax',
+      vendor: 'MiniMax',
+      costPerSec: 0.0008,
+      vipCostPerSec: 0.00064,
+      priceText: '¥0.0008/秒 (建议价)',
+      vipPriceText: '¥0.00064/秒 (建议价)',
+      unit: '秒',
+      kind: 'tts',
+      desc: 'MiniMax Speech 是 MiniMax 推出的高质量文字转语音模型，面向有声读物、视频配音、语音播报与多语种内容生产场景。支持自然流畅的中文与多语言表达，音色清晰饱满、语调富有情感，可按文本主语言自动适配发音，并允许指定音色输出。单次输入上限 600 字，适合短句播报与长篇分段合成；输出为标准音频文件，可直接用于后期剪辑、字幕对齐与成品封装，在创作工坊音频区即可提交并试听，便于快速比较不同音色与语速效果。'
+    },
+    {
+      id: 'MiniMax-Transcribe',
+      name: 'MiniMax Transcribe',
+      tag: '语音转写',
+      provider: 'MiniMax',
+      vendor: 'MiniMax',
+      costPerSec: 0.0004,
+      vipCostPerSec: 0.00032,
+      priceText: '¥0.0004/秒 (建议价)',
+      vipPriceText: '¥0.00032/秒 (建议价)',
+      unit: '秒',
+      kind: 'stt',
+      desc: 'MiniMax Transcribe 是 MiniMax 推出的语音转文字模型，面向会议纪要、访谈整理、字幕生成与音视频内容检索场景。支持中文与多语言语音识别，对常见噪声、口音与语速变化有较好鲁棒性，可输出带时间戳的文本结果，便于后续校对与分段。接受标准音频文件上传，识别后以结构化文本返回，适合与创作工坊的字幕、文案和素材管理流程衔接；对长音频建议先按语义切片再逐段转写，以提升准确率与可读性。'
+    }
+  ];
+
+  function normalizeAudioModel(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id || '').trim();
+    if (!id) return null;
+    const costSec = Number(raw.costPerSec != null ? raw.costPerSec : raw.pricePerSecond) || 0;
+    const vipCostSec = Number(raw.vipCostPerSec != null ? raw.vipCostPerSec : raw.vipPricePerSecond) || 0;
+    return {
+      id,
+      name: String(raw.name || id),
+      tag: String(raw.tag || ''),
+      provider: String(raw.provider || ''),
+      vendor: String(raw.vendor || raw.provider || ''),
+      kind: String(raw.kind || ''),
+      desc: String(raw.desc || ''),
+      costPerSec: costSec,
+      vipCostPerSec: vipCostSec,
+      priceText: String(raw.priceText || (costSec ? `¥${costSec}/秒` : '')),
+      vipPriceText: String(raw.vipPriceText || (vipCostSec ? `¥${vipCostSec}/秒` : '')),
+      unit: '秒',
+      enabled: raw.enabled !== false
+    };
+  }
+
   function normalizeImageModel(raw) {
     if (!raw) return null;
     const isSquare = (s) => s.startsWith('1024x1024') || s.startsWith('512x512') || s.startsWith('2048x2048');
@@ -924,6 +998,7 @@
         this._data = {
           imageModels: cached.imageModels.map(normalizeImageModel).filter(Boolean),
           videoModels: cached.videoModels.map(normalizeVideoModel).filter(Boolean),
+          audioModels: Array.isArray(cached.audioModels) ? cached.audioModels.map(normalizeAudioModel).filter(Boolean) : BASE_AUDIO_MODELS_FALLBACK,
           chatModels: Array.isArray(cached.chatModels) ? cached.chatModels : [],
           updatedAt: cached.updatedAt || 0
         };
@@ -931,6 +1006,7 @@
         this._data = {
           imageModels: BASE_IMAGE_MODELS_FALLBACK,
           videoModels: BASE_VIDEO_MODELS_FALLBACK,
+          audioModels: BASE_AUDIO_MODELS_FALLBACK,
           chatModels: [],
           updatedAt: 0
         };
@@ -952,6 +1028,7 @@
       return {
         imageModels: this._usable(d.imageModels),
         videoModels: this._usable(d.videoModels),
+        audioModels: this._usable(d.audioModels),
         chatModels: Array.isArray(d.chatModels) ? d.chatModels : [],
         updatedAt: d.updatedAt || 0
       };
@@ -965,13 +1042,18 @@
       return this.getSnapshot().videoModels;
     },
 
+    getAudioModels() {
+      return this.getSnapshot().audioModels;
+    },
+
     getChatModels() {
       const imgIds = new Set((this._data?.imageModels || []).map(m => m.id));
       const vidIds = new Set((this._data?.videoModels || []).map(m => m.id));
+      const audioIds = new Set((this._data?.audioModels || []).map(m => m.id));
       // 服务端旧逻辑会把未登记的生图模型误塞进 chatModels（如 gpt-image-2.6-*），
       // 这里在消费侧剔除，避免 AI 拆镜把它们当对话模型列出。
       return (this.getSnapshot().chatModels || []).filter(
-        m => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id)
+        m => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id) && !audioIds.has(m.id)
       );
     },
 
@@ -1007,6 +1089,7 @@
           if (json && json.ok) {
             const nextImg = (json.imageModels || []).map(normalizeImageModel).filter(Boolean);
             const nextVid = (json.videoModels || []).map(normalizeVideoModel).filter(Boolean);
+            const nextAudio = (json.audioModels || []).map(normalizeAudioModel).filter(Boolean);
             const nextChat = Array.isArray(json.chatModels) ? json.chatModels : [];
 
             if (nextImg.length > 0 || nextVid.length > 0) {
@@ -1018,10 +1101,13 @@
               const usableVid = nextVid.filter(m => m.enabled !== false);
               const finalImg = usableImg.length > 0 ? usableImg : BASE_IMAGE_MODELS_FALLBACK;
               const finalVid = usableVid.length > 0 ? usableVid : BASE_VIDEO_MODELS_FALLBACK;
+              const usableAudio = nextAudio.filter(m => m.enabled !== false);
+              const finalAudio = usableAudio.length > 0 ? usableAudio : BASE_AUDIO_MODELS_FALLBACK;
 
               this._data = {
                 imageModels: finalImg,
                 videoModels: finalVid,
+                audioModels: finalAudio,
                 chatModels: nextChat,
                 updatedAt: json.updatedAt || Date.now()
               };
@@ -9660,7 +9746,7 @@ $owner.Dispose()
                 }
 
                 if (!finalVideoUrl) {
-                  throw new Error('视频生成已提交但轮询超时，稍后可在创作工坊历史中核对');
+                  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（300 秒内服务端未终结）；服务端按失败原路退款，请在创作工坊历史按任务号核对，勿重复提交`);
                 }
 
                 const videoItem = createStudioHistoryItem({
@@ -11796,6 +11882,23 @@ $owner.Dispose()
                     (e) => { clearTimeout(timer); throw e; }
                   );
                 };
+                // dshlock-20261213：宿主 settings.mutate 内部走 configEditor.edit →
+                // atomic-write，锁的是整份 package.json（全 provider 共享）。插件写必须
+                // 单飞串行，杜绝自身并发互抢锁；读不抢锁；锁超时按可恢复错误有限重试，
+                // 任何失败都释放队列槽，绝不遗留占锁/锁死状态。
+                const WRITER_LOCK_RETRIES = 2;
+                const WRITER_LOCK_BACKOFF_MS = 120;
+                let settingsWriteTail = Promise.resolve();
+                const enqueueSettingsWrite = (task) => {
+                  const run = settingsWriteTail.then(task, task);
+                  settingsWriteTail = run.catch(() => {});
+                  return run;
+                };
+                const isWriterLockTimeout = (res) => {
+                  const err = res && (res.error || res);
+                  const raw = String((err && (err.message || err.reason || err.code)) || err || '').toLowerCase();
+                  return /writer lock|timed out waiting|lock.*timeout|timeout.*lock|package\.json\.lock|lockfile/.test(raw);
+                };
                 // credentials 方法名双兼容适配器（服务对象每次现解析，不闭包缓存）。
                 const credsSet = async (ref, value) => {
                   const creds = resolveCredentials();
@@ -11903,6 +12006,8 @@ $owner.Dispose()
                     view = pickNamespaceView(d, 'llm-pi-ai');
                   } catch (_) {}
                   if (!view || !view.value) {
+                    // 坏宿主 describe 不可用时的兜底读取：直接调用（不进队列，避免自锁）。
+                    // 正常真机 describe 可用时永不触发，不在常规路径抢 writer lock。
                     try {
                       const r = await settings.mutate('llm-pi-ai', [], undefined);
                       if (r && r.ok) view = viewOf(r);
@@ -11918,33 +12023,65 @@ $owner.Dispose()
                     || /conflict|revision|stale/i.test(summarizeError(err));
                 };
 
-                // 统一写入：读当前 revision → mutate → 冲突只重试一次 → 回读逐字校验（v2.5.41 增 expect）。
+                // 统一写入：只读取 revision（真机走 describe）→ 写进单飞队列 → 冲突一次重读 →
+                // 回读逐字校验；writer-lock 超时按可恢复错误有限重试，任何失败都释放队列槽。
+                // dshlock-20261213：ops 严格限定在 providers.winetoken 子路径，不触碰其他供应商。
                 const writeAuth = async (settings, ops, expect) => {
-                  const before = await readLlmPiAi(settings);
-                  const provider = providerOf(before);
-                  if (!provider) return { ok: false, reason: 'no-winetoken-provider' };
+                  const runOnce = async () => {
+                    // 读发生在锁外、写才进队列：杜绝读操作叠加占用宿主整文件 writer lock。
+                    const before = await readLlmPiAi(settings);
+                    const provider = providerOf(before);
+                    if (!provider) return { ok: false, reason: 'no-winetoken-provider' };
+                    return enqueueSettingsWrite(async () => {
+                      let res = await settings.mutate('llm-pi-ai', ops, before && before.revision);
+                      if (!res.ok && isRevisionConflict(res)) {
+                        const fresh = await readLlmPiAi(settings);
+                        res = await settings.mutate('llm-pi-ai', ops, fresh && fresh.revision);
+                        if (!res.ok && isRevisionConflict(res)) {
+                          return { ok: false, reason: 'revision-conflict', message: summarizeError(res && res.error) };
+                        }
+                      }
+                      if (!res.ok) {
+                        const retryable = isWriterLockTimeout(res);
+                        return {
+                          ok: false,
+                          reason: retryable ? 'writer-lock-timeout' : 'settings-rejected',
+                          message: summarizeError(res && res.error),
+                          retryable
+                        };
+                      }
 
-                  let res = await settings.mutate('llm-pi-ai', ops, before && before.revision);
-                  if (!res.ok && isRevisionConflict(res)) {
-                    const retry = await readLlmPiAi(settings);
-                    res = await settings.mutate('llm-pi-ai', ops, retry && retry.revision);
-                    if (!res.ok && isRevisionConflict(res)) {
-                      return { ok: false, reason: 'revision-conflict', message: summarizeError(res && res.error) };
-                    }
-                  }
-                  if (!res.ok) return { ok: false, reason: 'settings-rejected', message: summarizeError(res && res.error) };
+                      const view = viewOf(res) || await readLlmPiAi(settings);
+                      const got = providerOf(view);
+                      if (!got) return { ok: false, reason: 'readback-mismatch' };
+                      if (expect) {
+                        // v2.5.41 锚点原样保留：apiKeyEnv 必须存在且逐字一致。
+                        if (Object.prototype.hasOwnProperty.call(expect, 'apiKeyEnv')
+                          && (!Object.prototype.hasOwnProperty.call(got, 'apiKeyEnv')
+                            || String(got.apiKeyEnv || '') !== String(expect.apiKeyEnv || ''))) {
+                          return { ok: false, reason: 'readback-mismatch' };
+                        }
+                        for (const k of Object.keys(expect)) {
+                          if (k === 'apiKeyEnv') continue;
+                          const actual = got[k] == null ? '' : String(got[k]);
+                          if (actual !== String(expect[k] == null ? '' : expect[k])) {
+                            return { ok: false, reason: 'readback-mismatch' };
+                          }
+                        }
+                      }
+                      return { ok: true, before, revision: view && view.revision, provider: got };
+                    });
+                  };
 
-                  const view = viewOf(res) || await readLlmPiAi(settings);
-                  const got = providerOf(view);
-                  if (!got) return { ok: false, reason: 'readback-mismatch' };
-                  if (expect) {
-                    if (String(got.apiKey || '') !== expect.apiKey
-                      || !Object.prototype.hasOwnProperty.call(got, 'apiKeyEnv')
-                      || String(got.apiKeyEnv) !== expect.apiKeyEnv) {
-                      return { ok: false, reason: 'readback-mismatch' };
-                    }
+                  let result = await runOnce();
+                  for (let i = 0; i < WRITER_LOCK_RETRIES && result && result.retryable; i++) {
+                    await new Promise((resolve) => setTimeout(resolve, WRITER_LOCK_BACKOFF_MS * (i + 1)));
+                    result = await runOnce();
                   }
-                  return { ok: true, before, revision: view && view.revision, provider: got };
+                  if (result && result.reason === 'writer-lock-timeout') {
+                    return { ok: false, reason: 'writer-lock-timeout', message: result.message, recovered: false };
+                  }
+                  return result;
                 };
 
                 window.__winetoken_provider_config_bridge = {
@@ -12005,6 +12142,39 @@ $owner.Dispose()
                           return { ok: false, reason: (r && r.reason) || 'settings-rejected', message: r && r.message };
                         }
                         return { ok: true, reason: 'ok', channel: 'settings', settingsRevision: r.revision };
+                      } catch (e) {
+                        return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
+                      }
+                    } catch (e) {
+                      return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
+                    }
+                  },
+
+                  // dshlock-20261213：入口切换真实落地通道。只写 providers.winetoken.baseURL，
+                  // 不碰任何其他供应商字段；与 key 写共用单飞队列与锁超时恢复。
+                  async setBaseURL(url) {
+                    try {
+                      const normalized = String(url || '').trim().replace(/\/+$/, '');
+                      if (!/^https?:\/\//i.test(normalized)) return { ok: false, reason: 'invalid-base-url' };
+                      if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
+                      const settings = resolveSettings();
+                      if (!settings || typeof settings.mutate !== 'function') {
+                        return { ok: false, reason: 'no-settings' };
+                      }
+                      const ops = [
+                        { op: 'set', path: ['providers', 'winetoken', 'baseURL'], value: normalized }
+                      ];
+                      const expect = { baseURL: normalized };
+                      try {
+                        const r = await withTimeout(syncSettingsKey(settings, ops, expect), SETTINGS_SYNC_TIMEOUT_MS);
+                        if (r && r.__timeout) return { ok: false, reason: 'settings-timeout' };
+                        if (!r || !r.ok) {
+                          return { ok: false, reason: (r && r.reason) || 'settings-rejected', message: r && r.message };
+                        }
+                        return {
+                          ok: true, reason: 'ok', channel: 'settings',
+                          settingsRevision: r.revision, baseURL: normalized
+                        };
                       } catch (e) {
                         return { ok: false, reason: 'settings-rejected', message: summarizeError(e) };
                       }
@@ -12094,7 +12264,13 @@ $owner.Dispose()
                       settingsMutate,
                       credentials,
                       credentialsMethods,
-                      applyCount
+                      applyCount,
+                      baseURLSync: (() => {
+                        try {
+                          const rec = (typeof window !== 'undefined' && window.__WINETOKEN_BASE_URL_SYNC__) || null;
+                          return rec ? { ok: Boolean(rec.ok), reason: rec.ok ? '' : String(rec.reason || '') } : null;
+                        } catch (_) { return null; }
+                      })()
                     };
                   }
                 };

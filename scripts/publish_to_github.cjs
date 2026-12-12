@@ -79,6 +79,7 @@ function getAllFiles(dir, baseDir = '') {
       file === 'PHASED_IMPLEMENTATION_PLAN.md' ||
       file === 'CANVAS_INTERACTION_PARITY_PLAN.md' ||
       file === 'INFINITE_CANVAS_PARITY_PLAN.md' ||
+      /^node-test.*\.log$/.test(file) ||
       file === 'package-lock.json' ||
       file === '.package-lock.json' ||
       file === 'HANDOVER.md' ||

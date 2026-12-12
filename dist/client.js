@@ -1679,15 +1679,15 @@
         if (isMiniMax) {
           return {
             submitUrl: `${v1}/videos`,
-            pollUrl: (taskId) => `${v1}/videos/${taskId}`,
-            contentUrl: (taskId) => `${v1}/videos/${taskId}/content`,
+            pollUrl: (taskId2) => `${v1}/videos/${taskId2}`,
+            contentUrl: (taskId2) => `${v1}/videos/${taskId2}/content`,
             protocol: "minimax-videos"
           };
         }
         return {
           submitUrl: `${v1}/videos/generations`,
-          pollUrl: (taskId) => `${v1}/videos/generations/${taskId}`,
-          contentUrl: (taskId) => `${v1}/videos/generations/${taskId}`,
+          pollUrl: (taskId2) => `${v1}/videos/generations/${taskId2}`,
+          contentUrl: (taskId2) => `${v1}/videos/generations/${taskId2}`,
           protocol: "standard-generations"
         };
       }
@@ -1788,15 +1788,15 @@
           nestedUrl(payload.data),
           nestedUrl(payload.output)
         );
-        const taskId = firstString(
+        const taskId2 = firstString(
           payload.task_id,
           payload.id,
           payload.taskId,
           isObject(payload.data) ? payload.data.task_id || payload.data.id : "",
           isObject(payload.output) ? payload.output.task_id || payload.output.id : ""
         );
-        if (!directUrl && !taskId) return { directUrl: "", taskId: "", error: "\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5" };
-        return { directUrl, taskId, error: "" };
+        if (!directUrl && !taskId2) return { directUrl: "", taskId: "", error: "\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5" };
+        return { directUrl, taskId: taskId2, error: "" };
       }
       function nestedUrl(node) {
         if (Array.isArray(node)) {
@@ -1873,7 +1873,11 @@
           fallback
         });
       }
-      function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = "") {
+      function _timeoutMessage(taskId2) {
+        const id = typeof taskId2 === "string" ? taskId2.trim() : "";
+        return id ? `\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${id}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08300 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u670D\u52A1\u7AEF\u6309\u5931\u8D25\u539F\u8DEF\u9000\u6B3E\uFF0C\u8BF7\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u6309\u4EFB\u52A1\u53F7\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u63D0\u4EA4` : "\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08300 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF0C\u4EFB\u52A1\u53F7\u672A\u8FD4\u56DE\uFF09\uFF1B\u670D\u52A1\u7AEF\u6309\u5931\u8D25\u539F\u8DEF\u9000\u6B3E\uFF0C\u8BF7\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u63D0\u4EA4";
+      }
+      function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = "", taskId2 = "") {
         const at = Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 1;
         const cap = Number.isFinite(maxAttempts) && maxAttempts > 0 ? Math.floor(maxAttempts) : DEFAULT_MAX_ATTEMPTS;
         if (!isObject(payload)) {
@@ -1896,7 +1900,7 @@
           return {
             status: VIDEO_STATUS.TIMEOUT,
             videoUrl: "",
-            error: "\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u8F6E\u8BE2\u8D85\u65F6\uFF0C\u7A0D\u540E\u53EF\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u4E2D\u6838\u5BF9",
+            error: _timeoutMessage(taskId2),
             done: true
           };
         }
@@ -2275,7 +2279,7 @@
               if (signal && signal.aborted) throw new Error("\u5DF2\u7531\u7528\u6237\u53D6\u6D88");
               pollData = {};
             }
-            const reduced = reducePollResponse(pollData, attempt, maxAttempts, endpoints.contentUrl(parsed.taskId));
+            const reduced = reducePollResponse(pollData, attempt, maxAttempts, endpoints.contentUrl(parsed.taskId), parsed.taskId);
             notify({ status: reduced.status, attempt, error: reduced.error, videoUrl: reduced.videoUrl });
             if (reduced.error && reduced.done && reduced.status === VIDEO_STATUS.FAILED) throw new Error(reduced.error);
             if (reduced.done && reduced.status === VIDEO_STATUS.TIMEOUT) throw new Error(reduced.error);
@@ -2330,6 +2334,7 @@
         DEFAULT_IMAGE_QUALITY,
         parseSubmitResponse,
         reducePollResponse,
+        _timeoutMessage,
         createVideoNodeState,
         applyVideoState,
         isBusy,
@@ -2758,9 +2763,9 @@
          * WAL 预写日志：发起实际 HTTP 请求前，先将任务写入磁盘
          */
         createJob({ id, panelId, prompt, model, size, characterId }) {
-          const taskId = id || "job_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+          const taskId2 = id || "job_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
           const job = {
-            id: taskId,
+            id: taskId2,
             panelId,
             prompt,
             model: model || "sensenova-u1.5-lite",
@@ -2772,7 +2777,7 @@
             createdAt: Date.now(),
             updatedAt: Date.now()
           };
-          this.tasks.set(taskId, job);
+          this.tasks.set(taskId2, job);
           this._persist();
           this._notify(job);
           return job;
@@ -2780,8 +2785,8 @@
         /**
          * 任务状态跃迁：成功完成
          */
-        completeJob(taskId, resultUrl) {
-          const job = this.tasks.get(taskId);
+        completeJob(taskId2, resultUrl) {
+          const job = this.tasks.get(taskId2);
           if (!job) return null;
           job.status = "completed";
           job.resultUrl = resultUrl;
@@ -2793,8 +2798,8 @@
         /**
          * 任务状态跃迁：失败
          */
-        failJob(taskId, errorMsg) {
-          const job = this.tasks.get(taskId);
+        failJob(taskId2, errorMsg) {
+          const job = this.tasks.get(taskId2);
           if (!job) return null;
           job.status = "failed";
           job.error = errorMsg;
@@ -2803,8 +2808,8 @@
           this._notify(job);
           return job;
         }
-        getJob(taskId) {
-          return this.tasks.get(taskId) || null;
+        getJob(taskId2) {
+          return this.tasks.get(taskId2) || null;
         }
         getPendingJobs() {
           return Array.from(this.tasks.values()).filter((t) => t.status === "pending");
@@ -10760,6 +10765,33 @@
           } catch (_) {
           }
           BASE_URL = url;
+          try {
+            const pb = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
+            if (pb && typeof pb.setBaseURL === "function") {
+              const pending = pb.setBaseURL(url + "/v1");
+              if (pending && typeof pending.then === "function") {
+                try {
+                  if (typeof window !== "undefined") window.__WINETOKEN_BASE_URL_SYNC_PROMISE__ = pending;
+                } catch (_) {
+                }
+                pending.then((r) => {
+                  const rec = r && r.ok ? { ok: true, baseURL: r.baseURL, at: Date.now() } : { ok: false, reason: r && r.reason || "unknown", at: Date.now() };
+                  try {
+                    if (typeof window !== "undefined") window.__WINETOKEN_BASE_URL_SYNC__ = rec;
+                  } catch (_) {
+                  }
+                  if (!rec.ok && typeof console !== "undefined" && console.warn) {
+                    try {
+                      console.warn("[WineToken] \u5165\u53E3\u5207\u6362\u672A\u5199\u5165\u5BBF\u4E3B\u914D\u7F6E:", rec.reason);
+                    } catch (_) {
+                    }
+                  }
+                }).catch(() => {
+                });
+              }
+            }
+          } catch (_) {
+          }
           return key;
         }
         let BASE_URL = BASE_ENTRY_PRESETS[getBaseEntry()].origin;
@@ -11412,6 +11444,58 @@
             ]
           }
         ];
+        const BASE_AUDIO_MODELS_FALLBACK = [
+          {
+            id: "MiniMax-Speech",
+            name: "MiniMax Speech",
+            tag: "\u8BED\u97F3\u5408\u6210",
+            provider: "MiniMax",
+            vendor: "MiniMax",
+            costPerSec: 8e-4,
+            vipCostPerSec: 64e-5,
+            priceText: "\xA50.0008/\u79D2 (\u5EFA\u8BAE\u4EF7)",
+            vipPriceText: "\xA50.00064/\u79D2 (\u5EFA\u8BAE\u4EF7)",
+            unit: "\u79D2",
+            kind: "tts",
+            desc: "MiniMax Speech \u662F MiniMax \u63A8\u51FA\u7684\u9AD8\u8D28\u91CF\u6587\u5B57\u8F6C\u8BED\u97F3\u6A21\u578B\uFF0C\u9762\u5411\u6709\u58F0\u8BFB\u7269\u3001\u89C6\u9891\u914D\u97F3\u3001\u8BED\u97F3\u64AD\u62A5\u4E0E\u591A\u8BED\u79CD\u5185\u5BB9\u751F\u4EA7\u573A\u666F\u3002\u652F\u6301\u81EA\u7136\u6D41\u7545\u7684\u4E2D\u6587\u4E0E\u591A\u8BED\u8A00\u8868\u8FBE\uFF0C\u97F3\u8272\u6E05\u6670\u9971\u6EE1\u3001\u8BED\u8C03\u5BCC\u6709\u60C5\u611F\uFF0C\u53EF\u6309\u6587\u672C\u4E3B\u8BED\u8A00\u81EA\u52A8\u9002\u914D\u53D1\u97F3\uFF0C\u5E76\u5141\u8BB8\u6307\u5B9A\u97F3\u8272\u8F93\u51FA\u3002\u5355\u6B21\u8F93\u5165\u4E0A\u9650 600 \u5B57\uFF0C\u9002\u5408\u77ED\u53E5\u64AD\u62A5\u4E0E\u957F\u7BC7\u5206\u6BB5\u5408\u6210\uFF1B\u8F93\u51FA\u4E3A\u6807\u51C6\u97F3\u9891\u6587\u4EF6\uFF0C\u53EF\u76F4\u63A5\u7528\u4E8E\u540E\u671F\u526A\u8F91\u3001\u5B57\u5E55\u5BF9\u9F50\u4E0E\u6210\u54C1\u5C01\u88C5\uFF0C\u5728\u521B\u4F5C\u5DE5\u574A\u97F3\u9891\u533A\u5373\u53EF\u63D0\u4EA4\u5E76\u8BD5\u542C\uFF0C\u4FBF\u4E8E\u5FEB\u901F\u6BD4\u8F83\u4E0D\u540C\u97F3\u8272\u4E0E\u8BED\u901F\u6548\u679C\u3002"
+          },
+          {
+            id: "MiniMax-Transcribe",
+            name: "MiniMax Transcribe",
+            tag: "\u8BED\u97F3\u8F6C\u5199",
+            provider: "MiniMax",
+            vendor: "MiniMax",
+            costPerSec: 4e-4,
+            vipCostPerSec: 32e-5,
+            priceText: "\xA50.0004/\u79D2 (\u5EFA\u8BAE\u4EF7)",
+            vipPriceText: "\xA50.00032/\u79D2 (\u5EFA\u8BAE\u4EF7)",
+            unit: "\u79D2",
+            kind: "stt",
+            desc: "MiniMax Transcribe \u662F MiniMax \u63A8\u51FA\u7684\u8BED\u97F3\u8F6C\u6587\u5B57\u6A21\u578B\uFF0C\u9762\u5411\u4F1A\u8BAE\u7EAA\u8981\u3001\u8BBF\u8C08\u6574\u7406\u3001\u5B57\u5E55\u751F\u6210\u4E0E\u97F3\u89C6\u9891\u5185\u5BB9\u68C0\u7D22\u573A\u666F\u3002\u652F\u6301\u4E2D\u6587\u4E0E\u591A\u8BED\u8A00\u8BED\u97F3\u8BC6\u522B\uFF0C\u5BF9\u5E38\u89C1\u566A\u58F0\u3001\u53E3\u97F3\u4E0E\u8BED\u901F\u53D8\u5316\u6709\u8F83\u597D\u9C81\u68D2\u6027\uFF0C\u53EF\u8F93\u51FA\u5E26\u65F6\u95F4\u6233\u7684\u6587\u672C\u7ED3\u679C\uFF0C\u4FBF\u4E8E\u540E\u7EED\u6821\u5BF9\u4E0E\u5206\u6BB5\u3002\u63A5\u53D7\u6807\u51C6\u97F3\u9891\u6587\u4EF6\u4E0A\u4F20\uFF0C\u8BC6\u522B\u540E\u4EE5\u7ED3\u6784\u5316\u6587\u672C\u8FD4\u56DE\uFF0C\u9002\u5408\u4E0E\u521B\u4F5C\u5DE5\u574A\u7684\u5B57\u5E55\u3001\u6587\u6848\u548C\u7D20\u6750\u7BA1\u7406\u6D41\u7A0B\u8854\u63A5\uFF1B\u5BF9\u957F\u97F3\u9891\u5EFA\u8BAE\u5148\u6309\u8BED\u4E49\u5207\u7247\u518D\u9010\u6BB5\u8F6C\u5199\uFF0C\u4EE5\u63D0\u5347\u51C6\u786E\u7387\u4E0E\u53EF\u8BFB\u6027\u3002"
+          }
+        ];
+        function normalizeAudioModel(raw) {
+          if (!raw || typeof raw !== "object") return null;
+          const id = String(raw.id || "").trim();
+          if (!id) return null;
+          const costSec = Number(raw.costPerSec != null ? raw.costPerSec : raw.pricePerSecond) || 0;
+          const vipCostSec = Number(raw.vipCostPerSec != null ? raw.vipCostPerSec : raw.vipPricePerSecond) || 0;
+          return {
+            id,
+            name: String(raw.name || id),
+            tag: String(raw.tag || ""),
+            provider: String(raw.provider || ""),
+            vendor: String(raw.vendor || raw.provider || ""),
+            kind: String(raw.kind || ""),
+            desc: String(raw.desc || ""),
+            costPerSec: costSec,
+            vipCostPerSec: vipCostSec,
+            priceText: String(raw.priceText || (costSec ? `\xA5${costSec}/\u79D2` : "")),
+            vipPriceText: String(raw.vipPriceText || (vipCostSec ? `\xA5${vipCostSec}/\u79D2` : "")),
+            unit: "\u79D2",
+            enabled: raw.enabled !== false
+          };
+        }
         function normalizeImageModel(raw) {
           if (!raw) return null;
           const isSquare = (s) => s.startsWith("1024x1024") || s.startsWith("512x512") || s.startsWith("2048x2048");
@@ -11528,6 +11612,7 @@
               this._data = {
                 imageModels: cached.imageModels.map(normalizeImageModel).filter(Boolean),
                 videoModels: cached.videoModels.map(normalizeVideoModel).filter(Boolean),
+                audioModels: Array.isArray(cached.audioModels) ? cached.audioModels.map(normalizeAudioModel).filter(Boolean) : BASE_AUDIO_MODELS_FALLBACK,
                 chatModels: Array.isArray(cached.chatModels) ? cached.chatModels : [],
                 updatedAt: cached.updatedAt || 0
               };
@@ -11535,6 +11620,7 @@
               this._data = {
                 imageModels: BASE_IMAGE_MODELS_FALLBACK,
                 videoModels: BASE_VIDEO_MODELS_FALLBACK,
+                audioModels: BASE_AUDIO_MODELS_FALLBACK,
                 chatModels: [],
                 updatedAt: 0
               };
@@ -11554,6 +11640,7 @@
             return {
               imageModels: this._usable(d.imageModels),
               videoModels: this._usable(d.videoModels),
+              audioModels: this._usable(d.audioModels),
               chatModels: Array.isArray(d.chatModels) ? d.chatModels : [],
               updatedAt: d.updatedAt || 0
             };
@@ -11564,11 +11651,15 @@
           getVideoModels() {
             return this.getSnapshot().videoModels;
           },
+          getAudioModels() {
+            return this.getSnapshot().audioModels;
+          },
           getChatModels() {
             const imgIds = new Set((this._data?.imageModels || []).map((m) => m.id));
             const vidIds = new Set((this._data?.videoModels || []).map((m) => m.id));
+            const audioIds = new Set((this._data?.audioModels || []).map((m) => m.id));
             return (this.getSnapshot().chatModels || []).filter(
-              (m) => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id)
+              (m) => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id) && !audioIds.has(m.id)
             );
           },
           getFreeImageModel() {
@@ -11603,15 +11694,19 @@
                 if (json && json.ok) {
                   const nextImg = (json.imageModels || []).map(normalizeImageModel).filter(Boolean);
                   const nextVid = (json.videoModels || []).map(normalizeVideoModel).filter(Boolean);
+                  const nextAudio = (json.audioModels || []).map(normalizeAudioModel).filter(Boolean);
                   const nextChat = Array.isArray(json.chatModels) ? json.chatModels : [];
                   if (nextImg.length > 0 || nextVid.length > 0) {
                     const usableImg = nextImg.filter((m) => m.enabled !== false);
                     const usableVid = nextVid.filter((m) => m.enabled !== false);
                     const finalImg = usableImg.length > 0 ? usableImg : BASE_IMAGE_MODELS_FALLBACK;
                     const finalVid = usableVid.length > 0 ? usableVid : BASE_VIDEO_MODELS_FALLBACK;
+                    const usableAudio = nextAudio.filter((m) => m.enabled !== false);
+                    const finalAudio = usableAudio.length > 0 ? usableAudio : BASE_AUDIO_MODELS_FALLBACK;
                     this._data = {
                       imageModels: finalImg,
                       videoModels: finalVid,
+                      audioModels: finalAudio,
                       chatModels: nextChat,
                       updatedAt: json.updatedAt || Date.now()
                     };
@@ -20064,9 +20159,9 @@ ${script}` }
                       const submitData = await submitRes.json();
                       let finalVideoUrl = submitData.url || submitData.data && submitData.data[0] && submitData.data[0].url;
                       if (!finalVideoUrl) {
-                        const taskId = submitData.task_id || submitData.id || submitData.data && submitData.data.id;
-                        if (!taskId) throw new Error("\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5");
-                        const pollUrl = endpoints.pollUrl(taskId);
+                        const taskId2 = submitData.task_id || submitData.id || submitData.data && submitData.data.id;
+                        if (!taskId2) throw new Error("\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5");
+                        const pollUrl = endpoints.pollUrl(taskId2);
                         const maxAttempts = 100;
                         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
                           setStatusMsg(`\u89C6\u9891\u6B63\u5728\u52A0\u901F\u6E32\u67D3\u4E2D (${attempt * 3}\u79D2 / \u6700\u957F300\u79D2)...`);
@@ -20081,7 +20176,7 @@ ${script}` }
                             if (status === "succeeded" || status === "success" || status === "completed") {
                               finalVideoUrl = pollData.url || pollData.data && pollData.data[0] && pollData.data[0].url || pollData.output && pollData.output.url;
                               if (!finalVideoUrl && endpoints.contentUrl) {
-                                const contentRes = await fetch(endpoints.contentUrl(taskId), {
+                                const contentRes = await fetch(endpoints.contentUrl(taskId2), {
                                   headers: { "Authorization": `Bearer ${key}` }
                                 });
                                 if (contentRes.ok) {
@@ -20108,7 +20203,7 @@ ${script}` }
                         }
                       }
                       if (!finalVideoUrl) {
-                        throw new Error("\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u8F6E\u8BE2\u8D85\u65F6\uFF0C\u7A0D\u540E\u53EF\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u4E2D\u6838\u5BF9");
+                        throw new Error(`\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${taskId}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08300 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u670D\u52A1\u7AEF\u6309\u5931\u8D25\u539F\u8DEF\u9000\u6B3E\uFF0C\u8BF7\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u6309\u4EFB\u52A1\u53F7\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u63D0\u4EA4`);
                       }
                       const videoItem = createStudioHistoryItem({
                         url: finalVideoUrl,
@@ -22171,6 +22266,20 @@ ${script}` }
                           }
                         );
                       };
+                      const WRITER_LOCK_RETRIES = 2;
+                      const WRITER_LOCK_BACKOFF_MS = 120;
+                      let settingsWriteTail = Promise.resolve();
+                      const enqueueSettingsWrite = (task) => {
+                        const run = settingsWriteTail.then(task, task);
+                        settingsWriteTail = run.catch(() => {
+                        });
+                        return run;
+                      };
+                      const isWriterLockTimeout = (res) => {
+                        const err = res && (res.error || res);
+                        const raw = String(err && (err.message || err.reason || err.code) || err || "").toLowerCase();
+                        return /writer lock|timed out waiting|lock.*timeout|timeout.*lock|package\.json\.lock|lockfile/.test(raw);
+                      };
                       const credsSet = async (ref, value) => {
                         const creds = resolveCredentials();
                         if (!creds || typeof creds.set !== "function") throw new Error("credentials.set unavailable");
@@ -22278,27 +22387,55 @@ ${script}` }
                         return code === "revision-conflict" || code === "CONFLICT" || /conflict|revision|stale/i.test(summarizeError(err));
                       };
                       const writeAuth = async (settings, ops, expect) => {
-                        const before = await readLlmPiAi(settings);
-                        const provider = providerOf(before);
-                        if (!provider) return { ok: false, reason: "no-winetoken-provider" };
-                        let res = await settings.mutate("llm-pi-ai", ops, before && before.revision);
-                        if (!res.ok && isRevisionConflict(res)) {
-                          const retry = await readLlmPiAi(settings);
-                          res = await settings.mutate("llm-pi-ai", ops, retry && retry.revision);
-                          if (!res.ok && isRevisionConflict(res)) {
-                            return { ok: false, reason: "revision-conflict", message: summarizeError(res && res.error) };
-                          }
+                        const runOnce = async () => {
+                          const before = await readLlmPiAi(settings);
+                          const provider = providerOf(before);
+                          if (!provider) return { ok: false, reason: "no-winetoken-provider" };
+                          return enqueueSettingsWrite(async () => {
+                            let res = await settings.mutate("llm-pi-ai", ops, before && before.revision);
+                            if (!res.ok && isRevisionConflict(res)) {
+                              const fresh = await readLlmPiAi(settings);
+                              res = await settings.mutate("llm-pi-ai", ops, fresh && fresh.revision);
+                              if (!res.ok && isRevisionConflict(res)) {
+                                return { ok: false, reason: "revision-conflict", message: summarizeError(res && res.error) };
+                              }
+                            }
+                            if (!res.ok) {
+                              const retryable = isWriterLockTimeout(res);
+                              return {
+                                ok: false,
+                                reason: retryable ? "writer-lock-timeout" : "settings-rejected",
+                                message: summarizeError(res && res.error),
+                                retryable
+                              };
+                            }
+                            const view = viewOf(res) || await readLlmPiAi(settings);
+                            const got = providerOf(view);
+                            if (!got) return { ok: false, reason: "readback-mismatch" };
+                            if (expect) {
+                              if (Object.prototype.hasOwnProperty.call(expect, "apiKeyEnv") && (!Object.prototype.hasOwnProperty.call(got, "apiKeyEnv") || String(got.apiKeyEnv || "") !== String(expect.apiKeyEnv || ""))) {
+                                return { ok: false, reason: "readback-mismatch" };
+                              }
+                              for (const k of Object.keys(expect)) {
+                                if (k === "apiKeyEnv") continue;
+                                const actual = got[k] == null ? "" : String(got[k]);
+                                if (actual !== String(expect[k] == null ? "" : expect[k])) {
+                                  return { ok: false, reason: "readback-mismatch" };
+                                }
+                              }
+                            }
+                            return { ok: true, before, revision: view && view.revision, provider: got };
+                          });
+                        };
+                        let result = await runOnce();
+                        for (let i = 0; i < WRITER_LOCK_RETRIES && result && result.retryable; i++) {
+                          await new Promise((resolve) => setTimeout(resolve, WRITER_LOCK_BACKOFF_MS * (i + 1)));
+                          result = await runOnce();
                         }
-                        if (!res.ok) return { ok: false, reason: "settings-rejected", message: summarizeError(res && res.error) };
-                        const view = viewOf(res) || await readLlmPiAi(settings);
-                        const got = providerOf(view);
-                        if (!got) return { ok: false, reason: "readback-mismatch" };
-                        if (expect) {
-                          if (String(got.apiKey || "") !== expect.apiKey || !Object.prototype.hasOwnProperty.call(got, "apiKeyEnv") || String(got.apiKeyEnv) !== expect.apiKeyEnv) {
-                            return { ok: false, reason: "readback-mismatch" };
-                          }
+                        if (result && result.reason === "writer-lock-timeout") {
+                          return { ok: false, reason: "writer-lock-timeout", message: result.message, recovered: false };
                         }
-                        return { ok: true, before, revision: view && view.revision, provider: got };
+                        return result;
                       };
                       window.__winetoken_provider_config_bridge = {
                         async setApiKey(key) {
@@ -22354,6 +22491,41 @@ ${script}` }
                                 return { ok: false, reason: r && r.reason || "settings-rejected", message: r && r.message };
                               }
                               return { ok: true, reason: "ok", channel: "settings", settingsRevision: r.revision };
+                            } catch (e) {
+                              return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
+                            }
+                          } catch (e) {
+                            return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
+                          }
+                        },
+                        // dshlock-20261213：入口切换真实落地通道。只写 providers.winetoken.baseURL，
+                        // 不碰任何其他供应商字段；与 key 写共用单飞队列与锁超时恢复。
+                        async setBaseURL(url) {
+                          try {
+                            const normalized = String(url || "").trim().replace(/\/+$/, "");
+                            if (!/^https?:\/\//i.test(normalized)) return { ok: false, reason: "invalid-base-url" };
+                            if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
+                            const settings = resolveSettings();
+                            if (!settings || typeof settings.mutate !== "function") {
+                              return { ok: false, reason: "no-settings" };
+                            }
+                            const ops = [
+                              { op: "set", path: ["providers", "winetoken", "baseURL"], value: normalized }
+                            ];
+                            const expect = { baseURL: normalized };
+                            try {
+                              const r = await withTimeout(syncSettingsKey(settings, ops, expect), SETTINGS_SYNC_TIMEOUT_MS);
+                              if (r && r.__timeout) return { ok: false, reason: "settings-timeout" };
+                              if (!r || !r.ok) {
+                                return { ok: false, reason: r && r.reason || "settings-rejected", message: r && r.message };
+                              }
+                              return {
+                                ok: true,
+                                reason: "ok",
+                                channel: "settings",
+                                settingsRevision: r.revision,
+                                baseURL: normalized
+                              };
                             } catch (e) {
                               return { ok: false, reason: "settings-rejected", message: summarizeError(e) };
                             }
@@ -22438,7 +22610,15 @@ ${script}` }
                             settingsMutate,
                             credentials,
                             credentialsMethods,
-                            applyCount
+                            applyCount,
+                            baseURLSync: (() => {
+                              try {
+                                const rec = typeof window !== "undefined" && window.__WINETOKEN_BASE_URL_SYNC__ || null;
+                                return rec ? { ok: Boolean(rec.ok), reason: rec.ok ? "" : String(rec.reason || "") } : null;
+                              } catch (_) {
+                                return null;
+                              }
+                            })()
                           };
                         }
                       };
