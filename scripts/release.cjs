@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.54 发版：打 shipping tarball -> 算 SHA-256 -> 产 checksums.txt ->
+ * v2.5.55 发版：打 shipping tarball -> 算 SHA-256 -> 产 checksums.txt ->
  * 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  */
@@ -100,16 +100,13 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - 分组折扣同步（VIP 95折 / SVIP+Super 9折）+ DSH 0.3.0 止血 + 可信一键更新 + 音频模型下架`;
+  const releaseTitle = `Release ${version} - DSH 0.3.0 Phase A 保命适配 + 创作工坊内嵌无限画布`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- 分组折扣同步：VIP 95 折、SVIP / Super 9 折；生图 / 视频价格显示与离线兜底价全部按新折扣刷新，实际扣费以服务端为准
-- 兼容性止血：engines.dsh 收紧为 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列（含 rc.1）自动安装；0.3.0 适配中，暂勿升级宿主
-- 可信一键更新：开机 + 每 4 小时只读检查新版本，胶囊出现「新」徽标与居中弹窗（版本号 / 更新摘要 / [立即更新][稍后][忽略本版本]）。仅用户点击后下载 Release 包与 checksums.txt，SHA-256 校验通过且逐文件备份后才增量安装，失败自动回滚；完成后请重载窗口生效。v2.5.54 本身仍需手动安装一次，弹窗从下一版起生效
-- openpangu-2.1-pro（华为 openPangu）离线基线维持 512K 上下文 / 384K 输出，本单不动模型阵容
-- 音频模型不再在插件内展示（生图 / 生视频 / 对话照常；API 调用不受影响）
-- 视频生成历史可找回：提交成功即落一条「生成中 + 任务号」记录，轮询超时不删记录，创作工坊历史自动续查服务端并回填成片链接；超时后仍可按任务号找回，请勿重复提交
-- 发布安全：新增 tarball 与 checksums.txt 两个 Release asset，供更新器校验安装；不下载或执行远程 JS
+- DSH 0.3.0 Phase A 保命适配：新增双版本兼容适配层，特性探测优先（0.2.x 不回归）。模型条目按 0.3.0 PiAiModelProfile 字段归一，付费铁律 systemPrompt 与工具注册解耦，并加工具侧服务端二次硬校验（未确认不执行付费调用），Key 可存可读且带本地兜底
+- 创作工坊内嵌无限画布：入口默认内嵌 https://canvas.winetoken.asia，自动注入站内 Key 与 baseUrl（优先 postMessage 一次性 nonce 握手，Key 不进 URL 明文）。加载失败降级提示+重试不白屏，旧版工坊代码保留为回退开关（默认画布）。画布数据与网页版不互通
+- 兼容性止血：engines.dsh 为 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列（含 rc.1）自动安装；0.3.0 全量适配中，暂勿升级宿主
+- 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS
 
 SHA-256: ${artifacts.sha256}
 

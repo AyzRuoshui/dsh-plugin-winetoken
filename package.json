@@ -1,6 +1,6 @@
 {
   "name": "@winetoken/dsh-plugin-winetoken",
-  "version": "2.5.54",
+  "version": "2.5.55",
   "description": "WineToken 全平台推理模型自动同步、双账轨资产监控与现代化 AI 漫剧画布创作工坊。",
   "author": "AyzRuoshui",
   "license": "MIT",
@@ -44,7 +44,7 @@
     "cleanup:patch": "node scripts/safe_uninstall.cjs",
     "build:client": "node scripts/build-client.cjs",
     "prepack": "npm run build:client",
-    "test": "node --test tests/**/*.test.js",
+    "test": "node --test --test-concurrency=4 tests/**/*.test.js",
     "update:check": "node -e \"require('./src/updater.js').checkAndUpdate({}).then(r=>console.log(JSON.stringify(r)))\"",
     "update:install": "node -e \"require('./src/updater.js').installUpdate({version:process.argv[1],nonce:'manual-'+Date.now()}).then(r=>console.log(JSON.stringify(r)))\"",
     "release": "node scripts/release.cjs"

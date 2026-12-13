@@ -2154,7 +2154,9 @@ $owner.Dispose()
   function __wtDoRegister(loader) {
     if (__wtModuleRegistered) return;
     if (!loader || typeof loader.load !== 'function') return;
-    loader.load({
+    // Phase A：0.3.x 的 load() 可能返回 Promise；同步抛错/异步拒绝都不能让插件静默阵亡。
+    try {
+    const __wtLoadResult = loader.load({
       id: '@winetoken/dsh-plugin-winetoken',
       factory(require) {
         if (typeof globalThis !== 'undefined' && globalThis && typeof require === 'function') {
@@ -2508,27 +2510,227 @@ $owner.Dispose()
           }, icons[name] || []);
         }
 
+        // 站内无限画布内嵌视图（三秋 20:38 拍板：默认替换原生创作工坊）。
+        // Key 注入优先级：postMessage + 一次性 nonce 握手（Key 不进 URL）→
+        // 仅当握手失败且用户显式开启 URL 模式时，才退回画布既有 ?baseUrl=&apiKey= 能力。
+        const HOSTED_CANVAS_ORIGIN = 'https://canvas.winetoken.asia';
+        const CANVAS_VIEW_KEY = 'winetoken-canvas';
+        const CANVAS_NONCE_KEY = '__WINETOKEN_CANVAS_NONCE__';
+        const CANVAS_URL_MODE_KEY = '__WINETOKEN_CANVAS_URL_MODE__';
+        const STUDIO_LEGACY_KEY = 'WINETOKEN_STUDIO_LEGACY';
+        function canvasUrlMode() {
+          try { return localStorage.getItem(CANVAS_URL_MODE_KEY) === '1'; } catch (_) { return false; }
+        }
+        function isLegacyStudio() {
+          try { return localStorage.getItem(STUDIO_LEGACY_KEY) === '1'; } catch (_) { return false; }
+        }
+        function newCanvasNonce() {
+          const n = 'wt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+          try { sessionStorage.setItem(CANVAS_NONCE_KEY, n); } catch (_) {}
+          return n;
+        }
+        function canvasBaseUrl() {
+          try { return String(BASE_URL || '').replace(/\/+$/, '') + '/v1'; } catch (_) { return 'https://www.winetoken.asia/v1'; }
+        }
+        function selectStudioPanel(key) {
+          try {
+            if (typeof window !== 'undefined' && typeof window.__dsh_layout_selectPanel === 'function') {
+              window.__dsh_layout_selectPanel(key);
+              return true;
+            }
+          } catch (_) {}
+          return false;
+        }
+
         // 1. 左侧边栏导航图标 (Palette 单色矢量)
-        // 创作工坊入口（名称、位置不变）：点击改为打开站内画布新标签，
-        // 不再把 main 槽切到原生 StudioPage；原生工坊代码保留不删。
+        // 创作工坊入口（名称、位置不变）：默认切到内嵌画布主视图；
+        // 宿主不支持面板选择时退回新标签打开。原生 StudioPage 代码保留不删（回退开关）。
         function StudioNavIcon({ size = 16 }) {
-          const openHostedCanvas = (event) => {
+          const openStudio = (event) => {
             try {
               if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
               if (event && typeof event.preventDefault === 'function') event.preventDefault();
             } catch (_) {}
-            try {
-              if (typeof window !== 'undefined') window.open('https://canvas.winetoken.asia', '_blank');
-            } catch (_) {}
+            if (!selectStudioPanel(CANVAS_VIEW_KEY)) {
+              try { if (typeof window !== 'undefined') window.open(HOSTED_CANVAS_ORIGIN, '_blank'); } catch (_) {}
+            }
           };
           return h('span', {
-            onClick: openHostedCanvas,
-            title: '创作工坊（打开站内画布）',
+            onClick: openStudio,
+            title: '创作工坊（站内画布）',
             style: { display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }
           }, h(Icon, { name: 'palette', size: size }));
         }
 
-        // 2. 原生账户与密钥管理中心 Popover
+        // 2. 站内画布内嵌视图（默认）。postMessage 握手注入 Key，不把 Key 写进 URL。
+        function HostedCanvasPage() {
+          const [nonce, setNonce] = React.useState('');
+          const [status, setStatus] = React.useState('loading'); // loading | ready | failed
+          const [message, setMessage] = React.useState('');
+          const [reloadSeq, setReloadSeq] = React.useState(0);
+          const iframeRef = React.useRef(null);
+          const handshakeTimer = React.useRef(null);
+          const loadTimer = React.useRef(null);
+          const injectedRef = React.useRef(false);
+
+          React.useEffect(() => {
+            if (isLegacyStudio()) return undefined;
+            const n = newCanvasNonce();
+            setNonce(n);
+            setStatus('loading');
+            setMessage('');
+            injectedRef.current = false;
+
+            const onMessage = (event) => {
+              try {
+                if (!event || event.origin !== HOSTED_CANVAS_ORIGIN) return;
+                const payload = event.data || {};
+                if (payload.type !== 'wt:ready' || payload.nonce !== n || injectedRef.current) return;
+                const frame = iframeRef.current;
+                if (!frame || !frame.contentWindow) return;
+                frame.contentWindow.postMessage({
+                  type: 'wt:config',
+                  nonce: n,
+                  baseUrl: canvasBaseUrl(),
+                  apiKey: getKey() || ''
+                }, HOSTED_CANVAS_ORIGIN);
+                injectedRef.current = true;
+                setStatus('ready');
+              } catch (_) {}
+            };
+            if (typeof window !== 'undefined' && window.addEventListener) {
+              window.addEventListener('message', onMessage);
+            }
+            // 握手 4s 无响应：按用户显式开关决定是否退到 URL 参数导入。
+            handshakeTimer.current = setTimeout(() => {
+              if (injectedRef.current) return;
+              if (canvasUrlMode()) {
+                const key = getKey() || '';
+                const url = HOSTED_CANVAS_ORIGIN + '/?baseUrl=' + encodeURIComponent(canvasBaseUrl())
+                  + '&apiKey=' + encodeURIComponent(key);
+                const frame = iframeRef.current;
+                if (frame) { try { frame.src = url; } catch (_) {} }
+                setStatus('ready');
+                setMessage('画布未响应安全握手，已用 URL 参数导入配置：密钥会出现在地址栏/访问日志中，建议用完后轮换密钥。');
+              } else {
+                setStatus('failed');
+                setMessage('画布未响应安全注入握手。请在下方开启 URL 参数导入（有密钥泄露风险）或用系统浏览器打开。');
+              }
+            }, 4000);
+            // 12s 仍未 load 视为加载失败，避免白屏。
+            loadTimer.current = setTimeout(() => {
+              if (injectedRef.current) return;
+              if (typeof document !== 'undefined' && !document.getElementById('__wt_canvas_frame__')) return;
+              setStatus('failed');
+              setMessage('画布加载超时或网络不可用，请重试。');
+            }, 12000);
+            return () => {
+              if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('message', onMessage);
+              if (handshakeTimer.current) clearTimeout(handshakeTimer.current);
+              if (loadTimer.current) clearTimeout(loadTimer.current);
+            };
+          }, [reloadSeq]);
+
+          const onFrameLoad = () => {
+            try {
+              if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                setStatus('failed');
+                setMessage('当前处于离线状态，画布无法加载，请联网后重试。');
+              }
+            } catch (_) {}
+          };
+          const onFrameError = () => {
+            setStatus('failed');
+            setMessage('画布框架加载失败，请重试或用系统浏览器打开。');
+          };
+          const retry = () => {
+            setReloadSeq((n) => n + 1);
+            setStatus('loading');
+            setMessage('');
+          };
+          const openExternal = () => {
+            try { if (typeof window !== 'undefined') window.open(HOSTED_CANVAS_ORIGIN, '_blank'); } catch (_) {}
+          };
+          const useLegacy = () => {
+            try { localStorage.setItem(STUDIO_LEGACY_KEY, '1'); } catch (_) {}
+            selectStudioPanel('winetoken-studio');
+          };
+          const toggleUrlMode = () => {
+            const next = !canvasUrlMode();
+            try { localStorage.setItem(CANVAS_URL_MODE_KEY, next ? '1' : '0'); } catch (_) {}
+            retry();
+          };
+
+          if (isLegacyStudio()) return h(StudioPage);
+
+          const src = canvasUrlMode()
+            ? HOSTED_CANVAS_ORIGIN + '/?baseUrl=' + encodeURIComponent(canvasBaseUrl())
+              + '&apiKey=' + encodeURIComponent(getKey() || '')
+            : HOSTED_CANVAS_ORIGIN + '/?wtHandshake=' + encodeURIComponent(nonce);
+
+          const bannerColor = status === 'failed' ? '#f59e0b' : (status === 'ready' ? '#22c55e' : theme.textMuted);
+          return h('div', {
+            style: {
+              display: 'flex', flexDirection: 'column', width: '100%', height: '100%',
+              background: theme.bgMain, color: theme.textPrimary, minHeight: '420px'
+            }
+          }, [
+            h('div', {
+              style: {
+                display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px',
+                borderBottom: '1px solid ' + theme.borderSubtle, flexShrink: 0
+              }
+            }, [
+              h('span', { style: { fontWeight: '600', fontSize: '13px' } }, '创作工坊 · 站内画布'),
+              h('span', { style: { fontSize: '11px', color: bannerColor } },
+                status === 'failed' ? '加载失败' : (status === 'ready' ? '已连接' : '连接中…')),
+              h('span', { style: { flex: 1 } }),
+              h('button', {
+                onClick: retry,
+                style: { fontSize: '11px', padding: '4px 8px', cursor: 'pointer', background: 'transparent', color: theme.textSecondary, border: '1px solid ' + theme.borderSubtle, borderRadius: '4px' }
+              }, '重试'),
+              h('button', {
+                onClick: openExternal,
+                style: { fontSize: '11px', padding: '4px 8px', cursor: 'pointer', background: 'transparent', color: theme.textSecondary, border: '1px solid ' + theme.borderSubtle, borderRadius: '4px' }
+              }, '系统浏览器打开'),
+              h('button', {
+                onClick: toggleUrlMode,
+                title: '开启后 Key 会进入 URL 参数，存在泄露风险',
+                style: { fontSize: '11px', padding: '4px 8px', cursor: 'pointer', background: 'transparent', color: canvasUrlMode() ? '#f59e0b' : theme.textSecondary, border: '1px solid ' + theme.borderSubtle, borderRadius: '4px' }
+              }, canvasUrlMode() ? 'URL导入：开' : 'URL导入：关'),
+              h('button', {
+                onClick: useLegacy,
+                style: { fontSize: '11px', padding: '4px 8px', cursor: 'pointer', background: 'transparent', color: theme.textSecondary, border: '1px solid ' + theme.borderSubtle, borderRadius: '4px' }
+              }, '旧版工坊')
+            ]),
+            message ? h('div', {
+              style: { fontSize: '11px', color: '#f59e0b', padding: '6px 12px', background: 'rgba(245,158,11,0.08)' }
+            }, message) : null,
+            status === 'failed'
+              ? h('div', {
+                style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', color: theme.textSecondary }
+              }, [
+                h('div', { style: { fontSize: '14px' } }, '画布暂时无法加载'),
+                h('div', { style: { fontSize: '11px' } }, '检查网络后点击“重试”，或用系统浏览器打开。'),
+                h('button', {
+                  onClick: retry,
+                  style: { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', borderRadius: '6px', border: '1px solid ' + theme.borderSubtle, background: theme.btnPrimaryBg, color: theme.btnPrimaryText }
+                }, '重新加载')
+              ])
+              : h('iframe', {
+                id: '__wt_canvas_frame__',
+                ref: iframeRef,
+                src: src,
+                title: 'WineToken 站内无限画布',
+                onLoad: onFrameLoad,
+                onError: onFrameError,
+                allow: 'clipboard-read; clipboard-write; fullscreen',
+                style: { flex: 1, width: '100%', border: 0, background: theme.bgMain }
+              })
+          ]);
+        }
+
+        // 3. 原生账户与密钥管理中心 Popover
         function WineTokenAccountPopover({ onClose, positionTop = false }) {
           const theme = useTheme();
           const isNarrowViewport = useNarrowViewport();
@@ -10075,7 +10277,19 @@ $owner.Dispose()
                       letterSpacing: '0.4px',
                       fontWeight: '500'
                     }
-                  }, 'STUDIO')
+                  }, 'STUDIO'),
+                  h('button', {
+                    onClick: () => {
+                      try { localStorage.removeItem(STUDIO_LEGACY_KEY); } catch (_) {}
+                      selectStudioPanel(CANVAS_VIEW_KEY);
+                    },
+                    title: '切换到站内画布（默认工坊）',
+                    style: {
+                      fontSize: '10px', padding: '2px 6px', cursor: 'pointer',
+                      background: 'transparent', color: theme.textSecondary,
+                      border: '1px solid ' + theme.borderSubtle, borderRadius: '4px'
+                    }
+                  }, '新版画布')
                 ])
               ]),
 
@@ -12465,6 +12679,20 @@ $owner.Dispose()
                   return result;
                 };
 
+                // Phase A Key 兜底（H4）：0.3.x 若 remote.settings 通道缺失，UI 仍可存/读 key，
+                // 但 localStorage 只保 UI 连续性；模型真正使用仍依赖宿主 settings 写入或 Node 文件镜像。
+                // 该宿主通道是否可用列入真机验收，不以本地兜底冒充成功。
+                const KEY_FALLBACK_STORE = '__WINETOKEN_KEY_FALLBACK__';
+                const keyFallbackSet = (key) => {
+                  try { localStorage.setItem(KEY_FALLBACK_STORE, String(key || '')); return true; } catch (_) { return false; }
+                };
+                const keyFallbackGet = () => {
+                  try { return localStorage.getItem(KEY_FALLBACK_STORE) || ''; } catch (_) { return ''; }
+                };
+                const keyFallbackClear = () => {
+                  try { localStorage.removeItem(KEY_FALLBACK_STORE); } catch (_) {}
+                };
+
                 window.__winetoken_provider_config_bridge = {
                   async setApiKey(key) {
                     try {
@@ -12473,7 +12701,13 @@ $owner.Dispose()
                       if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
                       const settings = resolveSettings();
                       if (!settings || typeof settings.mutate !== 'function') {
-                        return { ok: false, reason: 'no-settings' };
+                        const localSaved = keyFallbackSet(trimmed);
+                        return {
+                          ok: false,
+                          reason: 'no-settings',
+                          channel: localSaved ? 'local-fallback' : 'none',
+                          message: '宿主鉴权通道不可用，key 已存本地；模型使用前须在真机确认宿主通道写入。'
+                        };
                       }
 
                       // v2.5.41 主通道：同一次 mutate 写 apiKey 字面值 + apiKeyEnv 指针（顺序固定）。
@@ -12506,7 +12740,8 @@ $owner.Dispose()
                       if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
                       const settings = resolveSettings();
                       if (!settings || typeof settings.mutate !== 'function') {
-                        return { ok: false, reason: 'no-settings' };
+                        keyFallbackClear();
+                        return { ok: false, reason: 'no-settings', channel: 'local-fallback' };
                       }
 
                       // v2.5.41：ops 写 apiKey:'' 且保留 apiKeyEnv；Node 镜像见空串删 file ref。
@@ -12567,7 +12802,12 @@ $owner.Dispose()
                   async readHostKey() {
                     if (!resolveRemote()) return { status: 'no-remote-namespace' };
                     const settings = resolveSettings();
-                    if (!settings) return { status: 'no-settings' };
+                    if (!settings) {
+                      const local = keyFallbackGet();
+                      return local
+                        ? { status: 'ok', found: true, hasApiKeyEnv: false, apiKey: local, channel: 'local-fallback', localOnly: true }
+                        : { status: 'no-settings' };
+                    }
 
                     // 主状态来自 settings / Node 镜像（800ms 硬上限）。
                     let view;
@@ -12661,9 +12901,26 @@ $owner.Dispose()
             }
 
             // v2.5.37：双 apply 时按 (slot name, id) 去重；无 ctx.slots 的那次 apply 自然跳过注册。
+            // Phase A：0.3.x 插槽名/DOM 层级可能变化，逐槽 try/catch 隔离——
+            // 一个插槽失败不能拖垮其余两个（H5 最小可用）。
             if (ctx && ctx.slots && typeof ctx.slots.inject === 'function') {
+              const safeSlotInject = (slotName, factory) => {
+                try {
+                  const result = ctx.slots.inject(slotName, factory);
+                  if (result && typeof result.then === 'function') {
+                    result.catch((err) => {
+                      try { console.warn('[WineToken] 插槽异步挂载失败:', slotName, err && err.message); } catch (_) {}
+                    });
+                  }
+                  return result;
+                } catch (err) {
+                  try { console.warn('[WineToken] 插槽挂载跳过:', slotName, err && err.message); } catch (_) {}
+                  return null;
+                }
+              };
+
               // 1. 状态栏余额与账户中心
-              ctx.slots.inject('conversation.composer.dock', function* () {
+              safeSlotInject('conversation.composer.dock', function* () {
                 if (!claimSlot('conversation.composer.dock', 'winetoken-balance')) return;
                 yield ctx.slots.register({
                   name: 'conversation.composer.dock',
@@ -12673,7 +12930,7 @@ $owner.Dispose()
               });
 
               // 2. 方案 A：左侧导航栏项 (紧跟在自动化任务 order: 10 的下方)
-              ctx.slots.inject('sidebar.panellist', () => {
+              safeSlotInject('sidebar.panellist', () => {
                 if (!claimSlot('sidebar.panellist', 'winetoken-studio')) return;
                 return ctx.slots.register({
                   name: 'sidebar.panellist',
@@ -12683,19 +12940,38 @@ $owner.Dispose()
                 }, StudioNavIcon);
               });
 
-              // 3. 注册主视图工作台
-              ctx.slots.inject('main', function* () {
+              // 3. 注册主视图工作台（原生工坊保留，供回退开关使用）
+              safeSlotInject('main', function* () {
                 if (!claimSlot('main', 'winetoken-studio')) return;
                 yield ctx.slots.register({
                   name: 'main',
                   key: 'winetoken-studio'
                 }, StudioPage);
               });
+
+              // 4. 站内画布主视图（默认工坊）：Key 走 postMessage 握手，不进 URL
+              safeSlotInject('main', function* () {
+                if (!claimSlot('main', CANVAS_VIEW_KEY)) return;
+                yield ctx.slots.register({
+                  name: 'main',
+                  key: CANVAS_VIEW_KEY
+                }, HostedCanvasPage);
+              });
             }
           }
         };
       }
     });
+    if (__wtLoadResult && typeof __wtLoadResult.catch === 'function') {
+      __wtLoadResult.catch((err) => {
+        try { console.warn('[WineToken] 模块注册被宿主拒绝:', err && err.message); } catch (_) {}
+        try { if (typeof window !== 'undefined') window.__WINETOKEN_CLIENT_MODULE_STATE__ = 'load-rejected'; } catch (_) {}
+      });
+    }
+    } catch (loadErr) {
+      try { console.warn('[WineToken] 模块注册同步失败:', loadErr && loadErr.message); } catch (_) {}
+      try { if (typeof window !== 'undefined') window.__WINETOKEN_CLIENT_MODULE_STATE__ = 'load-threw'; } catch (_) {}
+    }
     __wtModuleRegistered = true;
     __wtMarkState('registered');
     __wtTeardown();

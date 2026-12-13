@@ -15,6 +15,13 @@ const {
 const { buildPendingVideoItem } = require('./video-history.js');
 const { resolveApiKey, getResolvedBaseUrl } = require('./credentials.js');
 const { resolveVideoEndpoints, extractApiErrorMessage, readResponseErrorMessage } = require('./canvas-video.js');
+// Phase A 双版本兼容层：特性探测 + 付费铁律双保险（0.2.x 行为不变）
+const {
+  detectHostMode,
+  injectSystemPromptSection,
+  enforcePaidToolGuard,
+  combineDisposers
+} = require('./host-compat.js');
 
 // 对标 infinite-canvas 的本地 Canvas Agent: 宿主侧画布状态桥 (磁盘工程文件为唯一权威)
 // 可选加载，模块缺失时画布工具自动禁用，绝不拖垮既有生图/生视频工具注册
@@ -450,11 +457,65 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
  * 注册 WineToken 大模型工具体系
  */
 function registerWineTokenTools(ctx) {
+  // Phase A：先做一次特性探测，后续所有适配只读这个结果（特性优先、版本兜底）。
+  const detected = detectHostMode(ctx);
+  const disposers = [];
+  let policyInjected = false;
+
+  // H3 双保险之一：付费铁律 section 与工具注册彻底解耦，无条件最先注入。
+  // 历史缺陷：旧实现把 section 写在 registerHandler 内部，0.3.0 工具注册路径一旦失败，
+  // 铁律就不会送达模型，等于裸奔。此处独立注入，不受 register 成败影响。
+  const paidPolicyText = () => `
+## WineToken 创作工坊·高能多模态工具调用与付费资产保护铁律 (STRICT TOOL USE & ASSET PROTECTION POLICY)
+
+你已接入 WineToken 创作工坊的专业级图像生成 (winetoken_generate_image) 与视频生成 (winetoken_generate_video) 工具，
+以及漫剧画布协作工具 (winetoken_canvas_get_storyboard 只读 / winetoken_canvas_add_panel 写入不扣费 / winetoken_canvas_generate 付费入队)。
+[资产警示] **最高资产警示**：每次调用生图/生视频工具均会直接扣除用户的真实钱包资产或高价值会员限时配额，属于**不可逆的高耗付费操作**！为坚决杜绝未经允许扣费与模型无节制滥调，你必须严格无条件遵守以下铁律：
+
+### 1. 严格执行二阶段确认协议（未获明确授权，绝对严禁擅自调用）
+- **第一阶段（画面构思与授权征询）**：当用户在对话中提到想画图、构思海报、想要配图或探讨视觉设计时，**严禁直接触发生成工具**！你必须先在回复中为用户规划画面构思（包含艺术风格、画面主体、镜头光影、尺寸比例等），并明确征求用户同意（例如：“生图属于付费操作，若您认可上述构思请回复‘确认生成’，我将为您正式制作”）。
+- **第二阶段（单次授权调用）**：**只有当用户在对话中给出了极其明确的授权指令**（例如明确说：“确认生成”、“开始画吧”、“立即出图”、“同意制作”等肯定句）时，你才可以调用对应工具。
+
+### 2. 严禁批量并发与单次限量铁律（绝对防暴走）
+- **确认标志（confirmed）**：获得上述明确授权后，调用生图/生视频/画布生成付费工具时必须同时传入参数 \`confirmed: true\`；未获授权或仅凭模糊语气时不得传 true。宿主会在服务端强制校验该标志，未确认的付费调用会被直接拦截、不会发包。
+- **单轮严格限调 1 次**：在任何单次模型回复中，**绝对禁止发起多个并行的工具调用**！严禁一次性触发多次生图或视频调用！
+- **单次最多生成 1 张**：生图工具的 count 参数必须始终为 1。严禁一次批量生成多张！若用户需要多种方案，必须一张生成完毕并经用户再次审阅满意后，逐轮按需生成。
+- **严禁擅自追加衍生作品**：严禁在生成一张后自作主张连续生成多角度或变体画面。
+
+### 3. 直接调用的唯一例外
+- 仅当用户在**最初的提问中明确且强烈地发出了免确认出图指令**（例如：“立刻帮我画一张赛博朋克猫咪壁纸，无需向我确认，马上出图”），你才可直接调用。即使在此例外下，**也必须坚守单轮仅调 1 次、单次仅出 1 张的铁律**！
+- **画布生成工具 (winetoken_canvas_generate)**：仅把任务排入本地 WAL 队列，真实扣费由画布前端执行；同样必须遵守「单轮仅 1 次、先征询授权再调用」。切勿连续入队多个任务。
+- **画布写入工具 (winetoken_canvas_add_panel)**：不扣费但会修改用户工程文件，仍须用户明确同意后才能调用。
+- **画布读取工具 (winetoken_canvas_get_storyboard)**：只读、零费用，可随时调用以感知画布内容。
+
+### 4. 禁止绕过工具直调 API
+- 生视频必须经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式；**严禁**用 shell/curl 或自行拼 HTTP 请求直调视频 API。工具不可用时按工具 description 中的"调用契约"执行，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。直调时注意端点分工：MiniMax 走 \`/v1/videos\`，\`/v1/videos/generations\` 只接 grok/omni，在错端点收到 not served 是走错门、不是站方未接视频通道。
+`;
+
+  function ensurePolicy() {
+    if (policyInjected) return;
+    if (!ctx || !ctx.systemPrompt || typeof ctx.systemPrompt.section !== 'function') return;
+    policyInjected = true;
+    disposers.push(injectSystemPromptSection(ctx, detected, paidPolicyText));
+  }
+  // 无条件先尝试注入：0.3.x 下即便工具注册失败，铁律仍送达模型。
+  ensurePolicy();
+
   const registerHandler = (toolsService) => {
     if (!toolsService || typeof toolsService.register !== 'function') return;
 
+    // 单个工具注册失败不应拖垮其余 4 个工具（0.3.0 注册表校验更严）。
+    const safeRegister = (tool) => {
+      try {
+        const dispose = toolsService.register(tool);
+        if (typeof dispose === 'function') disposers.push(dispose);
+      } catch (err) {
+        console.warn('[WineToken Plugin] 工具注册失败:', tool && tool.name, err && err.message);
+      }
+    };
+
     // 1. 注册生图技能工具
-    toolsService.register({
+    safeRegister({
       name: 'winetoken_generate_image',
       label: 'WineToken 创作工坊·AI绘图',
       category: 'creative',
@@ -492,6 +553,11 @@ function registerWineTokenTools(ctx) {
             type: 'string',
             enum: ['1K', '2K', '4K', 'low', 'medium', 'high'],
             description: '图片画质档位；Nano Banana 将 2K/medium 映射为 medium、4K/high 映射为 high。'
+          },
+          confirmed: {
+            type: 'boolean',
+            description: '用户已明确授权本次付费生成的确认标志。未获得用户“确认生成/同意制作”等明确授权前不得传 true；0.3.x 宿主会在服务端强制校验该标志。',
+            default: false
           }
         },
         required: ['prompt']
@@ -538,6 +604,9 @@ function registerWineTokenTools(ctx) {
         }
 
         const baseUrl = getBaseUrl();
+        // H3 双保险之二：0.3.x 提示词层可能失效，服务端硬闸门兜底（未确认不发包）
+        const guard = enforcePaidToolGuard({ toolName: 'winetoken_generate_image', args, detected });
+        if (!guard.ok) return { success: false, status: guard.status, error: guard.error };
         const model = args.model || resolveDefaultImageModel();
         const prompt = args.prompt || '';
         const size = args.size || '1024x1024';
@@ -599,7 +668,7 @@ function registerWineTokenTools(ctx) {
     });
 
     // 2. 注册生视频技能工具
-    toolsService.register({
+    safeRegister({
       name: 'winetoken_generate_video',
       label: 'WineToken 创作工坊·AI视频生成',
       category: 'creative',
@@ -651,6 +720,11 @@ function registerWineTokenTools(ctx) {
             type: 'string',
             enum: ['16:9', '9:16', '1:1', '4:3', '3:4'],
             description: '视频画幅比例；Grok Imagine 使用 aspect_ratio，其他模型仍按各自协议传递画幅。'
+          },
+          confirmed: {
+            type: 'boolean',
+            description: '用户已明确授权本次付费视频生成的确认标志。未获用户“同意制作/立即出图”等明确授权前不得传 true；0.3.x 宿主会在服务端强制校验。',
+            default: false
           }
         },
         required: ['prompt']
@@ -694,6 +768,9 @@ function registerWineTokenTools(ctx) {
         }
 
         const baseUrl = getBaseUrl();
+        // H3 双保险之二：0.3.x 提示词层可能失效，服务端硬闸门兜底（未确认不发包）
+        const guard = enforcePaidToolGuard({ toolName: 'winetoken_generate_video', args, detected });
+        if (!guard.ok) return { success: false, status: guard.status, error: guard.error };
         const model = args.model || 'MiniMax-H3';
         const prompt = args.prompt || '';
         const duration = Number(args.seconds || args.duration) || 5;
@@ -784,7 +861,7 @@ function registerWineTokenTools(ctx) {
 
     if (canvasBridge) {
       // 3.1 只读: 感知当前故事板 (safe，不触发付费熔断器)
-      toolsService.register({
+      safeRegister({
         name: 'winetoken_canvas_get_storyboard',
         label: 'WineToken 漫剧画布·读取故事板',
         category: 'canvas',
@@ -830,7 +907,7 @@ function registerWineTokenTools(ctx) {
       });
 
       // 3.2 写入: 追加分镜 (写工程但不扣费，仍需人工确认防误改)
-      toolsService.register({
+      safeRegister({
         name: 'winetoken_canvas_add_panel',
         label: 'WineToken 漫剧画布·追加分镜',
         category: 'canvas',
@@ -880,7 +957,7 @@ function registerWineTokenTools(ctx) {
       });
 
       // 3.3 生成入队: 只写 WAL 存根，绝不宿主直发付费请求 (杜绝双花)
-      toolsService.register({
+      safeRegister({
         name: 'winetoken_canvas_generate',
         label: 'WineToken 漫剧画布·排队生成',
         category: 'canvas',
@@ -892,7 +969,8 @@ function registerWineTokenTools(ctx) {
             panelId: { type: 'string', description: '目标分镜 id (可先用 get_storyboard 查询)' },
             prompt: { type: 'string', description: '覆盖提示词 (可选，留空则用分镜现有提示词)' },
             kind: { type: 'string', enum: ['image', 'video'], description: '生成类型，默认 image', default: 'image' },
-            model: { type: 'string', description: '模型 id (可选，留空用画布当前模型)' }
+            model: { type: 'string', description: '模型 id (可选，留空用画布当前模型)' },
+            confirmed: { type: 'boolean', description: '用户已明确授权本次付费入队的确认标志；未获授权不得传 true，0.3.x 宿主服务端强制校验。', default: false }
           },
           required: ['panelId']
         },
@@ -912,6 +990,9 @@ function registerWineTokenTools(ctx) {
           if (toolCircuitBreaker.isTripped(sessionId)) {
             return { success: false, status: 'circuit_broken', error: '画布生成工具连续失败超限，已触发 30 秒熔断保护，请告知用户稍后手动重试。' };
           }
+          // H3 双保险之二：付费入队同样受服务端硬闸门约束（0.3.x 提示词可能失效）
+          const guard = enforcePaidToolGuard({ toolName: 'winetoken_canvas_generate', args, detected });
+          if (!guard.ok) return { success: false, status: guard.status, error: guard.error };
           try {
             const queued = canvasBridge.enqueueGeneration({
               panelId: args.panelId || '', prompt: args.prompt || '',
@@ -930,58 +1011,24 @@ function registerWineTokenTools(ctx) {
       });
     }
 
-    // 4. 向会话注入动态 System Prompt 指令（严格遵循付费资产保护、用户明确授权与防暴走规范）
-    if (ctx.systemPrompt && typeof ctx.systemPrompt.section === 'function') {
-      try {
-        ctx.systemPrompt.section({
-          name: 'tool:winetoken_creative',
-          order: 850,
-          text: () => `
-## WineToken 创作工坊·高能多模态工具调用与付费资产保护铁律 (STRICT TOOL USE & ASSET PROTECTION POLICY)
-
-你已接入 WineToken 创作工坊的专业级图像生成 (winetoken_generate_image) 与视频生成 (winetoken_generate_video) 工具，
-以及漫剧画布协作工具 (winetoken_canvas_get_storyboard 只读 / winetoken_canvas_add_panel 写入不扣费 / winetoken_canvas_generate 付费入队)。
-[资产警示] **最高资产警示**：每次调用生图/生视频工具均会直接扣除用户的真实钱包资产或高价值会员限时配额，属于**不可逆的高耗付费操作**！为坚决杜绝未经允许扣费与模型无节制滥调，你必须严格无条件遵守以下铁律：
-
-### 1. 严格执行二阶段确认协议（未获明确授权，绝对严禁擅自调用）
-- **第一阶段（画面构思与授权征询）**：当用户在对话中提到想画图、构思海报、想要配图或探讨视觉设计时，**严禁直接触发生成工具**！你必须先在回复中为用户规划画面构思（包含艺术风格、画面主体、镜头光影、尺寸比例等），并明确征求用户同意（例如：“生图属于付费操作，若您认可上述构思请回复‘确认生成’，我将为您正式制作”）。
-- **第二阶段（单次授权调用）**：**只有当用户在对话中给出了极其明确的授权指令**（例如明确说：“确认生成”、“开始画吧”、“立即出图”、“同意制作”等肯定句）时，你才可以调用对应工具。
-
-### 2. 严禁批量并发与单次限量铁律（绝对防暴走）
-- **单轮严格限调 1 次**：在任何单次模型回复中，**绝对禁止发起多个并行的工具调用**！严禁一次性触发多次生图或视频调用！
-- **单次最多生成 1 张**：生图工具的 count 参数必须始终为 1。严禁一次批量生成多张！若用户需要多种方案，必须一张生成完毕并经用户再次审阅满意后，逐轮按需生成。
-- **严禁擅自追加衍生作品**：严禁在生成一张后自作主张连续生成多角度或变体画面。
-
-### 3. 直接调用的唯一例外
-- 仅当用户在**最初的提问中明确且强烈地发出了免确认出图指令**（例如：“立刻帮我画一张赛博朋克猫咪壁纸，无需向我确认，马上出图”），你才可直接调用。即使在此例外下，**也必须坚守单轮仅调 1 次、单次仅出 1 张的铁律**！
-- **画布生成工具 (winetoken_canvas_generate)**：仅把任务排入本地 WAL 队列，真实扣费由画布前端执行；同样必须遵守「单轮仅 1 次、先征询授权再调用」。切勿连续入队多个任务。
-- **画布写入工具 (winetoken_canvas_add_panel)**：不扣费但会修改用户工程文件，仍须用户明确同意后才能调用。
-- **画布读取工具 (winetoken_canvas_get_storyboard)**：只读、零费用，可随时调用以感知画布内容。
-
-### 4. 禁止绕过工具直调 API
-- 生视频必须经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式；**严禁**用 shell/curl 或自行拼 HTTP 请求直调视频 API。工具不可用时按工具 description 中的"调用契约"执行，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。直调时注意端点分工：MiniMax 走 \`/v1/videos\`，\`/v1/videos/generations\` 只接 grok/omni，在错端点收到 not served 是走错门、不是站方未接视频通道。
-`
-        });
-      } catch (err) {
-        console.warn('[WineToken Plugin] 注入 systemPrompt 失败:', err.message);
-      }
-    }
-
+    // Phase A：付费铁律 section 已在 registerHandler 之外无条件注入（见函数开头）。
+    // 此处不再重复注册同名 section——0.3.0 按 name 去重，重复会导致 assemble 冲突。
     console.log('[WineToken Plugin] [OK] 成功注入 AI 绘图/视频生成/画布协作 共 5 大原生 Tools/Skill。');
   };
 
-  let unregister = () => {};
+  // 延迟注入分支：systemPrompt 服务若晚于 tools 就绪，需在 inject 回调里补注入（ensurePolicy 幂等）。
 
   // 支持直接注入与延迟注入
   if (ctx.tools) {
     registerHandler(ctx.tools);
   } else if (typeof ctx.inject === 'function') {
     ctx.inject(['tools'], (injectedCtx) => {
+      ensurePolicy();
       registerHandler(injectedCtx.tools);
     });
   }
 
-  return unregister;
+  return combineDisposers(disposers);
 }
 
 module.exports = {

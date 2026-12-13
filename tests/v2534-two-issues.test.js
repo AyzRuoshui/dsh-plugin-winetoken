@@ -277,6 +277,12 @@ test('用例8 - updateCordisPatch 写入临时 patch 后不含任何生成模型
 
 test('用例9 - 网关 /v1/models 回退经闸门过滤为空时整块跳过宿主写入', async () => {
   resetAllowlist();
+  // 测试隔离：本用例要验证“网关回退被闸门整块跳过”，必须先排空上一用例残留的
+  // manifest 缓存，否则 backgroundModelSync 会走缓存回退分支写入模型（误判）。
+  const manifestCache = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_manifest.json');
+  let savedCache = null;
+  try { if (fs.existsSync(manifestCache)) savedCache = fs.readFileSync(manifestCache, 'utf8'); } catch (_) {}
+  try { if (fs.existsSync(manifestCache)) fs.unlinkSync(manifestCache); } catch (_) {}
   const origFetch = global.fetch;
   const edits = [];
   const ctx = makeConfigEditorCtx(edits);
@@ -293,6 +299,10 @@ test('用例9 - 网关 /v1/models 回退经闸门过滤为空时整块跳过宿�
   } finally {
     global.fetch = origFetch;
     sync.setManifestChatModels([]);
+    try {
+      if (savedCache !== null) fs.writeFileSync(manifestCache, savedCache, 'utf8');
+      else if (fs.existsSync(manifestCache)) fs.unlinkSync(manifestCache);
+    } catch (_) {}
   }
 });
 

@@ -1,7 +1,7 @@
 # DeepSeek Harness (DSH) - WineToken 原生聚合插件
 
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-v0.2.2--rc.2-blue)](https://github.com/deepseek-ai/deepseek-harness)
-[![Version](https://img.shields.io/badge/version-2.5.54-green.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-2.5.55-green.svg)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Release](https://img.shields.io/github/v/release/AyzRuoshui/dsh-plugin-winetoken)](https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases)
 
@@ -51,11 +51,11 @@
 4. 粘贴安装地址：
    - **国内免魔法高速镜像**：
      ```text
-     https://ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.54.tar.gz
+     https://ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.55.tar.gz
      ```
    - **GitHub 官方直链**：
      ```text
-     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.54.tar.gz
+     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.55.tar.gz
      ```
 5. 点击确认完成安全增量安装；首次在底部点击状态胶囊配置 API Key 即可！
 
@@ -103,15 +103,17 @@ dsh-plugin-winetoken/
 │   └── publish_to_github.cjs   # 基于 GitHub REST API 的免 Git CLI 发布引擎 (带脱敏审计)
 ├── cordis.patch.yml            # 官方 Bundle 补丁定义
 ├── icon.svg                    # 官方规范矢量图标
-└── package.json                # 插件元数据与依赖定义 (v2.5.54)
+└── package.json                # 插件元数据与依赖定义 (v2.5.55)
 ```
 
 ---
 
 ## 兼容性与更新说明
 
-- **DSH 0.3.0 适配中，暂勿升级宿主**：本版 `engines.dsh` 为 `>=0.2.2-rc.2 <0.3.0-0`，安装器不会放行 0.3.0 系列（含 rc.1）。已升级到 0.3.0 的用户请回退到 0.2.2-rc.x，或暂缓安装/更新本插件，待适配完成后再升级。
-- **可信一键更新（从下一版起生效）**：插件开机与每 4 小时只读检查新版本，状态写入 `~/.dsh/storages/`；有更新时底部胶囊显示「新」徽标并弹出更新卡片，可选[立即更新][稍后][忽略本版本]。仅点击后立即下载 Release 包与 `checksums.txt`，SHA-256 校验通过且备份后才逐文件安装，失败回滚，完成后需重载窗口生效。**v2.5.54 本身仍需按上方地址手动安装一次**。
+- **DSH 0.3.0 适配中，暂勿升级宿主**：本版 `engines.dsh` 为 `>=0.2.2-rc.2 <0.3.0-0`，安装器不会放行 0.3.0 系列（含 rc.1）。已升级到 0.3.0 的用户请回退到 0.2.2-rc.x，或暂缓安装/更新本插件，待适配完成后再升级。宿主升级后插件加载异常时，可用官方 `dsh-upgrade-plugin` 技能引导修复已安装插件。
+- **创作工坊已替换为站内无限画布**：创作工坊入口默认内嵌 `https://canvas.winetoken.asia`，自动注入站内 Key 与 baseUrl（优先 postMessage 一次性 nonce 握手，Key 不进 URL 明文）。加载失败时给出提示与重试，不白屏；工坊内可一键切回旧版原生工坊（回退开关，默认画布）。
+- **画布数据与网页版不互通**：站内画布的工程、节点、历史保存在画布服务端，与直接访问网页版 `canvas.winetoken.asia` 的账户数据互不相通，请在站内画布内统一管理。
+- **可信一键更新（从下一版起生效）**：插件开机与每 4 小时只读检查新版本，状态写入 `~/.dsh/storages/`；有更新时底部胶囊显示「新」徽标并弹出更新卡片，可选[立即更新][稍后][忽略本版本]。仅点击后立即下载 Release 包与 `checksums.txt`，SHA-256 校验通过且备份后才逐文件安装，失败回滚，完成后需重载窗口生效。**v2.5.55 本身仍需按上方地址手动安装一次**。
 - **音频模型不在插件内展示**：站内与 API 照常提供语音合成/转写服务，插件目录、价格显示与创作工坊不再出现音频模型。
 
 ---

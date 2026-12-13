@@ -17,7 +17,8 @@ const {
 } = require('../src/patch-engine.js');
 const {
   cleanupCordisPatchFile,
-  ensureBaselineProviderInPatch
+  ensureBaselineProviderInPatch,
+  setManifestChatModels
 } = require('../src/sync.js');
 const { runUninstall } = require('../scripts/safe_uninstall.cjs');
 
@@ -391,6 +392,9 @@ test('PatchCleanup - 装时先清后写自愈幂等与 ensureBaselineProviderInP
   // ensureBaselineProviderInPatch 自愈测试：即使存在残留或空骨架也会触发自愈，而干净线上配置不会被覆盖
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'winetoken-heal-'));
   const patchFile = path.join(tmpDir, 'cordis.patch.yml');
+  // 测试隔离：把 allowlist 固定为插件自带基线，避免上一用例/磁盘缓存把基线中的
+  // 个别模型闸掉，导致自愈条数漂移（本用例验证的是“自愈写出完整基线”）。
+  const prevAllow = setManifestChatModels(baselineModels);
   try {
     // 1. 脏文件自愈
     fs.writeFileSync(patchFile, dirtyFixture, 'utf-8');
@@ -422,6 +426,7 @@ test('PatchCleanup - 装时先清后写自愈幂等与 ensureBaselineProviderInP
     assert.strictEqual(fs.readFileSync(patchFile, 'utf-8'), customOnline, '干净单段线上模型配置不得被基线覆盖');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    setManifestChatModels(prevAllow);
   }
 });
 

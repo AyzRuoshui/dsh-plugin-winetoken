@@ -36,6 +36,8 @@ const BASE_DIR = __dirname;
 const CONFIG_PATH = path.join(BASE_DIR, 'config.json');
 
 const { parseModelList, isNonChatModel } = require('./parser');
+// Phase A 双版本兼容：模型条目按宿主 PiAiModelProfile 形状归一（0.3.x 严格校验兜底）
+const { detectHostMode, normalizeModelProfile } = require('./host-compat.js');
 
 const EFFORT_KEYS = ['low', 'medium', 'high', 'max'];
 
@@ -163,9 +165,16 @@ async function applyProviderModelsWithConfigEditor(ctx, models) {
     return false;
   }
 
-  const sanitizedModels = allowedModels.map(m =>
-    (m && typeof m === 'object' ? { ...m, name: sanitizeModelDisplayName(m.name, m.id) } : m)
-  );
+  // Phase A：0.3.x 下只发 PiAiModelProfile 允许字段，避免 strict 校验整块拒绝 provider。
+  // legacy 分支 normalizeModelProfile(strict=false) 原样保留所有历史字段，0.2.x 不回归。
+  const detected = detectHostMode(ctx);
+  const strictV03 = detected.mode === 'v03';
+  const sanitizedModels = allowedModels.map(m => {
+    const withName = (m && typeof m === 'object')
+      ? { ...m, name: sanitizeModelDisplayName(m.name, m.id) }
+      : m;
+    return normalizeModelProfile(withName, { strict: strictV03 }) || withName;
+  });
 
   // v2.5.36：configEditor 只更新模型/基础字段，绝不新增、覆盖或删除鉴权字段。
   // 第三个参数 apiKey 仅为兼容旧调用点保留，已彻底忽略——旧 key 再也不能冲掉

@@ -115,6 +115,13 @@ async function backgroundModelSync(apiKey, ctx = null) {
  * 纯原生生命周期随 DSH 容器存亡，开机增量注入基线模型与 SWR 动态 Manifest 热拉取
  */
 function apply(ctx) {
+  // Phase A：特性探测优先、版本兜底，仅用于日志与适配层分流，不做硬版本切换。
+  try {
+    const { detectHostMode } = require('./host-compat.js');
+    const detected = detectHostMode(ctx);
+    console.log(`[WineToken Plugin] Host plugin loaded. mode=${detected.mode} reason=${detected.reason} `
+      + `evidence=${JSON.stringify(detected.evidence)}`);
+  } catch (_) {}
   console.log('[WineToken Plugin] Host plugin loaded inside DeepSeek Harness Cordis container.');
 
   // 1. 注入大模型创作工坊原生 Skill (AI 绘图与视频生成 Tool Calling)
