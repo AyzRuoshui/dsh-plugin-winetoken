@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.51)
+ * WineToken DSH Client Module (v2.5.53)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -828,11 +828,11 @@
       tag: '语音合成',
       provider: 'MiniMax',
       vendor: 'MiniMax',
-      costPerSec: 0.0008,
-      vipCostPerSec: 0.00064,
-      priceText: '¥0.0008/秒 (建议价)',
-      vipPriceText: '¥0.00064/秒 (建议价)',
-      unit: '秒',
+      costPer10kChars: 3.5,
+      vipCostPer10kChars: 2.8,
+      priceText: '¥3.5/万字符',
+      vipPriceText: '¥2.8/万字符',
+      unit: '万字符',
       kind: 'tts',
       desc: 'MiniMax Speech 是 MiniMax 推出的高质量文字转语音模型，面向有声读物、视频配音、语音播报与多语种内容生产场景。支持自然流畅的中文与多语言表达，音色清晰饱满、语调富有情感，可按文本主语言自动适配发音，并允许指定音色输出。单次输入上限 600 字，适合短句播报与长篇分段合成；输出为标准音频文件，可直接用于后期剪辑、字幕对齐与成品封装，在创作工坊音频区即可提交并试听，便于快速比较不同音色与语速效果。'
     },
@@ -842,11 +842,11 @@
       tag: '语音转写',
       provider: 'MiniMax',
       vendor: 'MiniMax',
-      costPerSec: 0.0004,
-      vipCostPerSec: 0.00032,
-      priceText: '¥0.0004/秒 (建议价)',
-      vipPriceText: '¥0.00032/秒 (建议价)',
-      unit: '秒',
+      costPerHour: 2.5,
+      vipCostPerHour: 2.0,
+      priceText: '¥2.5/小时',
+      vipPriceText: '¥2.0/小时',
+      unit: '小时',
       kind: 'stt',
       desc: 'MiniMax Transcribe 是 MiniMax 推出的语音转文字模型，面向会议纪要、访谈整理、字幕生成与音视频内容检索场景。支持中文与多语言语音识别，对常见噪声、口音与语速变化有较好鲁棒性，可输出带时间戳的文本结果，便于后续校对与分段。接受标准音频文件上传，识别后以结构化文本返回，适合与创作工坊的字幕、文案和素材管理流程衔接；对长音频建议先按语义切片再逐段转写，以提升准确率与可读性。'
     }
@@ -856,8 +856,10 @@
     if (!raw || typeof raw !== 'object') return null;
     const id = String(raw.id || '').trim();
     if (!id) return null;
-    const costSec = Number(raw.costPerSec != null ? raw.costPerSec : raw.pricePerSecond) || 0;
-    const vipCostSec = Number(raw.vipCostPerSec != null ? raw.vipCostPerSec : raw.vipPricePerSecond) || 0;
+    const costPer10kChars = Number(raw.costPer10kChars) || 0;
+    const vipCostPer10kChars = Number(raw.vipCostPer10kChars) || 0;
+    const costPerHour = Number(raw.costPerHour) || 0;
+    const vipCostPerHour = Number(raw.vipCostPerHour) || 0;
     return {
       id,
       name: String(raw.name || id),
@@ -866,11 +868,13 @@
       vendor: String(raw.vendor || raw.provider || ''),
       kind: String(raw.kind || ''),
       desc: String(raw.desc || ''),
-      costPerSec: costSec,
-      vipCostPerSec: vipCostSec,
-      priceText: String(raw.priceText || (costSec ? `¥${costSec}/秒` : '')),
-      vipPriceText: String(raw.vipPriceText || (vipCostSec ? `¥${vipCostSec}/秒` : '')),
-      unit: '秒',
+      costPer10kChars,
+      vipCostPer10kChars,
+      costPerHour,
+      vipCostPerHour,
+      priceText: String(raw.priceText || (costPer10kChars ? `¥${costPer10kChars}/万字符` : (costPerHour ? `¥${costPerHour}/小时` : ''))),
+      vipPriceText: String(raw.vipPriceText || (vipCostPer10kChars ? `¥${vipCostPer10kChars}/万字符` : (vipCostPerHour ? `¥${vipCostPerHour}/小时` : ''))),
+      unit: String(raw.unit || (costPerHour ? '小时' : (costPer10kChars ? '万字符' : '秒'))),
       enabled: raw.enabled !== false
     };
   }
@@ -2104,6 +2108,83 @@ $owner.Dispose()
       ...(type === 'video' ? { type: 'video', duration } : {}),
       time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     };
+  }
+
+  // ===== 2026-12-13 视频任务历史可找回：提交即记生成中、超时不删、打开历史续查回填 =====
+  // 渲染进程以 localStorage 为权威存储（磁盘写入沿用既有 try/catch 双写，宿主可用时同步落盘）。
+  function loadStudioHistoryList() {
+    try {
+      const saved = localStorage.getItem('WINETOKEN_STUDIO_HISTORY');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) { return []; }
+  }
+
+  function persistStudioHistoryList(list) {
+    const trimmed = (Array.isArray(list) ? list : []).slice(0, 200);
+    try { localStorage.setItem('WINETOKEN_STUDIO_HISTORY', JSON.stringify(trimmed)); } catch (_) {}
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const os = require('os');
+      const file = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_studio_history.json');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(trimmed, null, 2), 'utf8');
+    } catch (_) {}
+    return trimmed;
+  }
+
+  function findHistoryIndexByTaskId(list, taskId) {
+    if (!taskId || !Array.isArray(list)) return -1;
+    return list.findIndex((x) => x && (x.taskId === taskId || x.task_id === taskId || x.id === `vid_${taskId}`));
+  }
+
+  // 提交成功即插入/幂等更新一条「生成中」视频记录（允许 url 为空）
+  function recordPendingVideoTask(meta) {
+    const tid = String((meta && meta.taskId) || '').trim();
+    if (!tid) return loadStudioHistoryList();
+    const list = loadStudioHistoryList();
+    const base = createStudioHistoryItem({
+      url: '', prompt: (meta && meta.prompt) || '', model: (meta && meta.model) || 'MiniMax-H3',
+      size: (meta && meta.size) || '', duration: (meta && meta.duration) || null, type: 'video'
+    });
+    const pending = { ...base, id: `vid_${tid}`, taskId: tid, status: 'generating', error: '' };
+    const idx = findHistoryIndexByTaskId(list, tid);
+    if (idx >= 0) list[idx] = { ...list[idx], ...pending, id: list[idx].id || pending.id };
+    else list.unshift(pending);
+    return persistStudioHistoryList(list);
+  }
+
+  // 按 taskId 局部更新（回填成片 / 标记 timeout|failed），绝不删除记录
+  function patchVideoTaskHistory(taskId, patch) {
+    const tid = String(taskId || '').trim();
+    if (!tid) return loadStudioHistoryList();
+    const list = loadStudioHistoryList();
+    const idx = findHistoryIndexByTaskId(list, tid);
+    if (idx < 0) return list;
+    list[idx] = { ...list[idx], ...(patch || {}) };
+    return persistStudioHistoryList(list);
+  }
+
+  function isIncompleteVideoItem(item) {
+    if (!item || item.type !== 'video') return false;
+    const tid = item.taskId || item.task_id || '';
+    if (!tid || item.url) return false;
+    return ['generating', 'submitting', 'polling', 'timeout'].includes(item.status || 'generating');
+  }
+
+  // 纯函数回填一次续查结果（用于 tests 静态/行为核对）
+  function mergeVideoRecheckResult(list, taskId, result) {
+    const tid = String(taskId || '').trim();
+    if (!tid) return Array.isArray(list) ? list : [];
+    const res = result || {};
+    const patch = { ...res };
+    delete patch.taskId;
+    if (res.url) { patch.url = res.url; patch.status = res.status || 'succeeded'; patch.error = res.error || ''; }
+    else if (res.status) { patch.status = res.status; patch.error = res.error || ''; }
+    return (Array.isArray(list) ? list : []).map((x) => (
+      x && (x.taskId === tid || x.task_id === tid) ? { ...x, ...patch } : x
+    ));
   }
 
   // 纯函数更新历史条目的本地物理路径 (严格按 ID 匹配，杜绝 undefined===undefined 全量串线覆盖)
@@ -6097,6 +6178,7 @@ $owner.Dispose()
             videoPollAbortRef.current.set(itemId, controller);
 
             if (canvasHistoryManager) canvasHistoryManager.pushState(snapshotState());
+            let canvasTaskId = '';
             try {
               const result = await CanvasVideoUtils.executeVideoNodeTask({
                 baseUrl: BASE_URL,
@@ -6111,7 +6193,18 @@ $owner.Dispose()
                 assetsDriver: canvasAssetsDriver,
                 fetchFn: fetch,
                 signal: controller.signal,
-                onStateChange: (patch) => updateVideoItem(itemId, patch)
+                onStateChange: (patch) => {
+                  updateVideoItem(itemId, patch);
+                  if (!patch || !patch.taskId) return;
+                  canvasTaskId = patch.taskId;
+                  if (patch.status === 'polling') {
+                    recordPendingVideoTask({ taskId: patch.taskId, prompt, model: chosenModel, size, duration });
+                  } else if (patch.status === 'succeeded' && patch.videoUrl) {
+                    patchVideoTaskHistory(patch.taskId, { url: patch.videoUrl, status: 'succeeded', error: '' });
+                  } else if (patch.status === 'timeout') {
+                    patchVideoTaskHistory(patch.taskId, { status: 'timeout', error: patch.error || '' });
+                  }
+                }
               });
               if (result && result.assetWarning) {
                 console.warn('[WineToken Canvas] 视频资产落盘失败，保留远程 URL:', result.assetWarning);
@@ -6124,6 +6217,13 @@ $owner.Dispose()
                 status: cancelled ? 'cancelled' : 'failed',
                 error: err.message
               });
+              // 超时/失败只推进历史状态，生成中记录保留，历史里可找回并续查
+              if (canvasTaskId) {
+                patchVideoTaskHistory(canvasTaskId, {
+                  status: /等待超时/.test(err.message || '') ? 'timeout' : 'failed',
+                  error: err.message || ''
+                });
+              }
               if (!cancelled) setProjectError(`视频节点生成失败: ${err.message}`);
             } finally {
               videoPollAbortRef.current.delete(itemId);
@@ -9004,7 +9104,25 @@ $owner.Dispose()
               validateImageModelSupport,
               WineTokenManifestManager,
               getImageModels: () => WineTokenManifestManager.getImageModels(),
-              getVideoModels: () => WineTokenManifestManager.getVideoModels()
+              getVideoModels: () => WineTokenManifestManager.getVideoModels(),
+              onVideoTaskState: (patch) => {
+                if (!patch || !patch.taskId) return;
+                if (patch.status === 'polling') {
+                  recordPendingVideoTask({
+                    taskId: patch.taskId,
+                    prompt: patch.prompt || '',
+                    model: patch.model || '',
+                    size: patch.size || '',
+                    duration: patch.duration || null
+                  });
+                } else if (patch.status === 'succeeded' && patch.videoUrl) {
+                  patchVideoTaskHistory(patch.taskId, { url: patch.videoUrl, status: 'succeeded', error: '' });
+                } else if (patch.status === 'timeout' || patch.status === 'failed') {
+                  patchVideoTaskHistory(patch.taskId, {
+                    status: patch.status, error: patch.error || ''
+                  });
+                }
+              }
             });
             if (typeof built === 'function') {
               ReactFlowWorkspace = built;
@@ -9082,6 +9200,56 @@ $owner.Dispose()
 
             return localList;
           });
+
+          // 打开历史时对未完成视频任务自动续查服务端并回填成片（超时记录不丢，可找回）
+          const recheckIncompleteVideoHistory = React.useCallback(async () => {
+            const current = loadStudioHistoryList();
+            const pending = current.filter(isIncompleteVideoItem);
+            if (pending.length === 0) return;
+            let changed = false;
+            const next = current.slice();
+            const key = (typeof getKey === 'function') ? getKey() : '';
+            const headers = key ? { Authorization: `Bearer ${key}` } : {};
+            for (const item of pending) {
+              const tid = item.taskId || item.task_id;
+              try {
+                const endpoints = CanvasVideoUtils && CanvasVideoUtils.resolveVideoEndpoints
+                  ? CanvasVideoUtils.resolveVideoEndpoints(BASE_URL, item.model || 'MiniMax-H3')
+                  : null;
+                if (!endpoints || typeof endpoints.pollUrl !== 'function') continue;
+                const res = await fetch(endpoints.pollUrl(tid), { headers });
+                if (!res.ok) continue;
+                const data = await res.json();
+                const st = String((data.status || data.state || data.task_status || '').toLowerCase());
+                if (st === 'succeeded' || st === 'success' || st === 'completed') {
+                  let url = data.url || (data.data && data.data[0] && data.data[0].url) || (data.output && data.output.url);
+                  if (!url && typeof endpoints.contentUrl === 'function') {
+                    const contentRes = await fetch(endpoints.contentUrl(tid), { headers });
+                    if (contentRes.ok) {
+                      const blob = await contentRes.blob();
+                      url = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(new Error('视频读取失败'));
+                        reader.readAsDataURL(blob);
+                      });
+                    }
+                  }
+                  if (url) {
+                    const idx = findHistoryIndexByTaskId(next, tid);
+                    if (idx >= 0) { next[idx] = { ...next[idx], url, status: 'succeeded', error: '' }; changed = true; }
+                  }
+                } else if (st === 'failed' || st === 'error' || st === 'cancelled') {
+                  const idx = findHistoryIndexByTaskId(next, tid);
+                  if (idx >= 0) { next[idx] = { ...next[idx], status: 'failed', error: '服务端已判失败' }; changed = true; }
+                }
+              } catch (_) {}
+            }
+            if (changed) setHistory(persistStudioHistoryList(next));
+          }, []);
+
+          // 面板挂载即视为「打开历史」：自动续查一次，用户也可手动点核对按钮再次触发
+          React.useEffect(() => { recheckIncompleteVideoHistory(); }, [recheckIncompleteVideoHistory]);
 
           // 监听余额与会员身份变化
           const [billing, setBilling] = React.useState({ ...billingState });
@@ -9696,15 +9864,22 @@ $owner.Dispose()
 
                 const submitData = await submitRes.json();
                 let finalVideoUrl = submitData.url || (submitData.data && submitData.data[0] && submitData.data[0].url);
+                let taskId = '';
 
                 if (!finalVideoUrl) {
-                  const taskId = submitData.task_id || submitData.id || (submitData.data && submitData.data.id);
+                  taskId = submitData.task_id || submitData.id || (submitData.data && submitData.data.id);
                   if (!taskId) throw new Error('视频接口未返回任务 ID 或直接视频链接');
 
+                  // 提交成功即先落历史（生成中 + 任务号），轮询超时也不删，历史可找回并续查
+                  const pendingHist = recordPendingVideoTask({
+                    taskId, prompt: prompt.trim(), model: selectedModel, size, duration
+                  });
+                  setHistory(pendingHist);
+
                   const pollUrl = endpoints.pollUrl(taskId);
-                  const maxAttempts = 100;
+                  const maxAttempts = 300;
                   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-                    setStatusMsg(`视频正在加速渲染中 (${attempt * 3}秒 / 最长300秒)...`);
+                    setStatusMsg(`视频正在加速渲染中 (${attempt * 3}秒 / 最长900秒，任务号 ${taskId})...`);
                     await new Promise(r => setTimeout(r, 3000));
 
                     try {
@@ -9737,6 +9912,9 @@ $owner.Dispose()
                         const errMsg = extractApiErrorMessage({ parsed: pollData, fallback: '视频渲染失败' });
                         const pollErr = new Error(errMsg);
                         pollErr.isTerminalPollFailure = true;
+                        // 服务端判失败也只推进历史状态，不删记录
+                        const nextHist = patchVideoTaskHistory(taskId, { status: 'failed', error: errMsg });
+                        setHistory(nextHist);
                         throw pollErr;
                       }
                     } catch (pollErr) {
@@ -9746,32 +9924,46 @@ $owner.Dispose()
                 }
 
                 if (!finalVideoUrl) {
-                  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（300 秒内服务端未终结）；服务端按失败原路退款，请在创作工坊历史按任务号核对，勿重复提交`);
+                  // 超时只把状态改为 timeout，生成中记录保留：打开历史会自动续查回填
+                  if (taskId) patchVideoTaskHistory(taskId, { status: 'timeout', error: '900 秒内服务端未终结' });
+                  throw new Error(`视频生成已提交（任务号 ${taskId || '未返回'}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款`);
                 }
 
-                const videoItem = createStudioHistoryItem({
-                  url: finalVideoUrl,
-                  prompt: prompt.trim(),
-                  model: selectedModel,
-                  size: size,
-                  duration: duration,
-                  type: 'video'
-                });
+                let videoItem;
+                if (taskId) {
+                  // 回填同一条「生成中」记录（按 taskId 幂等，不新增第二条、不删旧记录）
+                  const nextHist = patchVideoTaskHistory(taskId, { url: finalVideoUrl, status: 'succeeded', error: '' });
+                  setHistory(nextHist);
+                  const found = nextHist.find(x => x && (x.taskId === taskId || x.task_id === taskId));
+                  videoItem = found && found.url === finalVideoUrl ? found : {
+                    ...createStudioHistoryItem({
+                      url: finalVideoUrl, prompt: prompt.trim(), model: selectedModel,
+                      size, duration, type: 'video'
+                    }), taskId, status: 'succeeded'
+                  };
+                } else {
+                  videoItem = createStudioHistoryItem({
+                    url: finalVideoUrl,
+                    prompt: prompt.trim(),
+                    model: selectedModel,
+                    size: size,
+                    duration: duration,
+                    type: 'video'
+                  });
+                  const nextHist = [videoItem, ...history].slice(0, 40);
+                  setHistory(nextHist);
+                  try {
+                    localStorage.setItem('WINETOKEN_STUDIO_HISTORY', JSON.stringify(nextHist));
+                    const fs = require('fs');
+                    const path = require('path');
+                    const os = require('os');
+                    const file = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_studio_history.json');
+                    fs.writeFileSync(file, JSON.stringify(nextHist, null, 2), 'utf8');
+                  } catch (_) {}
+                }
 
                 setResultImages([videoItem]);
                 setActiveImage(videoItem);
-
-                const nextHist = [videoItem, ...history].slice(0, 40);
-                setHistory(nextHist);
-                try {
-                  localStorage.setItem('WINETOKEN_STUDIO_HISTORY', JSON.stringify(nextHist));
-                  const fs = require('fs');
-                  const path = require('path');
-                  const os = require('os');
-                  const file = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_studio_history.json');
-                  fs.writeFileSync(file, JSON.stringify(nextHist, null, 2), 'utf8');
-                } catch (_) {}
-
                 updateBilling();
               }
             } catch (e) {
@@ -11551,32 +11743,50 @@ $owner.Dispose()
                           padding: '1px 6px',
                           borderRadius: '10px'
                         }
-                      }, history.length)
-                    ]),
-                    h('button', {
-                      type: 'button',
-                      style: {
-                        background: 'transparent',
-                        border: 'none',
-                        color: theme.textMuted,
-                        fontSize: '11px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      },
-                      onMouseEnter: (e) => { e.currentTarget.style.color = '#ef4444'; },
-                      onMouseLeave: (e) => { e.currentTarget.style.color = theme.textMuted; },
-                      onClick: () => {
-                        if (confirm('确认清空本地创作历史？')) {
-                          setHistory([]);
-                          setActiveImage(null);
-                          localStorage.removeItem('WINETOKEN_STUDIO_HISTORY');
+                      }, history.length),
+                      history.some(isIncompleteVideoItem) && h('span', {
+                        style: {
+                          fontSize: '10px', color: theme.textMuted, marginLeft: '2px'
                         }
-                      }
-                    }, [
-                      h(Icon, { name: 'trash', size: 12 }),
-                      h('span', {}, '清空')
+                      }, '含未完成任务，打开将自动续查')
+                    ]),
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
+                      h('button', {
+                        type: 'button',
+                        style: {
+                          background: 'transparent', border: 'none', color: theme.textMuted,
+                          fontSize: '11px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+                        },
+                        onClick: () => recheckIncompleteVideoHistory()
+                      }, [
+                        h(Icon, { name: 'refresh', size: 12 }),
+                        h('span', {}, '核对未完成')
+                      ]),
+                      h('button', {
+                        type: 'button',
+                        style: {
+                          background: 'transparent',
+                          border: 'none',
+                          color: theme.textMuted,
+                          fontSize: '11px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px'
+                        },
+                        onMouseEnter: (e) => { e.currentTarget.style.color = '#ef4444'; },
+                        onMouseLeave: (e) => { e.currentTarget.style.color = theme.textMuted; },
+                        onClick: () => {
+                          if (confirm('确认清空本地创作历史？')) {
+                            setHistory([]);
+                            setActiveImage(null);
+                            localStorage.removeItem('WINETOKEN_STUDIO_HISTORY');
+                          }
+                        }
+                      }, [
+                        h(Icon, { name: 'trash', size: 12 }),
+                        h('span', {}, '清空')
+                      ])
                     ])
                   ]),
                   h('div', {
@@ -11592,7 +11802,7 @@ $owner.Dispose()
                       key: idx,
                       onClick: () => setActiveImage(item),
                       onDoubleClick: () => handleOpenMediaFile(item),
-                      title: `${item.prompt || ''}\n(单击选中展台，双击直接以文件打开)`,
+                      title: `${item.prompt || ''}${item.taskId || item.task_id ? `\n任务号: ${item.taskId || item.task_id}` : ''}${item.status ? `\n状态: ${item.status}` : ''}\n(单击选中展台，双击直接以文件打开)`,
                       style: {
                         width: '74px',
                         height: '74px',
@@ -11620,7 +11830,10 @@ $owner.Dispose()
                             }
                           }, [
                             h(Icon, { name: 'video', size: 22 }),
-                            h('span', { style: { fontSize: '9px', marginTop: '2px', fontWeight: '500' } }, '视频')
+                            h('span', { style: { fontSize: '9px', marginTop: '2px', fontWeight: '500' } },
+                              isIncompleteVideoItem(item)
+                                ? (item.status === 'timeout' ? '超时·可续查' : '生成中')
+                                : '视频')
                           ])
                         : h('img', {
                             src: item.url,
@@ -11638,7 +11851,24 @@ $owner.Dispose()
                           padding: '1px 3px',
                           borderRadius: '3px'
                         }
-                      }, '垫图')
+                      }, '垫图'),
+                      isIncompleteVideoItem(item) && h('div', {
+                        style: {
+                          position: 'absolute',
+                          left: '2px',
+                          bottom: '2px',
+                          maxWidth: '70px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          background: 'rgba(0,0,0,0.7)',
+                          color: '#fbbf24',
+                          fontSize: '8px',
+                          padding: '1px 3px',
+                          borderRadius: '3px'
+                        },
+                        title: item.taskId || item.task_id || ''
+                      }, (item.taskId || item.task_id || '').slice(-12))
                     ]);
                   }))
                 ])

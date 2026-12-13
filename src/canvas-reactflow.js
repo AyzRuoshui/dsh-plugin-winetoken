@@ -2700,6 +2700,10 @@ function createReactFlowWorkspace(deps = {}) {
         if (controller) videoPollAbortRef.current.set(nodeId, controller);
 
         const pushVideoState = (patch) => {
+          // 视频任务历史：提交即记「生成中」、成功回填、超时/失败只推进状态不删记录
+          if (patch && patch.taskId && typeof deps.onVideoTaskState === 'function') {
+            try { deps.onVideoTaskState(patch); } catch (_) {}
+          }
           setNodes((prev) => prev.map((n) => {
             if (n.id !== nodeId) return n;
             const base = videoUtils.createVideoNodeState ? videoUtils.createVideoNodeState() : { status: 'idle' };

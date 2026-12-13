@@ -7,7 +7,12 @@
 const fs = require('fs');
 const path = require('path');
 const { homedir } = require('os');
-const { addHistoryItem } = require('./history.js');
+const {
+  addHistoryItem,
+  upsertHistoryItem,
+  updateHistoryItemByTaskId
+} = require('./history.js');
+const { buildPendingVideoItem } = require('./video-history.js');
 const { resolveApiKey, getResolvedBaseUrl } = require('./credentials.js');
 const { resolveVideoEndpoints, extractApiErrorMessage, readResponseErrorMessage } = require('./canvas-video.js');
 
@@ -267,7 +272,7 @@ async function requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_
 /**
  * 视频生成请求与异步轮询任务
  */
-async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, fetchFn = (typeof fetch !== 'undefined' ? fetch : null) }) {
+async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, fetchFn = (typeof fetch !== 'undefined' ? fetch : null) }, hooks = {}) {
   if (!fetchFn) throw new Error('全局 fetch 未就绪');
   const chosenModel = model || 'MiniMax-H3';
   const isKlingVideo = /kling/i.test(chosenModel);
@@ -396,9 +401,14 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     throw new Error('视频接口未返回任务 ID 或直接视频链接');
   }
 
-  // 轮询最多 100 次，每次间隔 3 秒 (共最长 300 秒, 与服务端终结时长 300 秒对齐)
+  // 提交成功即回调（调用方据此先落一条「生成中、带任务号」的历史记录，超时不删）
+  if (hooks && typeof hooks.onSubmitted === 'function') {
+    try { hooks.onSubmitted(taskId, { model, prompt, duration, size }); } catch (_) {}
+  }
+
+  // 轮询最多 300 次，每次间隔 3 秒 (共最长 900 秒；H3 实测 296s 才 SUCCESS，300s 太短)
   const pollUrl = endpoints.pollUrl(taskId);
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 300; attempt++) {
     await new Promise(r => setTimeout(r, 3000));
     try {
       const pollRes = await fetchFn(pollUrl, {
@@ -433,7 +443,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     }
   }
 
-  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（300 秒内服务端未终结）；服务端按失败原路退款，请在创作工坊历史按任务号核对，勿重复提交。注意: 这是等待超时而非模型不可用，必须原样向用户报告并等待指示，严禁擅自改用其他模型重新生成。`);
+  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款。注意: 这是等待超时而非模型不可用，必须原样向用户报告并等待指示，严禁擅自改用其他模型重新生成。`);
 }
 
 /**
@@ -692,6 +702,7 @@ function registerWineTokenTools(ctx) {
         const lastFrame = args.last_frame || null;
         const referenceImages = Array.isArray(args.reference_images) ? args.reference_images : null;
 
+        let submittedTaskId = '';
         try {
           console.log(`[WineToken Tool] 大模型触发 AI 视频生成: model=${model}, duration=${duration}s, size=${size}`);
 
@@ -704,18 +715,34 @@ function registerWineTokenTools(ctx) {
             image_url: imageUrl,
             last_frame: lastFrame,
             reference_images: referenceImages
+          }, {
+            // 提交成功即落历史（生成中 + 任务号），轮询超时也不删，历史里可找回并续查
+            onSubmitted: (taskId) => {
+              submittedTaskId = taskId;
+              try {
+                upsertHistoryItem(buildPendingVideoItem({
+                  taskId, model, prompt, size, duration, source: 'llm_skill'
+                }));
+              } catch (histErr) {
+                console.warn('[WineToken Tool] 生成中历史落盘失败:', histErr.message);
+              }
+            }
           });
 
-          // 自动沉淀至本地工坊画廊历史
-          addHistoryItem({
-            type: 'video',
-            model: model,
-            prompt: prompt,
-            url: videoUrl,
-            size: size,
-            duration: duration,
-            source: 'llm_skill'
-          });
+          // 回填同一条历史记录的成片链接（按 taskId 幂等，不产生第二条）
+          if (submittedTaskId) {
+            updateHistoryItemByTaskId(submittedTaskId, { url: videoUrl, status: 'succeeded', error: '' });
+          } else {
+            addHistoryItem({
+              type: 'video',
+              model: model,
+              prompt: prompt,
+              url: videoUrl,
+              size: size,
+              duration: duration,
+              source: 'llm_skill'
+            });
+          }
 
           // 构造 HTML5 原生播放器控件 Markdown 输出
           const markdownDisplay = `<video src="${videoUrl}" controls width="100%" style="max-height:480px;border-radius:8px;outline:none;background:#000;"></video>\n\n*基底模型: **${model}** (${duration}秒) | 已自动同步至 WineToken 创作工坊展台，可在创作工坊中以本地文件直接打开或定位*`;
@@ -733,6 +760,12 @@ function registerWineTokenTools(ctx) {
             tip: '请直接向用户展示以上视频播放控件与运镜说明。'
           };
         } catch (err) {
+          // 超时/失败只推进状态，绝不删除生成中历史：客户端打开历史会继续续查回填
+          if (submittedTaskId) {
+            const msg = err && err.message ? err.message : '';
+            const status = /等待超时/.test(msg) ? 'timeout' : 'failed';
+            try { updateHistoryItemByTaskId(submittedTaskId, { status, error: msg }); } catch (_) {}
+          }
           toolCircuitBreaker.recordFailure(sessionId);
           console.error('[WineToken Tool] 视频生成失败:', err.message);
           return {

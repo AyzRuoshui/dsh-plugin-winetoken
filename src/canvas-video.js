@@ -17,8 +17,10 @@ const VIDEO_STATUS = Object.freeze({
   TIMEOUT: 'timeout'
 });
 
-const DEFAULT_MAX_ATTEMPTS = 100;      // 与 StudioPage 一致: 3 秒 × 100 = 300 秒
+const DEFAULT_MAX_ATTEMPTS = 300;      // 3 秒 × 300 = 900 秒（H3 实测 296s 才 SUCCESS，300s 上限太短）
 const DEFAULT_POLL_INTERVAL_MS = 3000;
+// 2026-12-13: 插件轮询提到 3s × 300 = 900s；提交成功即落历史（生成中/带任务号），
+// 超时只标记 timeout 不删记录，打开历史自动续查回填成片（见 _timeoutMessage）。
 const TERMINAL_STATUSES = Object.freeze(['succeeded', 'failed', 'cancelled', 'timeout']);
 const MAX_VIDEO_REF_TOTAL_BYTES = 40 * 1024 * 1024; // 40MB 参考图总载荷硬上限，防止网关 413
 const DEFAULT_IMAGE_MAX_EDGE = 2048;
@@ -245,15 +247,15 @@ async function readResponseErrorMessage(res, fallback = '') {
 }
 
 /**
- * 轮询超时文案：给任务号 + 核对入口，明确服务端按失败原路退款、勿重复提交。
- * 服务端终结时长 300s，客户端 3s × 100 次 = 300s 与之对齐；服务端先到终态时
- * 插件会拿到 failed 而不是自己的兜底文案。
+ * 轮询超时文案：给任务号 + 历史核对/续查入口，明确记录已保留、勿重复提交。
+ * 客户端轮询上限 900s（3s × 300 次）；服务端先到终态时插件拿 failed，
+ * 只有客户端先到上限才走本兜底文案；任务记录不会因超时被删除。
  */
 function _timeoutMessage(taskId) {
   const id = typeof taskId === 'string' ? taskId.trim() : '';
   return id
-    ? `视频生成已提交（任务号 ${id}），但等待超时（300 秒内服务端未终结）；服务端按失败原路退款，请在创作工坊历史按任务号核对，勿重复提交`
-    : '视频生成已提交但等待超时（300 秒内服务端未终结，任务号未返回）；服务端按失败原路退款，请在创作工坊历史核对，勿重复提交';
+    ? `视频生成已提交（任务号 ${id}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款`
+    : '视频生成已提交但等待超时（900 秒内服务端未终结，任务号未返回）；任务已记入创作工坊历史，打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款';
 }
 
 /**

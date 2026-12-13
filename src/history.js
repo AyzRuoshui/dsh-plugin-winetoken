@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { homedir } = require('os');
+const videoHistory = require('./video-history.js');
 
 const DSH_STORAGES_DIR = path.join(homedir(), '.dsh', 'storages');
 const HISTORY_FILE = path.join(DSH_STORAGES_DIR, 'winetoken_studio_history.json');
@@ -70,8 +71,56 @@ function addHistoryItem(item) {
   }
 }
 
+/**
+ * 落盘（统一收口，保留最近 MAX_HISTORY_ITEMS 条）。
+ */
+function persistHistoryList(list) {
+  ensureStorageDir();
+  const trimmed = (Array.isArray(list) ? list : []).slice(0, MAX_HISTORY_ITEMS);
+  fs.writeFileSync(HISTORY_FILE, JSON.stringify(trimmed, null, 2), 'utf8');
+  return trimmed;
+}
+
+/**
+ * 提交成功即写入一条「生成中」视频记录（taskId 幂等，url 允许为空）。
+ * 这样轮询超时/客户端退出后，历史里仍可按任务号找回，并由客户端续查回填成片。
+ */
+function upsertHistoryItem(item) {
+  if (!item || item.type !== 'video' || !videoHistory.normalizeTaskId(item.taskId)) return null;
+  const next = videoHistory.upsertVideoTask(getHistoryList(), item);
+  const trimmed = persistHistoryList(next);
+  return trimmed.find((x) => x && x.taskId === item.taskId) || null;
+}
+
+/** 按 taskId 局部更新历史记录（回填成片 / 标记 timeout / failed，均不删记录）。 */
+function updateHistoryItemByTaskId(taskId, patch) {
+  const tid = videoHistory.normalizeTaskId(taskId);
+  if (!tid) return null;
+  const next = videoHistory.markVideoTask(getHistoryList(), tid, patch);
+  const trimmed = persistHistoryList(next);
+  return trimmed.find((x) => x && x.taskId === tid) || null;
+}
+
+/** 打开历史时筛出需要续查服务端的未完成视频任务。 */
+function getIncompleteVideoHistory() {
+  return getHistoryList().filter(videoHistory.isIncompleteVideoItem);
+}
+
+/** 把一次续查结果合并进历史并落盘。 */
+function mergeVideoHistoryRecheck(taskId, result) {
+  const tid = videoHistory.normalizeTaskId(taskId);
+  if (!tid) return null;
+  const next = videoHistory.mergeVideoRecheck(getHistoryList(), tid, result);
+  const trimmed = persistHistoryList(next);
+  return trimmed.find((x) => x && x.taskId === tid) || null;
+}
+
 module.exports = {
   HISTORY_FILE,
   getHistoryList,
-  addHistoryItem
+  addHistoryItem,
+  upsertHistoryItem,
+  updateHistoryItemByTaskId,
+  getIncompleteVideoHistory,
+  mergeVideoHistoryRecheck
 };

@@ -61,8 +61,15 @@ function requestGithub(endpoint, method = 'GET', data = null) {
 }
 
 async function createRelease() {
-  const releaseTitle = `Release ${version} - 大陆加速入口真实生效 + 宿主 writer lock 锁死修复`;
+  const releaseTitle = `Release ${version} - 视频轮询上限 900s + 历史可找回（提交即记录/超时保留/续查回填）；音频官方价 + 大陆加速与 writer lock 修复`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
+
+- 视频轮询上限 300s → 900s（3 秒 × 300 次）：H3 实测 296 秒才 SUCCESS，不再被误判超时；轮询期间状态文案逐次刷新，UI 不假死
+- 任务历史可找回：提交成功即落一条「生成中 + 任务号」记录；轮询超时不删记录；打开创作工坊历史自动续查服务端并回填成片链接，超时后仍可按任务号找回，勿重复提交
+- 超时文案带任务号 + 历史核对/续查入口，并说明服务端判失败才原路退款
+
+- 官方定价落地：MiniMax-Speech ¥3.5/万字符、MiniMax-Transcribe ¥2.5/小时（VIP 8 折沿用现有口径），manifest / 价目 / 插件基线三处一致
+- 修复配置加载层把 provider=minimax 降级为 bailian 导致 /v1/audio/speech 误发百炼端点 404 的问题
 
 - 大陆加速真实生效：入口切换同步把宿主 settings 的 providers.winetoken.baseURL 写为所选地址，模型列表与对话请求统一走新入口，不再只改 UI
 - 解除手动编辑锁死：读取不再用 mutate([]) 抢占整份 package.json writer lock；插件写入单飞串行且严格限定在 providers.winetoken 子路径，其他供应商与手动编辑不再被连带锁死

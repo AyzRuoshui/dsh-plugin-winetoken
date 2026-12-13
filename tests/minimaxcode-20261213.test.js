@@ -35,3 +35,15 @@ test('manifest 管理器暴露 audioModels 且含两条基线腿', () => {
   assert.ok(client.includes('audioModels: BASE_AUDIO_MODELS_FALLBACK'));
   assert.ok(client.includes('const nextAudio = (json.audioModels || []).map(normalizeAudioModel)'));
 });
+
+
+test('音频基线价目为官方口径：Speech ¥3.5/万字符、Transcribe ¥2.5/小时', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const client = fs.readFileSync(path.join(__dirname, '..', 'src', 'client.js'), 'utf8');
+  assert.ok(client.includes("costPer10kChars: 3.5"));
+  assert.ok(client.includes("costPerHour: 2.5"));
+  assert.ok(client.includes("priceText: '¥3.5/万字符'"));
+  assert.ok(client.includes("priceText: '¥2.5/小时'"));
+  assert.ok(!client.includes('0.0008/秒') && !client.includes('0.0004/秒'));
+});

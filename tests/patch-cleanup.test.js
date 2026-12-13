@@ -397,7 +397,7 @@ test('PatchCleanup - 装时先清后写自愈幂等与 ensureBaselineProviderInP
     assert.strictEqual(ensureBaselineProviderInPatch({ patchFile }), true);
     const afterHeal = fs.readFileSync(patchFile, 'utf-8');
     assert.strictEqual(inspectPatchState(afterHeal).isCleanSingleWineToken, true);
-    assert.strictEqual(inspectPatchState(afterHeal).winetokenModelCount, 28); // v2.5.50 openpangu 上架后自愈清单 28 条（预存在陈旧断言同步）
+    assert.strictEqual(inspectPatchState(afterHeal).winetokenModelCount, 28); // v2.5.53：openpangu 上架后自愈基线固定 28 条（修正 27 陈旧断言）
 
     // 2. 干净单段动态同步清单（模拟无标记的 configEditor 持久化）不应被基线覆盖
     const customOnline = [

@@ -1661,7 +1661,7 @@
         CANCELLED: "cancelled",
         TIMEOUT: "timeout"
       });
-      var DEFAULT_MAX_ATTEMPTS = 100;
+      var DEFAULT_MAX_ATTEMPTS = 300;
       var DEFAULT_POLL_INTERVAL_MS = 3e3;
       var TERMINAL_STATUSES = Object.freeze(["succeeded", "failed", "cancelled", "timeout"]);
       var MAX_VIDEO_REF_TOTAL_BYTES = 40 * 1024 * 1024;
@@ -1679,15 +1679,15 @@
         if (isMiniMax) {
           return {
             submitUrl: `${v1}/videos`,
-            pollUrl: (taskId2) => `${v1}/videos/${taskId2}`,
-            contentUrl: (taskId2) => `${v1}/videos/${taskId2}/content`,
+            pollUrl: (taskId) => `${v1}/videos/${taskId}`,
+            contentUrl: (taskId) => `${v1}/videos/${taskId}/content`,
             protocol: "minimax-videos"
           };
         }
         return {
           submitUrl: `${v1}/videos/generations`,
-          pollUrl: (taskId2) => `${v1}/videos/generations/${taskId2}`,
-          contentUrl: (taskId2) => `${v1}/videos/generations/${taskId2}`,
+          pollUrl: (taskId) => `${v1}/videos/generations/${taskId}`,
+          contentUrl: (taskId) => `${v1}/videos/generations/${taskId}`,
           protocol: "standard-generations"
         };
       }
@@ -1788,15 +1788,15 @@
           nestedUrl(payload.data),
           nestedUrl(payload.output)
         );
-        const taskId2 = firstString(
+        const taskId = firstString(
           payload.task_id,
           payload.id,
           payload.taskId,
           isObject(payload.data) ? payload.data.task_id || payload.data.id : "",
           isObject(payload.output) ? payload.output.task_id || payload.output.id : ""
         );
-        if (!directUrl && !taskId2) return { directUrl: "", taskId: "", error: "\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5" };
-        return { directUrl, taskId: taskId2, error: "" };
+        if (!directUrl && !taskId) return { directUrl: "", taskId: "", error: "\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5" };
+        return { directUrl, taskId, error: "" };
       }
       function nestedUrl(node) {
         if (Array.isArray(node)) {
@@ -1873,11 +1873,11 @@
           fallback
         });
       }
-      function _timeoutMessage(taskId2) {
-        const id = typeof taskId2 === "string" ? taskId2.trim() : "";
-        return id ? `\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${id}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08300 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u670D\u52A1\u7AEF\u6309\u5931\u8D25\u539F\u8DEF\u9000\u6B3E\uFF0C\u8BF7\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u6309\u4EFB\u52A1\u53F7\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u63D0\u4EA4` : "\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08300 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF0C\u4EFB\u52A1\u53F7\u672A\u8FD4\u56DE\uFF09\uFF1B\u670D\u52A1\u7AEF\u6309\u5931\u8D25\u539F\u8DEF\u9000\u6B3E\uFF0C\u8BF7\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u63D0\u4EA4";
+      function _timeoutMessage(taskId) {
+        const id = typeof taskId === "string" ? taskId.trim() : "";
+        return id ? `\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${id}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF08\u751F\u6210\u4E2D\uFF09\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E` : "\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF0C\u4EFB\u52A1\u53F7\u672A\u8FD4\u56DE\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E";
       }
-      function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = "", taskId2 = "") {
+      function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = "", taskId = "") {
         const at = Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 1;
         const cap = Number.isFinite(maxAttempts) && maxAttempts > 0 ? Math.floor(maxAttempts) : DEFAULT_MAX_ATTEMPTS;
         if (!isObject(payload)) {
@@ -1900,7 +1900,7 @@
           return {
             status: VIDEO_STATUS.TIMEOUT,
             videoUrl: "",
-            error: _timeoutMessage(taskId2),
+            error: _timeoutMessage(taskId),
             done: true
           };
         }
@@ -2763,9 +2763,9 @@
          * WAL 预写日志：发起实际 HTTP 请求前，先将任务写入磁盘
          */
         createJob({ id, panelId, prompt, model, size, characterId }) {
-          const taskId2 = id || "job_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+          const taskId = id || "job_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
           const job = {
-            id: taskId2,
+            id: taskId,
             panelId,
             prompt,
             model: model || "sensenova-u1.5-lite",
@@ -2777,7 +2777,7 @@
             createdAt: Date.now(),
             updatedAt: Date.now()
           };
-          this.tasks.set(taskId2, job);
+          this.tasks.set(taskId, job);
           this._persist();
           this._notify(job);
           return job;
@@ -2785,8 +2785,8 @@
         /**
          * 任务状态跃迁：成功完成
          */
-        completeJob(taskId2, resultUrl) {
-          const job = this.tasks.get(taskId2);
+        completeJob(taskId, resultUrl) {
+          const job = this.tasks.get(taskId);
           if (!job) return null;
           job.status = "completed";
           job.resultUrl = resultUrl;
@@ -2798,8 +2798,8 @@
         /**
          * 任务状态跃迁：失败
          */
-        failJob(taskId2, errorMsg) {
-          const job = this.tasks.get(taskId2);
+        failJob(taskId, errorMsg) {
+          const job = this.tasks.get(taskId);
           if (!job) return null;
           job.status = "failed";
           job.error = errorMsg;
@@ -2808,8 +2808,8 @@
           this._notify(job);
           return job;
         }
-        getJob(taskId2) {
-          return this.tasks.get(taskId2) || null;
+        getJob(taskId) {
+          return this.tasks.get(taskId) || null;
         }
         getPendingJobs() {
           return Array.from(this.tasks.values()).filter((t) => t.status === "pending");
@@ -10301,6 +10301,12 @@
               const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
               if (controller) videoPollAbortRef.current.set(nodeId, controller);
               const pushVideoState = (patch) => {
+                if (patch && patch.taskId && typeof deps.onVideoTaskState === "function") {
+                  try {
+                    deps.onVideoTaskState(patch);
+                  } catch (_) {
+                  }
+                }
                 setNodes((prev) => prev.map((n) => {
                   if (n.id !== nodeId) return n;
                   const base = videoUtils.createVideoNodeState ? videoUtils.createVideoNodeState() : { status: "idle" };
@@ -11451,11 +11457,11 @@
             tag: "\u8BED\u97F3\u5408\u6210",
             provider: "MiniMax",
             vendor: "MiniMax",
-            costPerSec: 8e-4,
-            vipCostPerSec: 64e-5,
-            priceText: "\xA50.0008/\u79D2 (\u5EFA\u8BAE\u4EF7)",
-            vipPriceText: "\xA50.00064/\u79D2 (\u5EFA\u8BAE\u4EF7)",
-            unit: "\u79D2",
+            costPer10kChars: 3.5,
+            vipCostPer10kChars: 2.8,
+            priceText: "\xA53.5/\u4E07\u5B57\u7B26",
+            vipPriceText: "\xA52.8/\u4E07\u5B57\u7B26",
+            unit: "\u4E07\u5B57\u7B26",
             kind: "tts",
             desc: "MiniMax Speech \u662F MiniMax \u63A8\u51FA\u7684\u9AD8\u8D28\u91CF\u6587\u5B57\u8F6C\u8BED\u97F3\u6A21\u578B\uFF0C\u9762\u5411\u6709\u58F0\u8BFB\u7269\u3001\u89C6\u9891\u914D\u97F3\u3001\u8BED\u97F3\u64AD\u62A5\u4E0E\u591A\u8BED\u79CD\u5185\u5BB9\u751F\u4EA7\u573A\u666F\u3002\u652F\u6301\u81EA\u7136\u6D41\u7545\u7684\u4E2D\u6587\u4E0E\u591A\u8BED\u8A00\u8868\u8FBE\uFF0C\u97F3\u8272\u6E05\u6670\u9971\u6EE1\u3001\u8BED\u8C03\u5BCC\u6709\u60C5\u611F\uFF0C\u53EF\u6309\u6587\u672C\u4E3B\u8BED\u8A00\u81EA\u52A8\u9002\u914D\u53D1\u97F3\uFF0C\u5E76\u5141\u8BB8\u6307\u5B9A\u97F3\u8272\u8F93\u51FA\u3002\u5355\u6B21\u8F93\u5165\u4E0A\u9650 600 \u5B57\uFF0C\u9002\u5408\u77ED\u53E5\u64AD\u62A5\u4E0E\u957F\u7BC7\u5206\u6BB5\u5408\u6210\uFF1B\u8F93\u51FA\u4E3A\u6807\u51C6\u97F3\u9891\u6587\u4EF6\uFF0C\u53EF\u76F4\u63A5\u7528\u4E8E\u540E\u671F\u526A\u8F91\u3001\u5B57\u5E55\u5BF9\u9F50\u4E0E\u6210\u54C1\u5C01\u88C5\uFF0C\u5728\u521B\u4F5C\u5DE5\u574A\u97F3\u9891\u533A\u5373\u53EF\u63D0\u4EA4\u5E76\u8BD5\u542C\uFF0C\u4FBF\u4E8E\u5FEB\u901F\u6BD4\u8F83\u4E0D\u540C\u97F3\u8272\u4E0E\u8BED\u901F\u6548\u679C\u3002"
           },
@@ -11465,11 +11471,11 @@
             tag: "\u8BED\u97F3\u8F6C\u5199",
             provider: "MiniMax",
             vendor: "MiniMax",
-            costPerSec: 4e-4,
-            vipCostPerSec: 32e-5,
-            priceText: "\xA50.0004/\u79D2 (\u5EFA\u8BAE\u4EF7)",
-            vipPriceText: "\xA50.00032/\u79D2 (\u5EFA\u8BAE\u4EF7)",
-            unit: "\u79D2",
+            costPerHour: 2.5,
+            vipCostPerHour: 2,
+            priceText: "\xA52.5/\u5C0F\u65F6",
+            vipPriceText: "\xA52.0/\u5C0F\u65F6",
+            unit: "\u5C0F\u65F6",
             kind: "stt",
             desc: "MiniMax Transcribe \u662F MiniMax \u63A8\u51FA\u7684\u8BED\u97F3\u8F6C\u6587\u5B57\u6A21\u578B\uFF0C\u9762\u5411\u4F1A\u8BAE\u7EAA\u8981\u3001\u8BBF\u8C08\u6574\u7406\u3001\u5B57\u5E55\u751F\u6210\u4E0E\u97F3\u89C6\u9891\u5185\u5BB9\u68C0\u7D22\u573A\u666F\u3002\u652F\u6301\u4E2D\u6587\u4E0E\u591A\u8BED\u8A00\u8BED\u97F3\u8BC6\u522B\uFF0C\u5BF9\u5E38\u89C1\u566A\u58F0\u3001\u53E3\u97F3\u4E0E\u8BED\u901F\u53D8\u5316\u6709\u8F83\u597D\u9C81\u68D2\u6027\uFF0C\u53EF\u8F93\u51FA\u5E26\u65F6\u95F4\u6233\u7684\u6587\u672C\u7ED3\u679C\uFF0C\u4FBF\u4E8E\u540E\u7EED\u6821\u5BF9\u4E0E\u5206\u6BB5\u3002\u63A5\u53D7\u6807\u51C6\u97F3\u9891\u6587\u4EF6\u4E0A\u4F20\uFF0C\u8BC6\u522B\u540E\u4EE5\u7ED3\u6784\u5316\u6587\u672C\u8FD4\u56DE\uFF0C\u9002\u5408\u4E0E\u521B\u4F5C\u5DE5\u574A\u7684\u5B57\u5E55\u3001\u6587\u6848\u548C\u7D20\u6750\u7BA1\u7406\u6D41\u7A0B\u8854\u63A5\uFF1B\u5BF9\u957F\u97F3\u9891\u5EFA\u8BAE\u5148\u6309\u8BED\u4E49\u5207\u7247\u518D\u9010\u6BB5\u8F6C\u5199\uFF0C\u4EE5\u63D0\u5347\u51C6\u786E\u7387\u4E0E\u53EF\u8BFB\u6027\u3002"
           }
@@ -11478,8 +11484,10 @@
           if (!raw || typeof raw !== "object") return null;
           const id = String(raw.id || "").trim();
           if (!id) return null;
-          const costSec = Number(raw.costPerSec != null ? raw.costPerSec : raw.pricePerSecond) || 0;
-          const vipCostSec = Number(raw.vipCostPerSec != null ? raw.vipCostPerSec : raw.vipPricePerSecond) || 0;
+          const costPer10kChars = Number(raw.costPer10kChars) || 0;
+          const vipCostPer10kChars = Number(raw.vipCostPer10kChars) || 0;
+          const costPerHour = Number(raw.costPerHour) || 0;
+          const vipCostPerHour = Number(raw.vipCostPerHour) || 0;
           return {
             id,
             name: String(raw.name || id),
@@ -11488,11 +11496,13 @@
             vendor: String(raw.vendor || raw.provider || ""),
             kind: String(raw.kind || ""),
             desc: String(raw.desc || ""),
-            costPerSec: costSec,
-            vipCostPerSec: vipCostSec,
-            priceText: String(raw.priceText || (costSec ? `\xA5${costSec}/\u79D2` : "")),
-            vipPriceText: String(raw.vipPriceText || (vipCostSec ? `\xA5${vipCostSec}/\u79D2` : "")),
-            unit: "\u79D2",
+            costPer10kChars,
+            vipCostPer10kChars,
+            costPerHour,
+            vipCostPerHour,
+            priceText: String(raw.priceText || (costPer10kChars ? `\xA5${costPer10kChars}/\u4E07\u5B57\u7B26` : costPerHour ? `\xA5${costPerHour}/\u5C0F\u65F6` : "")),
+            vipPriceText: String(raw.vipPriceText || (vipCostPer10kChars ? `\xA5${vipCostPer10kChars}/\u4E07\u5B57\u7B26` : vipCostPerHour ? `\xA5${vipCostPerHour}/\u5C0F\u65F6` : "")),
+            unit: String(raw.unit || (costPerHour ? "\u5C0F\u65F6" : costPer10kChars ? "\u4E07\u5B57\u7B26" : "\u79D2")),
             enabled: raw.enabled !== false
           };
         }
@@ -12632,6 +12642,85 @@ $owner.Dispose()
             ...type === "video" ? { type: "video", duration } : {},
             time: (/* @__PURE__ */ new Date()).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
           };
+        }
+        function loadStudioHistoryList() {
+          try {
+            const saved = localStorage.getItem("WINETOKEN_STUDIO_HISTORY");
+            const parsed = saved ? JSON.parse(saved) : [];
+            return Array.isArray(parsed) ? parsed : [];
+          } catch (_) {
+            return [];
+          }
+        }
+        function persistStudioHistoryList(list) {
+          const trimmed = (Array.isArray(list) ? list : []).slice(0, 200);
+          try {
+            localStorage.setItem("WINETOKEN_STUDIO_HISTORY", JSON.stringify(trimmed));
+          } catch (_) {
+          }
+          try {
+            const fs = require_node_builtin_stub();
+            const path = require_node_builtin_stub();
+            const os = require_node_builtin_stub();
+            const file = path.join(os.homedir(), ".dsh", "storages", "winetoken_studio_history.json");
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, JSON.stringify(trimmed, null, 2), "utf8");
+          } catch (_) {
+          }
+          return trimmed;
+        }
+        function findHistoryIndexByTaskId(list, taskId) {
+          if (!taskId || !Array.isArray(list)) return -1;
+          return list.findIndex((x) => x && (x.taskId === taskId || x.task_id === taskId || x.id === `vid_${taskId}`));
+        }
+        function recordPendingVideoTask(meta) {
+          const tid = String(meta && meta.taskId || "").trim();
+          if (!tid) return loadStudioHistoryList();
+          const list = loadStudioHistoryList();
+          const base = createStudioHistoryItem({
+            url: "",
+            prompt: meta && meta.prompt || "",
+            model: meta && meta.model || "MiniMax-H3",
+            size: meta && meta.size || "",
+            duration: meta && meta.duration || null,
+            type: "video"
+          });
+          const pending = { ...base, id: `vid_${tid}`, taskId: tid, status: "generating", error: "" };
+          const idx = findHistoryIndexByTaskId(list, tid);
+          if (idx >= 0) list[idx] = { ...list[idx], ...pending, id: list[idx].id || pending.id };
+          else list.unshift(pending);
+          return persistStudioHistoryList(list);
+        }
+        function patchVideoTaskHistory(taskId, patch) {
+          const tid = String(taskId || "").trim();
+          if (!tid) return loadStudioHistoryList();
+          const list = loadStudioHistoryList();
+          const idx = findHistoryIndexByTaskId(list, tid);
+          if (idx < 0) return list;
+          list[idx] = { ...list[idx], ...patch || {} };
+          return persistStudioHistoryList(list);
+        }
+        function isIncompleteVideoItem(item) {
+          if (!item || item.type !== "video") return false;
+          const tid = item.taskId || item.task_id || "";
+          if (!tid || item.url) return false;
+          return ["generating", "submitting", "polling", "timeout"].includes(item.status || "generating");
+        }
+        function mergeVideoRecheckResult(list, taskId, result) {
+          const tid = String(taskId || "").trim();
+          if (!tid) return Array.isArray(list) ? list : [];
+          const res = result || {};
+          const patch = { ...res };
+          delete patch.taskId;
+          if (res.url) {
+            patch.url = res.url;
+            patch.status = res.status || "succeeded";
+            patch.error = res.error || "";
+          } else if (res.status) {
+            patch.status = res.status;
+            patch.error = res.error || "";
+          }
+          return (Array.isArray(list) ? list : []).map((x) => x && (x.taskId === tid || x.task_id === tid) ? { ...x, ...patch } : x);
         }
         function updateHistoryLocalPath(historyList, targetItem, localPath) {
           if (!Array.isArray(historyList) || !targetItem) return historyList || [];
@@ -16417,6 +16506,7 @@ ${script}` }
                   const controller = new AbortController();
                   videoPollAbortRef.current.set(itemId, controller);
                   if (canvasHistoryManager) canvasHistoryManager.pushState(snapshotState());
+                  let canvasTaskId = "";
                   try {
                     const result = await CanvasVideoUtils.executeVideoNodeTask({
                       baseUrl: BASE_URL,
@@ -16431,7 +16521,18 @@ ${script}` }
                       assetsDriver: canvasAssetsDriver,
                       fetchFn: fetch,
                       signal: controller.signal,
-                      onStateChange: (patch) => updateVideoItem(itemId, patch)
+                      onStateChange: (patch) => {
+                        updateVideoItem(itemId, patch);
+                        if (!patch || !patch.taskId) return;
+                        canvasTaskId = patch.taskId;
+                        if (patch.status === "polling") {
+                          recordPendingVideoTask({ taskId: patch.taskId, prompt, model: chosenModel, size, duration });
+                        } else if (patch.status === "succeeded" && patch.videoUrl) {
+                          patchVideoTaskHistory(patch.taskId, { url: patch.videoUrl, status: "succeeded", error: "" });
+                        } else if (patch.status === "timeout") {
+                          patchVideoTaskHistory(patch.taskId, { status: "timeout", error: patch.error || "" });
+                        }
+                      }
                     });
                     if (result && result.assetWarning) {
                       console.warn("[WineToken Canvas] \u89C6\u9891\u8D44\u4EA7\u843D\u76D8\u5931\u8D25\uFF0C\u4FDD\u7559\u8FDC\u7A0B URL:", result.assetWarning);
@@ -16444,6 +16545,12 @@ ${script}` }
                       status: cancelled ? "cancelled" : "failed",
                       error: err.message
                     });
+                    if (canvasTaskId) {
+                      patchVideoTaskHistory(canvasTaskId, {
+                        status: /等待超时/.test(err.message || "") ? "timeout" : "failed",
+                        error: err.message || ""
+                      });
+                    }
                     if (!cancelled) setProjectError(`\u89C6\u9891\u8282\u70B9\u751F\u6210\u5931\u8D25: ${err.message}`);
                   } finally {
                     videoPollAbortRef.current.delete(itemId);
@@ -19549,7 +19656,26 @@ ${script}` }
                     validateImageModelSupport,
                     WineTokenManifestManager,
                     getImageModels: () => WineTokenManifestManager.getImageModels(),
-                    getVideoModels: () => WineTokenManifestManager.getVideoModels()
+                    getVideoModels: () => WineTokenManifestManager.getVideoModels(),
+                    onVideoTaskState: (patch) => {
+                      if (!patch || !patch.taskId) return;
+                      if (patch.status === "polling") {
+                        recordPendingVideoTask({
+                          taskId: patch.taskId,
+                          prompt: patch.prompt || "",
+                          model: patch.model || "",
+                          size: patch.size || "",
+                          duration: patch.duration || null
+                        });
+                      } else if (patch.status === "succeeded" && patch.videoUrl) {
+                        patchVideoTaskHistory(patch.taskId, { url: patch.videoUrl, status: "succeeded", error: "" });
+                      } else if (patch.status === "timeout" || patch.status === "failed") {
+                        patchVideoTaskHistory(patch.taskId, {
+                          status: patch.status,
+                          error: patch.error || ""
+                        });
+                      }
+                    }
                   });
                   if (typeof built === "function") {
                     ReactFlowWorkspace = built;
@@ -19617,6 +19743,59 @@ ${script}` }
                   }
                   return localList;
                 });
+                const recheckIncompleteVideoHistory = React.useCallback(async () => {
+                  const current = loadStudioHistoryList();
+                  const pending = current.filter(isIncompleteVideoItem);
+                  if (pending.length === 0) return;
+                  let changed = false;
+                  const next = current.slice();
+                  const key = typeof getKey === "function" ? getKey() : "";
+                  const headers = key ? { Authorization: `Bearer ${key}` } : {};
+                  for (const item of pending) {
+                    const tid = item.taskId || item.task_id;
+                    try {
+                      const endpoints = CanvasVideoUtils && CanvasVideoUtils.resolveVideoEndpoints ? CanvasVideoUtils.resolveVideoEndpoints(BASE_URL, item.model || "MiniMax-H3") : null;
+                      if (!endpoints || typeof endpoints.pollUrl !== "function") continue;
+                      const res = await fetch(endpoints.pollUrl(tid), { headers });
+                      if (!res.ok) continue;
+                      const data = await res.json();
+                      const st = String((data.status || data.state || data.task_status || "").toLowerCase());
+                      if (st === "succeeded" || st === "success" || st === "completed") {
+                        let url = data.url || data.data && data.data[0] && data.data[0].url || data.output && data.output.url;
+                        if (!url && typeof endpoints.contentUrl === "function") {
+                          const contentRes = await fetch(endpoints.contentUrl(tid), { headers });
+                          if (contentRes.ok) {
+                            const blob = await contentRes.blob();
+                            url = await new Promise((resolve, reject) => {
+                              const reader = new FileReader();
+                              reader.onload = () => resolve(reader.result);
+                              reader.onerror = () => reject(new Error("\u89C6\u9891\u8BFB\u53D6\u5931\u8D25"));
+                              reader.readAsDataURL(blob);
+                            });
+                          }
+                        }
+                        if (url) {
+                          const idx = findHistoryIndexByTaskId(next, tid);
+                          if (idx >= 0) {
+                            next[idx] = { ...next[idx], url, status: "succeeded", error: "" };
+                            changed = true;
+                          }
+                        }
+                      } else if (st === "failed" || st === "error" || st === "cancelled") {
+                        const idx = findHistoryIndexByTaskId(next, tid);
+                        if (idx >= 0) {
+                          next[idx] = { ...next[idx], status: "failed", error: "\u670D\u52A1\u7AEF\u5DF2\u5224\u5931\u8D25" };
+                          changed = true;
+                        }
+                      }
+                    } catch (_) {
+                    }
+                  }
+                  if (changed) setHistory(persistStudioHistoryList(next));
+                }, []);
+                React.useEffect(() => {
+                  recheckIncompleteVideoHistory();
+                }, [recheckIncompleteVideoHistory]);
                 const [billing, setBilling] = React.useState({ ...billingState });
                 React.useEffect(() => {
                   const listener = (b) => setBilling(b);
@@ -20158,13 +20337,22 @@ ${script}` }
                       }
                       const submitData = await submitRes.json();
                       let finalVideoUrl = submitData.url || submitData.data && submitData.data[0] && submitData.data[0].url;
+                      let taskId = "";
                       if (!finalVideoUrl) {
-                        const taskId2 = submitData.task_id || submitData.id || submitData.data && submitData.data.id;
-                        if (!taskId2) throw new Error("\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5");
-                        const pollUrl = endpoints.pollUrl(taskId2);
-                        const maxAttempts = 100;
+                        taskId = submitData.task_id || submitData.id || submitData.data && submitData.data.id;
+                        if (!taskId) throw new Error("\u89C6\u9891\u63A5\u53E3\u672A\u8FD4\u56DE\u4EFB\u52A1 ID \u6216\u76F4\u63A5\u89C6\u9891\u94FE\u63A5");
+                        const pendingHist = recordPendingVideoTask({
+                          taskId,
+                          prompt: prompt.trim(),
+                          model: selectedModel,
+                          size,
+                          duration
+                        });
+                        setHistory(pendingHist);
+                        const pollUrl = endpoints.pollUrl(taskId);
+                        const maxAttempts = 300;
                         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-                          setStatusMsg(`\u89C6\u9891\u6B63\u5728\u52A0\u901F\u6E32\u67D3\u4E2D (${attempt * 3}\u79D2 / \u6700\u957F300\u79D2)...`);
+                          setStatusMsg(`\u89C6\u9891\u6B63\u5728\u52A0\u901F\u6E32\u67D3\u4E2D (${attempt * 3}\u79D2 / \u6700\u957F900\u79D2\uFF0C\u4EFB\u52A1\u53F7 ${taskId})...`);
                           await new Promise((r) => setTimeout(r, 3e3));
                           try {
                             const pollRes = await fetch(pollUrl, {
@@ -20176,7 +20364,7 @@ ${script}` }
                             if (status === "succeeded" || status === "success" || status === "completed") {
                               finalVideoUrl = pollData.url || pollData.data && pollData.data[0] && pollData.data[0].url || pollData.output && pollData.output.url;
                               if (!finalVideoUrl && endpoints.contentUrl) {
-                                const contentRes = await fetch(endpoints.contentUrl(taskId2), {
+                                const contentRes = await fetch(endpoints.contentUrl(taskId), {
                                   headers: { "Authorization": `Bearer ${key}` }
                                 });
                                 if (contentRes.ok) {
@@ -20195,6 +20383,8 @@ ${script}` }
                               const errMsg = extractApiErrorMessage({ parsed: pollData, fallback: "\u89C6\u9891\u6E32\u67D3\u5931\u8D25" });
                               const pollErr = new Error(errMsg);
                               pollErr.isTerminalPollFailure = true;
+                              const nextHist = patchVideoTaskHistory(taskId, { status: "failed", error: errMsg });
+                              setHistory(nextHist);
                               throw pollErr;
                             }
                           } catch (pollErr) {
@@ -20203,29 +20393,49 @@ ${script}` }
                         }
                       }
                       if (!finalVideoUrl) {
-                        throw new Error(`\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${taskId}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08300 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u670D\u52A1\u7AEF\u6309\u5931\u8D25\u539F\u8DEF\u9000\u6B3E\uFF0C\u8BF7\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u6309\u4EFB\u52A1\u53F7\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u63D0\u4EA4`);
+                        if (taskId) patchVideoTaskHistory(taskId, { status: "timeout", error: "900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3" });
+                        throw new Error(`\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${taskId || "\u672A\u8FD4\u56DE"}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF08\u751F\u6210\u4E2D\uFF09\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E`);
                       }
-                      const videoItem = createStudioHistoryItem({
-                        url: finalVideoUrl,
-                        prompt: prompt.trim(),
-                        model: selectedModel,
-                        size,
-                        duration,
-                        type: "video"
-                      });
+                      let videoItem;
+                      if (taskId) {
+                        const nextHist = patchVideoTaskHistory(taskId, { url: finalVideoUrl, status: "succeeded", error: "" });
+                        setHistory(nextHist);
+                        const found = nextHist.find((x) => x && (x.taskId === taskId || x.task_id === taskId));
+                        videoItem = found && found.url === finalVideoUrl ? found : {
+                          ...createStudioHistoryItem({
+                            url: finalVideoUrl,
+                            prompt: prompt.trim(),
+                            model: selectedModel,
+                            size,
+                            duration,
+                            type: "video"
+                          }),
+                          taskId,
+                          status: "succeeded"
+                        };
+                      } else {
+                        videoItem = createStudioHistoryItem({
+                          url: finalVideoUrl,
+                          prompt: prompt.trim(),
+                          model: selectedModel,
+                          size,
+                          duration,
+                          type: "video"
+                        });
+                        const nextHist = [videoItem, ...history].slice(0, 40);
+                        setHistory(nextHist);
+                        try {
+                          localStorage.setItem("WINETOKEN_STUDIO_HISTORY", JSON.stringify(nextHist));
+                          const fs = require2("fs");
+                          const path = require2("path");
+                          const os = require2("os");
+                          const file = path.join(os.homedir(), ".dsh", "storages", "winetoken_studio_history.json");
+                          fs.writeFileSync(file, JSON.stringify(nextHist, null, 2), "utf8");
+                        } catch (_) {
+                        }
+                      }
                       setResultImages([videoItem]);
                       setActiveImage(videoItem);
-                      const nextHist = [videoItem, ...history].slice(0, 40);
-                      setHistory(nextHist);
-                      try {
-                        localStorage.setItem("WINETOKEN_STUDIO_HISTORY", JSON.stringify(nextHist));
-                        const fs = require2("fs");
-                        const path = require2("path");
-                        const os = require2("os");
-                        const file = path.join(os.homedir(), ".dsh", "storages", "winetoken_studio_history.json");
-                        fs.writeFileSync(file, JSON.stringify(nextHist, null, 2), "utf8");
-                      } catch (_) {
-                      }
                       updateBilling();
                     }
                   } catch (e) {
@@ -21939,36 +22149,62 @@ ${script}` }
                                 padding: "1px 6px",
                                 borderRadius: "10px"
                               }
-                            }, history.length)
-                          ]),
-                          h("button", {
-                            type: "button",
-                            style: {
-                              background: "transparent",
-                              border: "none",
-                              color: theme.textMuted,
-                              fontSize: "11px",
-                              cursor: "pointer",
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "4px"
-                            },
-                            onMouseEnter: (e) => {
-                              e.currentTarget.style.color = "#ef4444";
-                            },
-                            onMouseLeave: (e) => {
-                              e.currentTarget.style.color = theme.textMuted;
-                            },
-                            onClick: () => {
-                              if (confirm("\u786E\u8BA4\u6E05\u7A7A\u672C\u5730\u521B\u4F5C\u5386\u53F2\uFF1F")) {
-                                setHistory([]);
-                                setActiveImage(null);
-                                localStorage.removeItem("WINETOKEN_STUDIO_HISTORY");
+                            }, history.length),
+                            history.some(isIncompleteVideoItem) && h("span", {
+                              style: {
+                                fontSize: "10px",
+                                color: theme.textMuted,
+                                marginLeft: "2px"
                               }
-                            }
-                          }, [
-                            h(Icon, { name: "trash", size: 12 }),
-                            h("span", {}, "\u6E05\u7A7A")
+                            }, "\u542B\u672A\u5B8C\u6210\u4EFB\u52A1\uFF0C\u6253\u5F00\u5C06\u81EA\u52A8\u7EED\u67E5")
+                          ]),
+                          h("div", { style: { display: "flex", alignItems: "center", gap: "10px" } }, [
+                            h("button", {
+                              type: "button",
+                              style: {
+                                background: "transparent",
+                                border: "none",
+                                color: theme.textMuted,
+                                fontSize: "11px",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "4px"
+                              },
+                              onClick: () => recheckIncompleteVideoHistory()
+                            }, [
+                              h(Icon, { name: "refresh", size: 12 }),
+                              h("span", {}, "\u6838\u5BF9\u672A\u5B8C\u6210")
+                            ]),
+                            h("button", {
+                              type: "button",
+                              style: {
+                                background: "transparent",
+                                border: "none",
+                                color: theme.textMuted,
+                                fontSize: "11px",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "4px"
+                              },
+                              onMouseEnter: (e) => {
+                                e.currentTarget.style.color = "#ef4444";
+                              },
+                              onMouseLeave: (e) => {
+                                e.currentTarget.style.color = theme.textMuted;
+                              },
+                              onClick: () => {
+                                if (confirm("\u786E\u8BA4\u6E05\u7A7A\u672C\u5730\u521B\u4F5C\u5386\u53F2\uFF1F")) {
+                                  setHistory([]);
+                                  setActiveImage(null);
+                                  localStorage.removeItem("WINETOKEN_STUDIO_HISTORY");
+                                }
+                              }
+                            }, [
+                              h(Icon, { name: "trash", size: 12 }),
+                              h("span", {}, "\u6E05\u7A7A")
+                            ])
                           ])
                         ]),
                         h("div", {
@@ -21984,7 +22220,9 @@ ${script}` }
                             key: idx,
                             onClick: () => setActiveImage(item),
                             onDoubleClick: () => handleOpenMediaFile(item),
-                            title: `${item.prompt || ""}
+                            title: `${item.prompt || ""}${item.taskId || item.task_id ? `
+\u4EFB\u52A1\u53F7: ${item.taskId || item.task_id}` : ""}${item.status ? `
+\u72B6\u6001: ${item.status}` : ""}
 (\u5355\u51FB\u9009\u4E2D\u5C55\u53F0\uFF0C\u53CC\u51FB\u76F4\u63A5\u4EE5\u6587\u4EF6\u6253\u5F00)`,
                             style: {
                               width: "74px",
@@ -22012,7 +22250,11 @@ ${script}` }
                               }
                             }, [
                               h(Icon, { name: "video", size: 22 }),
-                              h("span", { style: { fontSize: "9px", marginTop: "2px", fontWeight: "500" } }, "\u89C6\u9891")
+                              h(
+                                "span",
+                                { style: { fontSize: "9px", marginTop: "2px", fontWeight: "500" } },
+                                isIncompleteVideoItem(item) ? item.status === "timeout" ? "\u8D85\u65F6\xB7\u53EF\u7EED\u67E5" : "\u751F\u6210\u4E2D" : "\u89C6\u9891"
+                              )
                             ]) : h("img", {
                               src: item.url,
                               alt: item.prompt,
@@ -22029,7 +22271,24 @@ ${script}` }
                                 padding: "1px 3px",
                                 borderRadius: "3px"
                               }
-                            }, "\u57AB\u56FE")
+                            }, "\u57AB\u56FE"),
+                            isIncompleteVideoItem(item) && h("div", {
+                              style: {
+                                position: "absolute",
+                                left: "2px",
+                                bottom: "2px",
+                                maxWidth: "70px",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                                background: "rgba(0,0,0,0.7)",
+                                color: "#fbbf24",
+                                fontSize: "8px",
+                                padding: "1px 3px",
+                                borderRadius: "3px"
+                              },
+                              title: item.taskId || item.task_id || ""
+                            }, (item.taskId || item.task_id || "").slice(-12))
                           ]);
                         }))
                       ])
