@@ -52,7 +52,7 @@ test('离线兜底价与服务端折率均按 9 折 / 95 折口径，无残留 8
 
 test('package.json：DSH 0.3.0 止血上界 + 版本 2.5.55 + 更新脚本在位', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '2.5.55');
+  assert.equal(pkg.version, '2.5.56');
   assert.equal(pkg.dsh.engines.dsh, '>=0.2.2-rc.2 <0.3.0-0');
   assert.ok(pkg.scripts['update:check']);
   assert.ok(pkg.scripts['update:install']);

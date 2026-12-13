@@ -163,13 +163,21 @@ function verifyArtifacts(tarball, checksums, version) {
   return { ok: true, sha256: actual, tarballName };
 }
 
+// v2.5.56：Release tarball 加顶层目录（对齐 GitHub archive / ghproxy 布局）。
+// 解包时统一剥离顶层目录前缀，isAllowedInstallPath 与安装落点均按剥离后路径判定。
+const TOP_DIR_RE = /^dsh-plugin-winetoken-v\d+\.\d+\.\d+(?:-[a-z0-9]+)?\//;
+function stripTopDir(name) {
+  return String(name || '').replace(TOP_DIR_RE, '');
+}
+
 const EXACT_INSTALL_FILES = new Set(['cordis.patch.yml', 'icon.svg', 'README.md', 'package.json', 'dist/client.js']);
 function isAllowedInstallPath(name) {
   if (typeof name !== 'string' || !name) return false;
-  if (EXACT_INSTALL_FILES.has(name)) return true;
-  if (/^src\/[^/]+\.js$/.test(name)) return true;
-  if (/^src\/vendor\/.+/.test(name)) return true;
-  if (/^locale\/[^/]+\.json$/.test(name)) return true;
+  const stripped = stripTopDir(name);
+  if (EXACT_INSTALL_FILES.has(stripped)) return true;
+  if (/^src\/[^/]+\.js$/.test(stripped)) return true;
+  if (/^src\/vendor\/.+/.test(stripped)) return true;
+  if (/^locale\/[^/]+\.json$/.test(stripped)) return true;
   return false;
 }
 /** 纯解包白名单过滤（含 Zip-Slip 防御），供单测直接覆盖。 */
@@ -178,7 +186,8 @@ function extractAndFilter(tarball, options = {}) {
     allow: (name) => isAllowedInstallPath(name),
     maxFileBytes: Number(options.maxFileBytes) || MAX_ASSET_BYTES
   });
-  return files;
+  // v2.5.56：剥离顶层目录，安装落点按包内相对路径写入插件根。
+  return files.map(f => ({ name: stripTopDir(f.name), data: f.data }));
 }
 
 // ---------------------------------------------------------------------------
@@ -458,7 +467,7 @@ async function consumeCommand(options = {}) {
 module.exports = {
   // 纯函数
   compareSemver, plainText, validateRelease, shouldPrompt, buildDownloadUrls,
-  verifyArtifacts, isAllowedInstallPath, extractAndFilter, checkIntervalMs,
+  verifyArtifacts, isAllowedInstallPath, stripTopDir, extractAndFilter, checkIntervalMs,
   readPrefs, writePrefs, getUpdateStatus, consumeCommand,
   // 主链路
   checkAndUpdate, installUpdate,
