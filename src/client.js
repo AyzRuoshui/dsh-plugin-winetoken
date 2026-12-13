@@ -179,6 +179,7 @@
     './canvas-export.js',
     './canvas-prompts.js',
     './canvas-pricing.js',
+    './update-client.js',
     './canvas-video.js',
     './canvas-storage.js',
     './canvas-job-queue.js',
@@ -197,7 +198,8 @@
     './canvas-assets.js': null,
     './canvas-video.js': null,
     './canvas-prompts.js': null,
-    './canvas-pricing.js': null
+    './canvas-pricing.js': null,
+    './update-client.js': null
   };
   let WT_SIBLING_ERRORS = new Map();
   let capturedFactoryRequire = null;
@@ -228,6 +230,7 @@
   let canvasVideoLoadError = null;
   let CanvasPromptUtils = null;
   let CanvasPricingUtils = null;
+  let UpdateClient = null;
 
   let canvasStorageDriver = null;
   let canvasHistoryManager = null;
@@ -307,6 +310,7 @@
     canvasVideoLoadError = videoLoadRes.error || null;
     CanvasPromptUtils = WT_SIBLING_REGISTRY['./canvas-prompts.js'] || null;
     CanvasPricingUtils = WT_SIBLING_REGISTRY['./canvas-pricing.js'] || null;
+    UpdateClient = WT_SIBLING_REGISTRY['./update-client.js'] || null;
 
     if (canvasVideoLoadError && typeof console !== 'undefined' && typeof console.error === 'function') {
       console.error('[WineToken Client] 视频组件加载失败 (./canvas-video.js):', canvasVideoLoadError);
@@ -627,7 +631,7 @@
       name: 'GPT-Image 2.6 Flare',
       tag: '超快极速',
       price: 0.20,
-      vipPrice: 0.16,
+      vipPrice: 0.18,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -639,7 +643,7 @@
       name: 'GPT-Image 2.6 Sunburst',
       tag: '细腻逼真',
       price: 0.30,
-      vipPrice: 0.24,
+      vipPrice: 0.27,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -651,7 +655,7 @@
       name: 'Grok Imagine 2.0 旗舰',
       tag: '创意先锋',
       price: 0.50,
-      vipPrice: 0.40,
+      vipPrice: 0.45,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -675,7 +679,7 @@
       name: 'Nano Banana 2.1',
       tag: '谷歌出图',
       price: 0.03,
-      vipPrice: 0.024,
+      vipPrice: 0.027,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -690,9 +694,9 @@
       name: 'MiniMax H3',
       tag: '电影感',
       pricePerSecond: 0.12,
-      vipPricePerSecond: 0.096,
+      vipPricePerSecond: 0.108,
       priceText: '原¥0.12/秒起 (768P；2K ¥0.20/秒)',
-      vipPriceText: '会员 ¥0.096/秒起 (768P；2K ¥0.16/秒)',
+      vipPriceText: '会员 ¥0.108/秒起 (768P；2K ¥0.18/秒)',
       unit: '秒',
       durations: [
         { val: 4, label: '4 秒', tag: '轻量' },
@@ -701,7 +705,7 @@
         { val: 10, label: '10 秒', tag: '长片' },
         { val: 15, label: '15 秒', tag: '旗舰' }
       ],
-      desc: '电影级光影，默认 768P；选 2K 尺寸即出 2K 超清（¥0.20/秒，会员 ¥0.16/秒）。原生支持 4~15 秒生成时长，支持首尾帧或最多 9 张全能多图参考驱动动态',
+      desc: '电影级光影，默认 768P；选 2K 尺寸即出 2K 超清（¥0.20/秒，会员 ¥0.18/秒）。原生支持 4~15 秒生成时长，支持首尾帧或最多 9 张全能多图参考驱动动态',
       resolutions: [
         { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
         { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' },
@@ -714,9 +718,9 @@
       name: 'Kling V3',
       tag: '可灵',
       pricePerSecond: 0.12,
-      vipPricePerSecond: 0.096,
+      vipPricePerSecond: 0.108,
       priceText: '原¥0.12/秒起 (768P；2K ¥0.20/秒)',
-      vipPriceText: '会员 ¥0.096/秒起 (768P；2K ¥0.16/秒)',
+      vipPriceText: '会员 ¥0.108/秒起 (768P；2K ¥0.18/秒)',
       unit: '秒',
       durations: [
         { val: 5, label: '5 秒', tag: '标配' },
@@ -737,9 +741,9 @@
       name: 'Grok Imagine 视频旗舰',
       tag: '物理连贯',
       pricePerSecond: 0.20,
-      vipPricePerSecond: 0.16,
+      vipPricePerSecond: 0.18,
       priceText: '原¥0.20/秒 (5秒基准 ¥1.00)',
-      vipPriceText: '会员 ¥0.16/秒 (5秒基准 ¥0.80)',
+      vipPriceText: '会员 ¥0.18/秒 (5秒基准 ¥0.90)',
       unit: '秒',
       durations: [
         { val: 5, label: '5 秒', tag: '标配' },
@@ -756,9 +760,9 @@
       name: 'Omni 1.2 Flash',
       tag: '原生音频',
       pricePerSecond: 0.08,
-      vipPricePerSecond: 0.064,
+      vipPricePerSecond: 0.072,
       priceText: '原¥0.08/秒 (5秒基准 ¥0.40)',
-      vipPriceText: '会员 ¥0.064/秒 (5秒基准 ¥0.32)',
+      vipPriceText: '会员 ¥0.072/秒 (5秒基准 ¥0.36)',
       unit: '秒',
       durations: [
         { val: 3, label: '3 秒', tag: '轻量' },
@@ -786,9 +790,9 @@
       name: 'Seedance 2.5',
       tag: '电影感',
       pricePerSecond: 0.45,
-      vipPricePerSecond: 0.36,
+      vipPricePerSecond: 0.405,
       priceText: '原¥0.45/秒',
-      vipPriceText: '会员 ¥0.36/秒',
+      vipPriceText: '会员 ¥0.405/秒',
       unit: '秒',
       durations: [5, 6, 8, 10, 12, 15, 16, 20, 25, 30].map(v => ({ val: v, label: `${v} 秒`, tag: v <= 10 ? '标配' : '长片' })),
       desc: '电影感视频生成模型，面向高质量短片与分镜预演场景。支持 5 至 30 秒时长、720p 画质与首尾帧驱动，可结合参考图控制运镜、构图与主体一致性，画面运动连贯、光影层次自然，适合广告分镜、剧情片段、产品演示与动态概念稿制作；对多素材参考与镜头衔接有较好支撑，整体风格可在提示词中细调，便于保持系列素材的一致性。可在较短周期内产出可直接审片或二次编辑的成片素材。',
@@ -802,12 +806,12 @@
       name: 'Happywan',
       tag: '全能画质',
       pricePerSecond: 0.40,
-      vipPricePerSecond: 0.32,
+      vipPricePerSecond: 0.36,
       priceText: '原¥0.40/秒起',
-      vipPriceText: '会员 ¥0.32/秒起',
+      vipPriceText: '会员 ¥0.36/秒起',
       unit: '秒',
       costPerSecByResolution: { '480p': 0.25, '720p': 0.40, '1080p': 0.70 },
-      vipCostPerSecByResolution: { '480p': 0.20, '720p': 0.32, '1080p': 0.56 },
+      vipCostPerSecByResolution: { '480p': 0.225, '720p': 0.36, '1080p': 0.63 },
       durations: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45].map(v => ({ val: v, label: `${v} 秒`, tag: v <= 10 ? '标配' : (v <= 25 ? '长片' : '旗舰') })),
       desc: '全能画质视频生成模型，面向多规格成片与动态内容批量生产场景。支持 4 至 45 秒时长与 480p、720p、1080p 三档画质，具备首尾帧驱动、参考图控制与音效开关，运动自然、细节完整，适配从社媒短片到宣传片的多种画幅与清晰度需求；适合分镜预演、广告短视频、产品展示与创意概念验证，输出可直接用于后期剪辑与包装。可在同一工作流内按交付规格灵活切换档位。',
       resolutions: [
@@ -821,63 +825,7 @@
     }
   ];
 
-  const BASE_AUDIO_MODELS_FALLBACK = [
-    {
-      id: 'MiniMax-Speech',
-      name: 'MiniMax Speech',
-      tag: '语音合成',
-      provider: 'MiniMax',
-      vendor: 'MiniMax',
-      costPer10kChars: 3.5,
-      vipCostPer10kChars: 2.8,
-      priceText: '¥3.5/万字符',
-      vipPriceText: '¥2.8/万字符',
-      unit: '万字符',
-      kind: 'tts',
-      desc: 'MiniMax Speech 是 MiniMax 推出的高质量文字转语音模型，面向有声读物、视频配音、语音播报与多语种内容生产场景。支持自然流畅的中文与多语言表达，音色清晰饱满、语调富有情感，可按文本主语言自动适配发音，并允许指定音色输出。单次输入上限 600 字，适合短句播报与长篇分段合成；输出为标准音频文件，可直接用于后期剪辑、字幕对齐与成品封装，在创作工坊音频区即可提交并试听，便于快速比较不同音色与语速效果。'
-    },
-    {
-      id: 'MiniMax-Transcribe',
-      name: 'MiniMax Transcribe',
-      tag: '语音转写',
-      provider: 'MiniMax',
-      vendor: 'MiniMax',
-      costPerHour: 2.5,
-      vipCostPerHour: 2.0,
-      priceText: '¥2.5/小时',
-      vipPriceText: '¥2.0/小时',
-      unit: '小时',
-      kind: 'stt',
-      desc: 'MiniMax Transcribe 是 MiniMax 推出的语音转文字模型，面向会议纪要、访谈整理、字幕生成与音视频内容检索场景。支持中文与多语言语音识别，对常见噪声、口音与语速变化有较好鲁棒性，可输出带时间戳的文本结果，便于后续校对与分段。接受标准音频文件上传，识别后以结构化文本返回，适合与创作工坊的字幕、文案和素材管理流程衔接；对长音频建议先按语义切片再逐段转写，以提升准确率与可读性。'
-    }
-  ];
 
-  function normalizeAudioModel(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    const id = String(raw.id || '').trim();
-    if (!id) return null;
-    const costPer10kChars = Number(raw.costPer10kChars) || 0;
-    const vipCostPer10kChars = Number(raw.vipCostPer10kChars) || 0;
-    const costPerHour = Number(raw.costPerHour) || 0;
-    const vipCostPerHour = Number(raw.vipCostPerHour) || 0;
-    return {
-      id,
-      name: String(raw.name || id),
-      tag: String(raw.tag || ''),
-      provider: String(raw.provider || ''),
-      vendor: String(raw.vendor || raw.provider || ''),
-      kind: String(raw.kind || ''),
-      desc: String(raw.desc || ''),
-      costPer10kChars,
-      vipCostPer10kChars,
-      costPerHour,
-      vipCostPerHour,
-      priceText: String(raw.priceText || (costPer10kChars ? `¥${costPer10kChars}/万字符` : (costPerHour ? `¥${costPerHour}/小时` : ''))),
-      vipPriceText: String(raw.vipPriceText || (vipCostPer10kChars ? `¥${vipCostPer10kChars}/万字符` : (vipCostPerHour ? `¥${vipCostPerHour}/小时` : ''))),
-      unit: String(raw.unit || (costPerHour ? '小时' : (costPer10kChars ? '万字符' : '秒'))),
-      enabled: raw.enabled !== false
-    };
-  }
 
   function normalizeImageModel(raw) {
     if (!raw) return null;
@@ -1002,7 +950,7 @@
         this._data = {
           imageModels: cached.imageModels.map(normalizeImageModel).filter(Boolean),
           videoModels: cached.videoModels.map(normalizeVideoModel).filter(Boolean),
-          audioModels: Array.isArray(cached.audioModels) ? cached.audioModels.map(normalizeAudioModel).filter(Boolean) : BASE_AUDIO_MODELS_FALLBACK,
+          audioModels: [],
           chatModels: Array.isArray(cached.chatModels) ? cached.chatModels : [],
           updatedAt: cached.updatedAt || 0
         };
@@ -1010,7 +958,7 @@
         this._data = {
           imageModels: BASE_IMAGE_MODELS_FALLBACK,
           videoModels: BASE_VIDEO_MODELS_FALLBACK,
-          audioModels: BASE_AUDIO_MODELS_FALLBACK,
+          audioModels: [],
           chatModels: [],
           updatedAt: 0
         };
@@ -1032,7 +980,7 @@
       return {
         imageModels: this._usable(d.imageModels),
         videoModels: this._usable(d.videoModels),
-        audioModels: this._usable(d.audioModels),
+        audioModels: [],
         chatModels: Array.isArray(d.chatModels) ? d.chatModels : [],
         updatedAt: d.updatedAt || 0
       };
@@ -1053,11 +1001,10 @@
     getChatModels() {
       const imgIds = new Set((this._data?.imageModels || []).map(m => m.id));
       const vidIds = new Set((this._data?.videoModels || []).map(m => m.id));
-      const audioIds = new Set((this._data?.audioModels || []).map(m => m.id));
       // 服务端旧逻辑会把未登记的生图模型误塞进 chatModels（如 gpt-image-2.6-*），
       // 这里在消费侧剔除，避免 AI 拆镜把它们当对话模型列出。
       return (this.getSnapshot().chatModels || []).filter(
-        m => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id) && !audioIds.has(m.id)
+        m => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id)
       );
     },
 
@@ -1093,7 +1040,6 @@
           if (json && json.ok) {
             const nextImg = (json.imageModels || []).map(normalizeImageModel).filter(Boolean);
             const nextVid = (json.videoModels || []).map(normalizeVideoModel).filter(Boolean);
-            const nextAudio = (json.audioModels || []).map(normalizeAudioModel).filter(Boolean);
             const nextChat = Array.isArray(json.chatModels) ? json.chatModels : [];
 
             if (nextImg.length > 0 || nextVid.length > 0) {
@@ -1105,13 +1051,11 @@
               const usableVid = nextVid.filter(m => m.enabled !== false);
               const finalImg = usableImg.length > 0 ? usableImg : BASE_IMAGE_MODELS_FALLBACK;
               const finalVid = usableVid.length > 0 ? usableVid : BASE_VIDEO_MODELS_FALLBACK;
-              const usableAudio = nextAudio.filter(m => m.enabled !== false);
-              const finalAudio = usableAudio.length > 0 ? usableAudio : BASE_AUDIO_MODELS_FALLBACK;
 
               this._data = {
                 imageModels: finalImg,
                 videoModels: finalVid,
-                audioModels: finalAudio,
+                audioModels: [],
                 chatModels: nextChat,
                 updatedAt: json.updatedAt || Date.now()
               };
@@ -1567,7 +1511,7 @@ $owner.Dispose()
 
           billingState.balanceText = '钱包 ¥' + walletBalStr;
           billingState.pillText = 'SUPER · 钱包 ¥' + walletBalStr;
-          billingState.tooltip = `SUPER 会员特权 (8折特惠 · 无限量专属免费模型) · 钱包永久: ¥${walletBalStr} · 总累计调用: ¥${totalUsedCNYStr}`;
+          billingState.tooltip = `SUPER 会员特权 (9折特惠 · 无限量专属免费模型) · 钱包永久: ¥${walletBalStr} · 总累计调用: ¥${totalUsedCNYStr}`;
         } else if (hasSub) {
           const sub = subStatusData.subscription;
           billingState.subPlanTitle = sub.plan_title || 'VIP 订阅套餐';
@@ -2838,7 +2782,7 @@ $owner.Dispose()
                 boxShadow: billing.isSuper ? (theme.isDark ? '0 0 16px rgba(6, 182, 212, 0.08)' : '0 0 12px rgba(8, 145, 178, 0.06)') : 'none'
               }
             }, [
-              // 分区 1A：若是 SUPER 会员，呈现专属青色特权卡片 (无额度限制，展示无限量免流与8折)
+              // 分区 1A：若是 SUPER 会员，呈现专属青色特权卡片 (无额度限制，展示无限量免流与9折)
               billing.isSuper ? h('div', {
                 style: {
                   marginBottom: '10px'
@@ -2872,7 +2816,7 @@ $owner.Dispose()
                         borderRadius: '3px',
                         fontWeight: '600'
                       }
-                    }, '8折特惠')
+                    }, '9折特惠')
                   ]),
                   h('div', {
                     style: {
@@ -2918,7 +2862,7 @@ $owner.Dispose()
                     }
                   }, [
                     h('span', { style: { width: '5px', height: '5px', borderRadius: '50%', background: '#06b6d4', opacity: 0.6, display: 'inline-block' } }),
-                    h('span', {}, '全平台模型享 8 折特权')
+                    h('span', {}, '全平台模型享 9 折特权')
                   ])
                 ])
               ]) :
@@ -6866,7 +6810,7 @@ $owner.Dispose()
                   } else if (isSvip && m.vipPrice != null) {
                     priceText = `${isSuper ? 'SUPER' : 'SVIP'} ¥${formatCNY(m.vipPrice)}/张`;
                   } else if (isVip) {
-                    const vipP = m.price != null ? Number((m.price * 0.9).toFixed(2)) : (m.vipPrice != null ? m.vipPrice : null);
+                    const vipP = m.price != null ? Number((m.price * 0.95).toFixed(2)) : (m.vipPrice != null ? m.vipPrice : null);
                     priceText = vipP != null ? `VIP ¥${formatCNY(vipP)}/张` : (m.vipPriceText || '');
                   } else if (m.price != null) {
                     priceText = `¥${formatCNY(m.price)}/张`;
@@ -9259,11 +9203,11 @@ $owner.Dispose()
             return () => listeners.delete(listener);
           }, []);
 
-          // 判断用户当前是否拥有 VIP / SVIP / SUPER 会员特权 (SUPER/SVIP 8折，VIP 9折，100% 对齐数据库 GroupRatio)
+          // 判断用户当前是否拥有 VIP / SVIP / SUPER 会员特权 (SUPER/SVIP 9折，VIP 95折，100% 对齐数据库 GroupRatio)
           const isSuper = Boolean(billing.isSuper || billing.userGroup === 'super' || billing.subGroup === 'super');
           const isVip = Boolean(billing.hasSubscription) || isSuper;
-          const isSvip = isSuper || (isVip && (billing.subGroup === 'svip' || !billing.subGroup)); // Super 和 SVIP 享受同等 8 折特惠
-          const discountRatio = (isSuper || isSvip) ? 0.8 : (billing.subGroup === 'vip' ? 0.9 : 1.0);
+          const isSvip = isSuper || (isVip && (billing.subGroup === 'svip' || !billing.subGroup)); // Super 和 SVIP 享受同等 9 折特惠
+          const discountRatio = (isSuper || isSvip) ? 0.9 : (billing.subGroup === 'vip' ? 0.95 : 1.0);
 
           // 价格解析引擎：根据用户是否有 VIP/SVIP 动态输出对应真实价格
           const getModelEffectivePrice = (m) => {
@@ -10372,7 +10316,7 @@ $owner.Dispose()
                           ] : h('span', { style: { fontSize: '11px', color: theme.textSecondary } }, (isVip && currentModelObj.vipPriceText) ? currentModelObj.vipPriceText : (currentModelObj.priceText || ''))
                         )
                       ) : (
-                        // 视频模式下：动态按当前所选秒数计算展示 (SVIP 8折，VIP 9折)
+                        // 视频模式下：动态按当前所选秒数计算展示 (SVIP/Super 9折，VIP 95折)
                         [
                           isVip ? h('span', {
                             style: {
@@ -11889,6 +11833,112 @@ $owner.Dispose()
           const [state, setState] = React.useState({ ...billingState });
           const [showPopover, setShowPopover] = React.useState(false);
 
+          // v2.5.54 L3 可信更新：胶囊「新」徽标 + 居中 Modal。状态来自 Node 写入的
+          // ~/.dsh/storages/ 文件桥；前端只读 status、写 prefs/command，绝不下载或执行远程代码。
+          const [updateStatus, setUpdateStatus] = React.useState(null);
+          const [updatePrefs, setUpdatePrefs] = React.useState({ ignoredVersion: null, snoozedUntil: 0 });
+          const [showUpdateModal, setShowUpdateModal] = React.useState(false);
+          const [updatePhase, setUpdatePhase] = React.useState('');
+          const [updateFailure, setUpdateFailure] = React.useState('');
+          const [updateNonce] = React.useState(() => String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10));
+
+          const updateHostRequire = (mod) => {
+            try {
+              const req = (typeof globalThis !== 'undefined' && globalThis) ? globalThis.__WINETOKEN_HOST_REQUIRE__ : null;
+              if (typeof req === 'function') return req(mod);
+            } catch (_) {}
+            return null;
+          };
+          const updateBridgeBase = () => {
+            try {
+              const osMod = updateHostRequire('os');
+              const home = (osMod && typeof osMod.homedir === 'function') ? osMod.homedir() : '';
+              if (!home) return '';
+              return String(home).replace(/[\\/]+$/, '') + '/.dsh/storages/';
+            } catch (_) { return ''; }
+          };
+          const readUpdateBridge = React.useCallback(() => {
+            try {
+              const fsMod = updateHostRequire('fs');
+              const base = updateBridgeBase();
+              if (!fsMod || !base || typeof fsMod.readFileSync !== 'function') return;
+              try {
+                const st = JSON.parse(fsMod.readFileSync(base + 'winetoken_update_status.json', 'utf8'));
+                if (st && typeof st === 'object') setUpdateStatus(st);
+              } catch (_) {}
+              try {
+                const pr = JSON.parse(fsMod.readFileSync(base + 'winetoken_update_prefs.json', 'utf8'));
+                if (pr && typeof pr === 'object') setUpdatePrefs({ ignoredVersion: pr.ignoredVersion || null, snoozedUntil: Number(pr.snoozedUntil) || 0 });
+              } catch (_) {}
+            } catch (_) {}
+          }, []);
+          const writeUpdatePrefs = React.useCallback((next) => {
+            setUpdatePrefs(next);
+            try {
+              const fsMod = updateHostRequire('fs');
+              const base = updateBridgeBase();
+              if (fsMod && base && typeof fsMod.writeFileSync === 'function') {
+                fsMod.writeFileSync(base + 'winetoken_update_prefs.json', JSON.stringify(next, null, 2), 'utf8');
+              }
+            } catch (_) {}
+          }, []);
+          const writeInstallCommand = React.useCallback((version) => {
+            try {
+              const fsMod = updateHostRequire('fs');
+              const base = updateBridgeBase();
+              if (!fsMod || !base || typeof fsMod.writeFileSync !== 'function') return false;
+              const cmd = (UpdateClient && typeof UpdateClient.createInstallCommand === 'function')
+                ? UpdateClient.createInstallCommand(version, updateNonce)
+                : { action: 'install', version: String(version || ''), ts: Date.now(), nonce: updateNonce };
+              fsMod.writeFileSync(base + 'winetoken_update_command.json', JSON.stringify(cmd, null, 2), 'utf8');
+              return true;
+            } catch (_) { return false; }
+          }, [updateNonce]);
+
+          React.useEffect(() => {
+            readUpdateBridge();
+            const poll = setInterval(readUpdateBridge, 5 * 60 * 1000);
+            const onFocus = () => readUpdateBridge();
+            if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('focus', onFocus);
+            return () => {
+              clearInterval(poll);
+              if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('focus', onFocus);
+            };
+          }, [readUpdateBridge]);
+
+          const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === 'function')
+            ? UpdateClient.shouldPrompt(updateStatus, updatePrefs)
+            : !!(updateStatus && updateStatus.hasUpdate);
+          const installPhase = updateStatus && updateStatus.installPhase;
+          const installResult = updateStatus && updateStatus.installResult;
+          React.useEffect(() => {
+            if (installResult && installResult.ok === false) {
+              setUpdateFailure(UpdateClient && typeof UpdateClient.failureLabel === 'function'
+                ? UpdateClient.failureLabel(installResult.reason) : '安装未完成，原文件未改动');
+            }
+            if (installPhase && installPhase !== 'idle') {
+              setUpdatePhase(UpdateClient && typeof UpdateClient.phaseLabel === 'function'
+                ? UpdateClient.phaseLabel(installPhase, updateStatus && updateStatus.latestVersion) : installPhase);
+            }
+          }, [installPhase, installResult]);
+
+          const handleInstallClick = () => {
+            setUpdateFailure('');
+            if (updateStatus && writeInstallCommand(updateStatus.latestVersion)) {
+              setUpdatePhase('下载中…');
+            } else {
+              setUpdateFailure('无法写入更新命令，请检查宿主文件访问权限');
+            }
+          };
+          const handleSnooze = () => {
+            writeUpdatePrefs({ ignoredVersion: updatePrefs.ignoredVersion || null, snoozedUntil: Date.now() + 24 * 60 * 60 * 1000 });
+            setShowUpdateModal(false);
+          };
+          const handleIgnoreVersion = () => {
+            writeUpdatePrefs({ ignoredVersion: (updateStatus && updateStatus.latestVersion) || null, snoozedUntil: 0 });
+            setShowUpdateModal(false);
+          };
+
           React.useEffect(() => {
             const listener = (b) => setState(b);
             listeners.add(listener);
@@ -11972,6 +12022,21 @@ $owner.Dispose()
                 setShowPopover((prev) => !prev);
               }
             }, [
+              updateAvailable ? h('span', {
+                key: 'update-badge',
+                onClick: (e) => { if (e) e.stopPropagation(); setShowUpdateModal(true); },
+                style: {
+                  cursor: 'pointer',
+                  fontSize: '9px',
+                  color: '#22c55e',
+                  border: '1px solid rgba(34,197,94,0.5)',
+                  borderRadius: '3px',
+                  padding: '0 3px',
+                  marginRight: '5px',
+                  fontWeight: '700',
+                  letterSpacing: '0.2px'
+                }
+              }, '新') : null,
               state.isSuper ? h('span', {
                 style: {
                   display: 'inline-flex',
@@ -12018,7 +12083,93 @@ $owner.Dispose()
             ]),
             showPopover && h(WineTokenAccountPopover, {
               onClose: () => setShowPopover(false)
-            })
+            }),
+            updateAvailable && showUpdateModal && h('div', {
+              key: 'update-modal',
+              style: {
+                position: 'fixed',
+                inset: 0,
+                zIndex: 12000,
+                background: 'rgba(0,0,0,0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '16px'
+              },
+              onClick: (e) => { if (e && e.target === e.currentTarget) setShowUpdateModal(false); }
+            }, h('div', {
+              style: {
+                width: 'min(460px, 100%)',
+                background: theme.bgCard,
+                color: theme.textPrimary,
+                border: `1px solid ${theme.borderSubtle}`,
+                borderRadius: '14px',
+                padding: '20px 22px',
+                boxShadow: '0 24px 70px rgba(0,0,0,0.45)',
+                fontFamily: 'inherit'
+              }
+            }, [
+              h('div', { style: { fontSize: '15px', fontWeight: '700', marginBottom: '4px' } },
+                `发现新版本 v${updateStatus.latestVersion}`),
+              h('div', { style: { fontSize: '11px', color: theme.textMuted, marginBottom: '12px' } },
+                `当前版本 v${updateStatus.currentVersion}`),
+              h('div', {
+                style: {
+                  fontSize: '12px',
+                  lineHeight: 1.7,
+                  color: theme.textSecondary,
+                  maxHeight: '180px',
+                  overflowY: 'auto',
+                  marginBottom: '14px'
+                }
+              }, UpdateClient && typeof UpdateClient.formatNotes === 'function'
+                ? UpdateClient.formatNotes(updateStatus.releaseNotes || '') : String(updateStatus.releaseNotes || '')),
+              updatePhase ? h('div', { style: { fontSize: '12px', color: '#06b6d4', marginBottom: '10px' } }, updatePhase) : null,
+              updateFailure ? h('div', { style: { fontSize: '12px', color: '#ef4444', marginBottom: '10px' } }, updateFailure) : null,
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+                h('button', {
+                  type: 'button',
+                  style: {
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                    fontWeight: '600',
+                    color: '#06b6d4',
+                    background: 'rgba(6,182,212,0.10)',
+                    border: '1px solid rgba(6,182,212,0.45)',
+                    borderRadius: '6px',
+                    padding: '6px 12px'
+                  },
+                  onClick: handleInstallClick
+                }, '立即更新'),
+                h('button', {
+                  type: 'button',
+                  style: {
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                    color: theme.textMuted,
+                    background: 'transparent',
+                    border: `1px solid ${theme.borderSubtle}`,
+                    borderRadius: '6px',
+                    padding: '6px 12px'
+                  },
+                  onClick: handleSnooze
+                }, '稍后'),
+                h('button', {
+                  type: 'button',
+                  style: {
+                    cursor: 'pointer',
+                    fontSize: '11px',
+                    color: theme.textMuted,
+                    background: 'transparent',
+                    border: 'none',
+                    padding: '6px 4px'
+                  },
+                  onClick: handleIgnoreVersion
+                }, '忽略本版本')
+              ]),
+              h('div', { style: { fontSize: '10px', color: theme.textMuted, marginTop: '12px', opacity: 0.8 } },
+                '安装前建议先保存画布；更新完成后请点击宿主「重载窗口」或重启客户端生效。')
+            ]))
           ]);
         }
 

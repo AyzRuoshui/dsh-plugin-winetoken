@@ -1,6 +1,6 @@
 {
   "name": "@winetoken/dsh-plugin-winetoken",
-  "version": "2.5.53",
+  "version": "2.5.54",
   "description": "WineToken 全平台推理模型自动同步、双账轨资产监控与现代化 AI 漫剧画布创作工坊。",
   "author": "AyzRuoshui",
   "license": "MIT",
@@ -25,7 +25,7 @@
   ],
   "dsh": {
     "engines": {
-      "dsh": ">=0.2.2-rc.2"
+      "dsh": ">=0.2.2-rc.2 <0.3.0-0"
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -45,6 +45,8 @@
     "build:client": "node scripts/build-client.cjs",
     "prepack": "npm run build:client",
     "test": "node --test tests/**/*.test.js",
+    "update:check": "node -e \"require('./src/updater.js').checkAndUpdate({}).then(r=>console.log(JSON.stringify(r)))\"",
+    "update:install": "node -e \"require('./src/updater.js').installUpdate({version:process.argv[1],nonce:'manual-'+Date.now()}).then(r=>console.log(JSON.stringify(r)))\"",
     "release": "node scripts/release.cjs"
   },
   "dependencies": {

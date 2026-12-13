@@ -158,8 +158,33 @@ function safeInstall(options = {}) {
   return { pkgFile, patchFile, changed: nextPatch !== originalPatch };
 }
 
+/**
+ * v2.5.54 L3 更新链路复用入口：只增量更新 ~/.dsh/profiles/desktop/cordis.patch.yml
+ * 的 providers.winetoken 子路径，保留其他插件条目、用户注释与 baseURL 覆写。
+ * 刻意不改写整文件 YAML，也不触碰密钥 / storages / src/config.json。
+ */
+function updateProviderOnly(options = {}) {
+  const patchFile = options.patchFile || PATCH_FILE;
+  if (!fs.existsSync(patchFile)) return { changed: false, reason: 'no-patch' };
+  const originalPatch = fs.readFileSync(patchFile, 'utf-8');
+  const nextPatch = mergeProviderIntoPatchContent(originalPatch, {
+    id: 'winetoken',
+    displayName: 'WineToken (全平台推理模型)',
+    api: 'openai-completions',
+    baseURL: getResolvedBaseUrl(),
+    apiKeyEnv: 'WINETOKEN_API_KEY',
+    defaultContextWindow: 1000000,
+    defaultMaxTokens: 128000,
+    models: getBaselineModels()
+  });
+  if (nextPatch === originalPatch) return { changed: false };
+  backupFile(patchFile);
+  fs.writeFileSync(patchFile, nextPatch, 'utf-8');
+  return { changed: true };
+}
+
 if (require.main === module) {
   safeInstall();
 }
 
-module.exports = { safeInstall };
+module.exports = { safeInstall, updateProviderOnly };

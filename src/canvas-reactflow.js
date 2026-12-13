@@ -245,10 +245,10 @@ const MAX_IMAGE_REF_IMAGES = 5;
 
 const DEFAULT_IMAGE_MODELS_FALLBACK = [
   { id: 'sensenova-u1.6-lite', name: 'SenseNova U1.6 Lite', tag: '限免', price: 0, vipPrice: 0, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.16, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.30, vipPrice: 0.24, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.40, singleNOnly: true, qualities: ['1K'] },
-  { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.024, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
+  { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.18, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.30, vipPrice: 0.27, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.45, singleNOnly: true, qualities: ['1K'] },
+  { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
 ];
 
 const IMAGE_RATIO_SIZE_MAP = Object.freeze({

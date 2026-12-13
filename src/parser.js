@@ -22,9 +22,7 @@ const NON_CHAT_PATTERNS = [
   /nano-banana/i,      // Nano Banana 2.1 生图模型（双保险：allowlist 先在 sync.js 闸门拦截）
   /^omni-1\.2-flash$/i, // Omni 1.2 Flash 生视频模型（双保险，锚定全 id 避免误伤 chat）
   /^seedance-2\.5$/i,   // Seedance 2.5 视频生成模型
-  /^happywan$/i,        // Happywan 视频生成模型
-  /^MiniMax-Speech$/i,  // MiniMax Speech 文字转语音（非对话）
-  /^MiniMax-Transcribe$/i // MiniMax Transcribe 语音转文字（非对话）
+  /^happywan$/i         // Happywan 视频生成模型
 ];
 
 // 已知模型的精确规格库（100% 对齐 WineToken 线上生产数据库与离线基线）

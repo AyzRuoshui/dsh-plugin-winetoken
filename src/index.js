@@ -258,7 +258,7 @@ function apply(ctx) {
     console.warn('[WineToken Plugin] 定时同步轮询启动失败 (不影响开机同步):', intervalErr.message);
   }
 
-  // 延后 5 秒在后台安全核验官方版本 (仅提示升级，绝不静默覆盖代码，彻底消除 SEC-01 风险)
+  // 延后 5 秒在后台安全核验官方版本 (L3 只读检查：仅写状态文件供弹窗消费，绝不静默覆盖代码)
   const updateTimer = setTimeout(() => {
     try {
       const { checkAndUpdate } = require('./updater.js');
@@ -266,6 +266,52 @@ function apply(ctx) {
     } catch (_) {}
   }, 5000);
   timers.push(updateTimer);
+
+  // v2.5.54：恢复每 4 小时只读检查（连续失败 3 次后按 12h 退避），与模型同步轮询同样登记清理
+  let updateTick = 0;
+  try {
+    const updateInterval = setInterval(() => {
+      try {
+        const { checkAndUpdate, checkIntervalMs } = require('./updater.js');
+        updateTick += 1;
+        if (checkIntervalMs() >= 12 * 60 * 60 * 1000 && (updateTick % 3 !== 0)) return;
+        checkAndUpdate({ quiet: true });
+      } catch (_) {}
+    }, 4 * 60 * 60 * 1000);
+    intervals.push(updateInterval);
+  } catch (intervalErr) {
+    console.warn('[WineToken Plugin] 版本检查轮询启动失败 (不影响开机检查):', intervalErr.message);
+  }
+
+  // v2.5.54：用户点击弹窗「立即更新」后写命令文件到 storages，Node 侧 watch 到才安装。
+  // 校验 action/nonce/version 由 updater.consumeCommand 负责；开机与轮询永不触发安装。
+  try {
+    const fsWatch = require('fs');
+    const { storagesDir, COMMAND_FILE_NAME, consumeCommand } = require('./updater.js');
+    const storages = storagesDir();
+    if (existsSync(storages)) {
+      let cmdDebounce = null;
+      const cmdWatcher = fsWatch.watch(storages, { persistent: false }, (eventType, filename) => {
+        if (filename && String(filename).indexOf(COMMAND_FILE_NAME) !== -1) {
+          if (cmdDebounce) clearTimeout(cmdDebounce);
+          cmdDebounce = setTimeout(async () => {
+            try {
+              const result = await consumeCommand();
+              if (result && result.ok) console.log('[WineToken Plugin] 可信更新完成，请重载窗口生效。');
+            } catch (cmdErr) {
+              console.warn('[WineToken Plugin] 更新命令处理失败:', cmdErr && cmdErr.message);
+            }
+          }, 300);
+        }
+      });
+      cmdWatcher.on('error', () => {});
+      if (ctx && typeof ctx.on === 'function') {
+        ctx.on('dispose', () => { try { cmdWatcher.close(); } catch (_) {} });
+      }
+    }
+  } catch (watchErr) {
+    console.warn('[WineToken Plugin] 更新命令监视器初始化失败 (不影响其他功能):', watchErr.message);
+  }
 
   // v2.5.36：apply 末尾立刻做一次镜像，重启后无需等 1 分钟即可把 provider 字面 key
   // 同步到 credentials，让工具侧与对话侧同 key。

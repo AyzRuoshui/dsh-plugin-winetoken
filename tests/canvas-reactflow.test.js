@@ -414,8 +414,8 @@ test('CanvasReactFlow - ImageNode 与 PanelNode 模型下拉、参考图缩略�
   const { validateImageModelSupport } = require('../src/client.js');
   const imageModels = [
     { id: 'sensenova-u1.5-lite', name: '商汤 SenseNova U1.5 Lite', tag: '限免4K', price: 0, vipPrice: 0, singleNOnly: true },
-    { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.16, singleNOnly: true },
-    { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.40, singleNOnly: true }
+    { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.18, singleNOnly: true },
+    { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.45, singleNOnly: true }
   ];
 
   // 1. SenseNova 接入 6 张参考图: 仅前 5 张生效，第 6 张标注忽略

@@ -1571,7 +1571,7 @@
         if (isSuper || isSvip) {
           if (vipPrice !== null) effectiveUnitPrice = vipPrice;
         } else if (isVip) {
-          effectiveUnitPrice = Number((basePrice * 0.9).toFixed(2));
+          effectiveUnitPrice = Number((basePrice * 0.95).toFixed(2));
         }
         const totalPrice = Number((effectiveUnitPrice * count).toFixed(2));
         return {
@@ -1626,7 +1626,7 @@
         if (isSuper || isSvip) {
           if (vipSecPrice !== null) effectiveSecPrice = vipSecPrice;
         } else if (isVip) {
-          effectiveSecPrice = Number((baseSecPrice * 0.9).toFixed(3));
+          effectiveSecPrice = Number((baseSecPrice * 0.95).toFixed(3));
         }
         const totalPrice = Number((effectiveSecPrice * duration).toFixed(2));
         return {
@@ -1645,6 +1645,84 @@
         calculateImagePrice,
         calculateVideoPrice,
         formatPriceBadge
+      };
+    }
+  });
+
+  // src/update-client.js
+  var require_update_client = __commonJS({
+    "src/update-client.js"(exports, module) {
+      var VERSION_RE = /^\d+\.\d+\.\d+$/;
+      function compare(v1, v2) {
+        const a = String(v1 || "").replace(/^v/, "").split(".").map(Number);
+        const b = String(v2 || "").replace(/^v/, "").split(".").map(Number);
+        for (let i = 0; i < 3; i++) {
+          const x = Number.isFinite(a[i]) ? a[i] : 0;
+          const y = Number.isFinite(b[i]) ? b[i] : 0;
+          if (x > y) return 1;
+          if (x < y) return -1;
+        }
+        return 0;
+      }
+      function shouldPrompt(status, prefs = {}, now = Date.now()) {
+        if (!status || status.hasUpdate !== true) return false;
+        const ver = String(status.latestVersion || "");
+        if (!VERSION_RE.test(ver)) return false;
+        const ignored = String(prefs.ignoredVersion || "");
+        if (ignored && compare(ver, ignored) <= 0) return false;
+        if (Number(prefs.snoozedUntil) > now) return false;
+        return true;
+      }
+      function formatNotes(text, max = 200) {
+        if (typeof text !== "string") return "";
+        const flat = text.replace(/\s+/g, " ").trim();
+        return flat.length > max ? flat.slice(0, max) + "\u2026" : flat;
+      }
+      function phaseLabel(phase, version) {
+        const v = String(version || "");
+        switch (phase) {
+          case "downloading":
+            return "\u4E0B\u8F7D\u4E2D\u2026";
+          case "verifying":
+            return "\u6821\u9A8C\u4E2D\u2026";
+          case "installing":
+            return "\u5B89\u88C5\u4E2D\u2026";
+          case "done":
+            return `\u5DF2\u66F4\u65B0\u5230 v${v}\uFF0C\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548`;
+          default:
+            return "";
+        }
+      }
+      function failureLabel(reason) {
+        switch (reason) {
+          case "checksum-mismatch":
+            return "\u6821\u9A8C\u5931\u8D25\uFF0C\u5DF2\u53D6\u6D88\u5B89\u88C5\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8";
+          case "checksum-missing":
+            return "\u6821\u9A8C\u6587\u4EF6\u7F3A\u5931\u6216\u683C\u5F0F\u975E\u6CD5\uFF0C\u5DF2\u53D6\u6D88\u5B89\u88C5\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8";
+          case "unsafe-package":
+            return "\u5B89\u88C5\u5305\u8DEF\u5F84\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u5DF2\u53D6\u6D88\u5B89\u88C5\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8";
+          case "write-failed":
+            return "\u5B89\u88C5\u5931\u8D25\uFF0C\u5DF2\u56DE\u6EDA\u5230\u539F\u6587\u4EF6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
+          case "download-failed":
+          case "too-large":
+            return "\u4E0B\u8F7D\u5931\u8D25\uFF0C\u672A\u4F5C\u4EFB\u4F55\u6539\u52A8\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
+          case "invalid-version":
+            return "\u7248\u672C\u4FE1\u606F\u975E\u6CD5\uFF0C\u5DF2\u53D6\u6D88\u5B89\u88C5";
+          default:
+            return "\u5B89\u88C5\u672A\u5B8C\u6210\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8";
+        }
+      }
+      function createInstallCommand(version, nonce, now = Date.now()) {
+        return { action: "install", version: String(version || ""), ts: now, nonce: String(nonce || "") };
+      }
+      module.exports = {
+        compare,
+        shouldPrompt,
+        formatNotes,
+        phaseLabel,
+        failureLabel,
+        createInstallCommand,
+        VERSION_RE
       };
     }
   });
@@ -7992,10 +8070,10 @@
       var MAX_IMAGE_REF_IMAGES = 5;
       var DEFAULT_IMAGE_MODELS_FALLBACK = [
         { id: "sensenova-u1.6-lite", name: "SenseNova U1.6 Lite", tag: "\u9650\u514D", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.2, vipPrice: 0.16, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.3, vipPrice: 0.24, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.4, singleNOnly: true, qualities: ["1K"] },
-        { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.024, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
+        { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.2, vipPrice: 0.18, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.3, vipPrice: 0.27, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.45, singleNOnly: true, qualities: ["1K"] },
+        { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
       ];
       var IMAGE_RATIO_SIZE_MAP = Object.freeze({
         "1:1": "1024x1024",
@@ -10867,6 +10945,7 @@
           "./canvas-export.js",
           "./canvas-prompts.js",
           "./canvas-pricing.js",
+          "./update-client.js",
           "./canvas-video.js",
           "./canvas-storage.js",
           "./canvas-job-queue.js",
@@ -10885,7 +10964,8 @@
           "./canvas-assets.js": null,
           "./canvas-video.js": null,
           "./canvas-prompts.js": null,
-          "./canvas-pricing.js": null
+          "./canvas-pricing.js": null,
+          "./update-client.js": null
         };
         let WT_SIBLING_ERRORS = /* @__PURE__ */ new Map();
         let capturedFactoryRequire = null;
@@ -10912,6 +10992,7 @@
         let canvasVideoLoadError = null;
         let CanvasPromptUtils = null;
         let CanvasPricingUtils = null;
+        let UpdateClient = null;
         let canvasStorageDriver = null;
         let canvasHistoryManager = null;
         let canvasProjectStore2 = null;
@@ -10984,6 +11065,7 @@
           canvasVideoLoadError = videoLoadRes.error || null;
           CanvasPromptUtils = WT_SIBLING_REGISTRY["./canvas-prompts.js"] || null;
           CanvasPricingUtils = WT_SIBLING_REGISTRY["./canvas-pricing.js"] || null;
+          UpdateClient = WT_SIBLING_REGISTRY["./update-client.js"] || null;
           if (canvasVideoLoadError && typeof console !== "undefined" && typeof console.error === "function") {
             console.error("[WineToken Client] \u89C6\u9891\u7EC4\u4EF6\u52A0\u8F7D\u5931\u8D25 (./canvas-video.js):", canvasVideoLoadError);
           }
@@ -11258,7 +11340,7 @@
             name: "GPT-Image 2.6 Flare",
             tag: "\u8D85\u5FEB\u6781\u901F",
             price: 0.2,
-            vipPrice: 0.16,
+            vipPrice: 0.18,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11270,7 +11352,7 @@
             name: "GPT-Image 2.6 Sunburst",
             tag: "\u7EC6\u817B\u903C\u771F",
             price: 0.3,
-            vipPrice: 0.24,
+            vipPrice: 0.27,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11282,7 +11364,7 @@
             name: "Grok Imagine 2.0 \u65D7\u8230",
             tag: "\u521B\u610F\u5148\u950B",
             price: 0.5,
-            vipPrice: 0.4,
+            vipPrice: 0.45,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11306,7 +11388,7 @@
             name: "Nano Banana 2.1",
             tag: "\u8C37\u6B4C\u51FA\u56FE",
             price: 0.03,
-            vipPrice: 0.024,
+            vipPrice: 0.027,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11320,9 +11402,9 @@
             name: "MiniMax H3",
             tag: "\u7535\u5F71\u611F",
             pricePerSecond: 0.12,
-            vipPricePerSecond: 0.096,
+            vipPricePerSecond: 0.108,
             priceText: "\u539F\xA50.12/\u79D2\u8D77 (768P\uFF1B2K \xA50.20/\u79D2)",
-            vipPriceText: "\u4F1A\u5458 \xA50.096/\u79D2\u8D77 (768P\uFF1B2K \xA50.16/\u79D2)",
+            vipPriceText: "\u4F1A\u5458 \xA50.108/\u79D2\u8D77 (768P\uFF1B2K \xA50.18/\u79D2)",
             unit: "\u79D2",
             durations: [
               { val: 4, label: "4 \u79D2", tag: "\u8F7B\u91CF" },
@@ -11331,7 +11413,7 @@
               { val: 10, label: "10 \u79D2", tag: "\u957F\u7247" },
               { val: 15, label: "15 \u79D2", tag: "\u65D7\u8230" }
             ],
-            desc: "\u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u9ED8\u8BA4 768P\uFF1B\u9009 2K \u5C3A\u5BF8\u5373\u51FA 2K \u8D85\u6E05\uFF08\xA50.20/\u79D2\uFF0C\u4F1A\u5458 \xA50.16/\u79D2\uFF09\u3002\u539F\u751F\u652F\u6301 4~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u9996\u5C3E\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
+            desc: "\u7535\u5F71\u7EA7\u5149\u5F71\uFF0C\u9ED8\u8BA4 768P\uFF1B\u9009 2K \u5C3A\u5BF8\u5373\u51FA 2K \u8D85\u6E05\uFF08\xA50.20/\u79D2\uFF0C\u4F1A\u5458 \xA50.18/\u79D2\uFF09\u3002\u539F\u751F\u652F\u6301 4~15 \u79D2\u751F\u6210\u65F6\u957F\uFF0C\u652F\u6301\u9996\u5C3E\u5E27\u6216\u6700\u591A 9 \u5F20\u5168\u80FD\u591A\u56FE\u53C2\u8003\u9A71\u52A8\u52A8\u6001",
             resolutions: [
               { label: "720P \u6A2A\u5C4F", icon: "ratio16_9", val: "1280x720" },
               { label: "720P \u7AD6\u5C4F", icon: "ratio9_16", val: "720x1280" },
@@ -11344,9 +11426,9 @@
             name: "Kling V3",
             tag: "\u53EF\u7075",
             pricePerSecond: 0.12,
-            vipPricePerSecond: 0.096,
+            vipPricePerSecond: 0.108,
             priceText: "\u539F\xA50.12/\u79D2\u8D77 (768P\uFF1B2K \xA50.20/\u79D2)",
-            vipPriceText: "\u4F1A\u5458 \xA50.096/\u79D2\u8D77 (768P\uFF1B2K \xA50.16/\u79D2)",
+            vipPriceText: "\u4F1A\u5458 \xA50.108/\u79D2\u8D77 (768P\uFF1B2K \xA50.18/\u79D2)",
             unit: "\u79D2",
             durations: [
               { val: 5, label: "5 \u79D2", tag: "\u6807\u914D" },
@@ -11367,9 +11449,9 @@
             name: "Grok Imagine \u89C6\u9891\u65D7\u8230",
             tag: "\u7269\u7406\u8FDE\u8D2F",
             pricePerSecond: 0.2,
-            vipPricePerSecond: 0.16,
+            vipPricePerSecond: 0.18,
             priceText: "\u539F\xA50.20/\u79D2 (5\u79D2\u57FA\u51C6 \xA51.00)",
-            vipPriceText: "\u4F1A\u5458 \xA50.16/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.80)",
+            vipPriceText: "\u4F1A\u5458 \xA50.18/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.90)",
             unit: "\u79D2",
             durations: [
               { val: 5, label: "5 \u79D2", tag: "\u6807\u914D" },
@@ -11386,9 +11468,9 @@
             name: "Omni 1.2 Flash",
             tag: "\u539F\u751F\u97F3\u9891",
             pricePerSecond: 0.08,
-            vipPricePerSecond: 0.064,
+            vipPricePerSecond: 0.072,
             priceText: "\u539F\xA50.08/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.40)",
-            vipPriceText: "\u4F1A\u5458 \xA50.064/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.32)",
+            vipPriceText: "\u4F1A\u5458 \xA50.072/\u79D2 (5\u79D2\u57FA\u51C6 \xA50.36)",
             unit: "\u79D2",
             durations: [
               { val: 3, label: "3 \u79D2", tag: "\u8F7B\u91CF" },
@@ -11416,9 +11498,9 @@
             name: "Seedance 2.5",
             tag: "\u7535\u5F71\u611F",
             pricePerSecond: 0.45,
-            vipPricePerSecond: 0.36,
+            vipPricePerSecond: 0.405,
             priceText: "\u539F\xA50.45/\u79D2",
-            vipPriceText: "\u4F1A\u5458 \xA50.36/\u79D2",
+            vipPriceText: "\u4F1A\u5458 \xA50.405/\u79D2",
             unit: "\u79D2",
             durations: [5, 6, 8, 10, 12, 15, 16, 20, 25, 30].map((v) => ({ val: v, label: `${v} \u79D2`, tag: v <= 10 ? "\u6807\u914D" : "\u957F\u7247" })),
             desc: "\u7535\u5F71\u611F\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF0C\u9762\u5411\u9AD8\u8D28\u91CF\u77ED\u7247\u4E0E\u5206\u955C\u9884\u6F14\u573A\u666F\u3002\u652F\u6301 5 \u81F3 30 \u79D2\u65F6\u957F\u3001720p \u753B\u8D28\u4E0E\u9996\u5C3E\u5E27\u9A71\u52A8\uFF0C\u53EF\u7ED3\u5408\u53C2\u8003\u56FE\u63A7\u5236\u8FD0\u955C\u3001\u6784\u56FE\u4E0E\u4E3B\u4F53\u4E00\u81F4\u6027\uFF0C\u753B\u9762\u8FD0\u52A8\u8FDE\u8D2F\u3001\u5149\u5F71\u5C42\u6B21\u81EA\u7136\uFF0C\u9002\u5408\u5E7F\u544A\u5206\u955C\u3001\u5267\u60C5\u7247\u6BB5\u3001\u4EA7\u54C1\u6F14\u793A\u4E0E\u52A8\u6001\u6982\u5FF5\u7A3F\u5236\u4F5C\uFF1B\u5BF9\u591A\u7D20\u6750\u53C2\u8003\u4E0E\u955C\u5934\u8854\u63A5\u6709\u8F83\u597D\u652F\u6491\uFF0C\u6574\u4F53\u98CE\u683C\u53EF\u5728\u63D0\u793A\u8BCD\u4E2D\u7EC6\u8C03\uFF0C\u4FBF\u4E8E\u4FDD\u6301\u7CFB\u5217\u7D20\u6750\u7684\u4E00\u81F4\u6027\u3002\u53EF\u5728\u8F83\u77ED\u5468\u671F\u5185\u4EA7\u51FA\u53EF\u76F4\u63A5\u5BA1\u7247\u6216\u4E8C\u6B21\u7F16\u8F91\u7684\u6210\u7247\u7D20\u6750\u3002",
@@ -11432,12 +11514,12 @@
             name: "Happywan",
             tag: "\u5168\u80FD\u753B\u8D28",
             pricePerSecond: 0.4,
-            vipPricePerSecond: 0.32,
+            vipPricePerSecond: 0.36,
             priceText: "\u539F\xA50.40/\u79D2\u8D77",
-            vipPriceText: "\u4F1A\u5458 \xA50.32/\u79D2\u8D77",
+            vipPriceText: "\u4F1A\u5458 \xA50.36/\u79D2\u8D77",
             unit: "\u79D2",
             costPerSecByResolution: { "480p": 0.25, "720p": 0.4, "1080p": 0.7 },
-            vipCostPerSecByResolution: { "480p": 0.2, "720p": 0.32, "1080p": 0.56 },
+            vipCostPerSecByResolution: { "480p": 0.225, "720p": 0.36, "1080p": 0.63 },
             durations: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45].map((v) => ({ val: v, label: `${v} \u79D2`, tag: v <= 10 ? "\u6807\u914D" : v <= 25 ? "\u957F\u7247" : "\u65D7\u8230" })),
             desc: "\u5168\u80FD\u753B\u8D28\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF0C\u9762\u5411\u591A\u89C4\u683C\u6210\u7247\u4E0E\u52A8\u6001\u5185\u5BB9\u6279\u91CF\u751F\u4EA7\u573A\u666F\u3002\u652F\u6301 4 \u81F3 45 \u79D2\u65F6\u957F\u4E0E 480p\u3001720p\u30011080p \u4E09\u6863\u753B\u8D28\uFF0C\u5177\u5907\u9996\u5C3E\u5E27\u9A71\u52A8\u3001\u53C2\u8003\u56FE\u63A7\u5236\u4E0E\u97F3\u6548\u5F00\u5173\uFF0C\u8FD0\u52A8\u81EA\u7136\u3001\u7EC6\u8282\u5B8C\u6574\uFF0C\u9002\u914D\u4ECE\u793E\u5A92\u77ED\u7247\u5230\u5BA3\u4F20\u7247\u7684\u591A\u79CD\u753B\u5E45\u4E0E\u6E05\u6670\u5EA6\u9700\u6C42\uFF1B\u9002\u5408\u5206\u955C\u9884\u6F14\u3001\u5E7F\u544A\u77ED\u89C6\u9891\u3001\u4EA7\u54C1\u5C55\u793A\u4E0E\u521B\u610F\u6982\u5FF5\u9A8C\u8BC1\uFF0C\u8F93\u51FA\u53EF\u76F4\u63A5\u7528\u4E8E\u540E\u671F\u526A\u8F91\u4E0E\u5305\u88C5\u3002\u53EF\u5728\u540C\u4E00\u5DE5\u4F5C\u6D41\u5185\u6309\u4EA4\u4ED8\u89C4\u683C\u7075\u6D3B\u5207\u6362\u6863\u4F4D\u3002",
             resolutions: [
@@ -11450,62 +11532,6 @@
             ]
           }
         ];
-        const BASE_AUDIO_MODELS_FALLBACK = [
-          {
-            id: "MiniMax-Speech",
-            name: "MiniMax Speech",
-            tag: "\u8BED\u97F3\u5408\u6210",
-            provider: "MiniMax",
-            vendor: "MiniMax",
-            costPer10kChars: 3.5,
-            vipCostPer10kChars: 2.8,
-            priceText: "\xA53.5/\u4E07\u5B57\u7B26",
-            vipPriceText: "\xA52.8/\u4E07\u5B57\u7B26",
-            unit: "\u4E07\u5B57\u7B26",
-            kind: "tts",
-            desc: "MiniMax Speech \u662F MiniMax \u63A8\u51FA\u7684\u9AD8\u8D28\u91CF\u6587\u5B57\u8F6C\u8BED\u97F3\u6A21\u578B\uFF0C\u9762\u5411\u6709\u58F0\u8BFB\u7269\u3001\u89C6\u9891\u914D\u97F3\u3001\u8BED\u97F3\u64AD\u62A5\u4E0E\u591A\u8BED\u79CD\u5185\u5BB9\u751F\u4EA7\u573A\u666F\u3002\u652F\u6301\u81EA\u7136\u6D41\u7545\u7684\u4E2D\u6587\u4E0E\u591A\u8BED\u8A00\u8868\u8FBE\uFF0C\u97F3\u8272\u6E05\u6670\u9971\u6EE1\u3001\u8BED\u8C03\u5BCC\u6709\u60C5\u611F\uFF0C\u53EF\u6309\u6587\u672C\u4E3B\u8BED\u8A00\u81EA\u52A8\u9002\u914D\u53D1\u97F3\uFF0C\u5E76\u5141\u8BB8\u6307\u5B9A\u97F3\u8272\u8F93\u51FA\u3002\u5355\u6B21\u8F93\u5165\u4E0A\u9650 600 \u5B57\uFF0C\u9002\u5408\u77ED\u53E5\u64AD\u62A5\u4E0E\u957F\u7BC7\u5206\u6BB5\u5408\u6210\uFF1B\u8F93\u51FA\u4E3A\u6807\u51C6\u97F3\u9891\u6587\u4EF6\uFF0C\u53EF\u76F4\u63A5\u7528\u4E8E\u540E\u671F\u526A\u8F91\u3001\u5B57\u5E55\u5BF9\u9F50\u4E0E\u6210\u54C1\u5C01\u88C5\uFF0C\u5728\u521B\u4F5C\u5DE5\u574A\u97F3\u9891\u533A\u5373\u53EF\u63D0\u4EA4\u5E76\u8BD5\u542C\uFF0C\u4FBF\u4E8E\u5FEB\u901F\u6BD4\u8F83\u4E0D\u540C\u97F3\u8272\u4E0E\u8BED\u901F\u6548\u679C\u3002"
-          },
-          {
-            id: "MiniMax-Transcribe",
-            name: "MiniMax Transcribe",
-            tag: "\u8BED\u97F3\u8F6C\u5199",
-            provider: "MiniMax",
-            vendor: "MiniMax",
-            costPerHour: 2.5,
-            vipCostPerHour: 2,
-            priceText: "\xA52.5/\u5C0F\u65F6",
-            vipPriceText: "\xA52.0/\u5C0F\u65F6",
-            unit: "\u5C0F\u65F6",
-            kind: "stt",
-            desc: "MiniMax Transcribe \u662F MiniMax \u63A8\u51FA\u7684\u8BED\u97F3\u8F6C\u6587\u5B57\u6A21\u578B\uFF0C\u9762\u5411\u4F1A\u8BAE\u7EAA\u8981\u3001\u8BBF\u8C08\u6574\u7406\u3001\u5B57\u5E55\u751F\u6210\u4E0E\u97F3\u89C6\u9891\u5185\u5BB9\u68C0\u7D22\u573A\u666F\u3002\u652F\u6301\u4E2D\u6587\u4E0E\u591A\u8BED\u8A00\u8BED\u97F3\u8BC6\u522B\uFF0C\u5BF9\u5E38\u89C1\u566A\u58F0\u3001\u53E3\u97F3\u4E0E\u8BED\u901F\u53D8\u5316\u6709\u8F83\u597D\u9C81\u68D2\u6027\uFF0C\u53EF\u8F93\u51FA\u5E26\u65F6\u95F4\u6233\u7684\u6587\u672C\u7ED3\u679C\uFF0C\u4FBF\u4E8E\u540E\u7EED\u6821\u5BF9\u4E0E\u5206\u6BB5\u3002\u63A5\u53D7\u6807\u51C6\u97F3\u9891\u6587\u4EF6\u4E0A\u4F20\uFF0C\u8BC6\u522B\u540E\u4EE5\u7ED3\u6784\u5316\u6587\u672C\u8FD4\u56DE\uFF0C\u9002\u5408\u4E0E\u521B\u4F5C\u5DE5\u574A\u7684\u5B57\u5E55\u3001\u6587\u6848\u548C\u7D20\u6750\u7BA1\u7406\u6D41\u7A0B\u8854\u63A5\uFF1B\u5BF9\u957F\u97F3\u9891\u5EFA\u8BAE\u5148\u6309\u8BED\u4E49\u5207\u7247\u518D\u9010\u6BB5\u8F6C\u5199\uFF0C\u4EE5\u63D0\u5347\u51C6\u786E\u7387\u4E0E\u53EF\u8BFB\u6027\u3002"
-          }
-        ];
-        function normalizeAudioModel(raw) {
-          if (!raw || typeof raw !== "object") return null;
-          const id = String(raw.id || "").trim();
-          if (!id) return null;
-          const costPer10kChars = Number(raw.costPer10kChars) || 0;
-          const vipCostPer10kChars = Number(raw.vipCostPer10kChars) || 0;
-          const costPerHour = Number(raw.costPerHour) || 0;
-          const vipCostPerHour = Number(raw.vipCostPerHour) || 0;
-          return {
-            id,
-            name: String(raw.name || id),
-            tag: String(raw.tag || ""),
-            provider: String(raw.provider || ""),
-            vendor: String(raw.vendor || raw.provider || ""),
-            kind: String(raw.kind || ""),
-            desc: String(raw.desc || ""),
-            costPer10kChars,
-            vipCostPer10kChars,
-            costPerHour,
-            vipCostPerHour,
-            priceText: String(raw.priceText || (costPer10kChars ? `\xA5${costPer10kChars}/\u4E07\u5B57\u7B26` : costPerHour ? `\xA5${costPerHour}/\u5C0F\u65F6` : "")),
-            vipPriceText: String(raw.vipPriceText || (vipCostPer10kChars ? `\xA5${vipCostPer10kChars}/\u4E07\u5B57\u7B26` : vipCostPerHour ? `\xA5${vipCostPerHour}/\u5C0F\u65F6` : "")),
-            unit: String(raw.unit || (costPerHour ? "\u5C0F\u65F6" : costPer10kChars ? "\u4E07\u5B57\u7B26" : "\u79D2")),
-            enabled: raw.enabled !== false
-          };
-        }
         function normalizeImageModel(raw) {
           if (!raw) return null;
           const isSquare = (s) => s.startsWith("1024x1024") || s.startsWith("512x512") || s.startsWith("2048x2048");
@@ -11622,7 +11648,7 @@
               this._data = {
                 imageModels: cached.imageModels.map(normalizeImageModel).filter(Boolean),
                 videoModels: cached.videoModels.map(normalizeVideoModel).filter(Boolean),
-                audioModels: Array.isArray(cached.audioModels) ? cached.audioModels.map(normalizeAudioModel).filter(Boolean) : BASE_AUDIO_MODELS_FALLBACK,
+                audioModels: [],
                 chatModels: Array.isArray(cached.chatModels) ? cached.chatModels : [],
                 updatedAt: cached.updatedAt || 0
               };
@@ -11630,7 +11656,7 @@
               this._data = {
                 imageModels: BASE_IMAGE_MODELS_FALLBACK,
                 videoModels: BASE_VIDEO_MODELS_FALLBACK,
-                audioModels: BASE_AUDIO_MODELS_FALLBACK,
+                audioModels: [],
                 chatModels: [],
                 updatedAt: 0
               };
@@ -11650,7 +11676,7 @@
             return {
               imageModels: this._usable(d.imageModels),
               videoModels: this._usable(d.videoModels),
-              audioModels: this._usable(d.audioModels),
+              audioModels: [],
               chatModels: Array.isArray(d.chatModels) ? d.chatModels : [],
               updatedAt: d.updatedAt || 0
             };
@@ -11667,9 +11693,8 @@
           getChatModels() {
             const imgIds = new Set((this._data?.imageModels || []).map((m) => m.id));
             const vidIds = new Set((this._data?.videoModels || []).map((m) => m.id));
-            const audioIds = new Set((this._data?.audioModels || []).map((m) => m.id));
             return (this.getSnapshot().chatModels || []).filter(
-              (m) => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id) && !audioIds.has(m.id)
+              (m) => m && m.enabled !== false && !imgIds.has(m.id) && !vidIds.has(m.id)
             );
           },
           getFreeImageModel() {
@@ -11704,19 +11729,16 @@
                 if (json && json.ok) {
                   const nextImg = (json.imageModels || []).map(normalizeImageModel).filter(Boolean);
                   const nextVid = (json.videoModels || []).map(normalizeVideoModel).filter(Boolean);
-                  const nextAudio = (json.audioModels || []).map(normalizeAudioModel).filter(Boolean);
                   const nextChat = Array.isArray(json.chatModels) ? json.chatModels : [];
                   if (nextImg.length > 0 || nextVid.length > 0) {
                     const usableImg = nextImg.filter((m) => m.enabled !== false);
                     const usableVid = nextVid.filter((m) => m.enabled !== false);
                     const finalImg = usableImg.length > 0 ? usableImg : BASE_IMAGE_MODELS_FALLBACK;
                     const finalVid = usableVid.length > 0 ? usableVid : BASE_VIDEO_MODELS_FALLBACK;
-                    const usableAudio = nextAudio.filter((m) => m.enabled !== false);
-                    const finalAudio = usableAudio.length > 0 ? usableAudio : BASE_AUDIO_MODELS_FALLBACK;
                     this._data = {
                       imageModels: finalImg,
                       videoModels: finalVid,
-                      audioModels: finalAudio,
+                      audioModels: [],
                       chatModels: nextChat,
                       updatedAt: json.updatedAt || Date.now()
                     };
@@ -12138,7 +12160,7 @@ $owner.Dispose()
                 billingState.subEndTime = 0;
                 billingState.balanceText = "\u94B1\u5305 \xA5" + walletBalStr;
                 billingState.pillText = "SUPER \xB7 \u94B1\u5305 \xA5" + walletBalStr;
-                billingState.tooltip = `SUPER \u4F1A\u5458\u7279\u6743 (8\u6298\u7279\u60E0 \xB7 \u65E0\u9650\u91CF\u4E13\u5C5E\u514D\u8D39\u6A21\u578B) \xB7 \u94B1\u5305\u6C38\u4E45: \xA5${walletBalStr} \xB7 \u603B\u7D2F\u8BA1\u8C03\u7528: \xA5${totalUsedCNYStr}`;
+                billingState.tooltip = `SUPER \u4F1A\u5458\u7279\u6743 (9\u6298\u7279\u60E0 \xB7 \u65E0\u9650\u91CF\u4E13\u5C5E\u514D\u8D39\u6A21\u578B) \xB7 \u94B1\u5305\u6C38\u4E45: \xA5${walletBalStr} \xB7 \u603B\u7D2F\u8BA1\u8C03\u7528: \xA5${totalUsedCNYStr}`;
               } else if (hasSub) {
                 const sub = subStatusData.subscription;
                 billingState.subPlanTitle = sub.plan_title || "VIP \u8BA2\u9605\u5957\u9910";
@@ -13341,7 +13363,7 @@ $owner.Dispose()
                       boxShadow: billing.isSuper ? theme.isDark ? "0 0 16px rgba(6, 182, 212, 0.08)" : "0 0 12px rgba(8, 145, 178, 0.06)" : "none"
                     }
                   }, [
-                    // 分区 1A：若是 SUPER 会员，呈现专属青色特权卡片 (无额度限制，展示无限量免流与8折)
+                    // 分区 1A：若是 SUPER 会员，呈现专属青色特权卡片 (无额度限制，展示无限量免流与9折)
                     billing.isSuper ? h("div", {
                       style: {
                         marginBottom: "10px"
@@ -13375,7 +13397,7 @@ $owner.Dispose()
                               borderRadius: "3px",
                               fontWeight: "600"
                             }
-                          }, "8\u6298\u7279\u60E0")
+                          }, "9\u6298\u7279\u60E0")
                         ]),
                         h("div", {
                           style: {
@@ -13421,7 +13443,7 @@ $owner.Dispose()
                           }
                         }, [
                           h("span", { style: { width: "5px", height: "5px", borderRadius: "50%", background: "#06b6d4", opacity: 0.6, display: "inline-block" } }),
-                          h("span", {}, "\u5168\u5E73\u53F0\u6A21\u578B\u4EAB 8 \u6298\u7279\u6743")
+                          h("span", {}, "\u5168\u5E73\u53F0\u6A21\u578B\u4EAB 9 \u6298\u7279\u6743")
                         ])
                       ])
                     ]) : (
@@ -17187,7 +17209,7 @@ ${script}` }
                         } else if (isSvip && m.vipPrice != null) {
                           priceText = `${isSuper ? "SUPER" : "SVIP"} \xA5${formatCNY(m.vipPrice)}/\u5F20`;
                         } else if (isVip) {
-                          const vipP = m.price != null ? Number((m.price * 0.9).toFixed(2)) : m.vipPrice != null ? m.vipPrice : null;
+                          const vipP = m.price != null ? Number((m.price * 0.95).toFixed(2)) : m.vipPrice != null ? m.vipPrice : null;
                           priceText = vipP != null ? `VIP \xA5${formatCNY(vipP)}/\u5F20` : m.vipPriceText || "";
                         } else if (m.price != null) {
                           priceText = `\xA5${formatCNY(m.price)}/\u5F20`;
@@ -19805,7 +19827,7 @@ ${script}` }
                 const isSuper = Boolean(billing.isSuper || billing.userGroup === "super" || billing.subGroup === "super");
                 const isVip = Boolean(billing.hasSubscription) || isSuper;
                 const isSvip = isSuper || isVip && (billing.subGroup === "svip" || !billing.subGroup);
-                const discountRatio = isSuper || isSvip ? 0.8 : billing.subGroup === "vip" ? 0.9 : 1;
+                const discountRatio = isSuper || isSvip ? 0.9 : billing.subGroup === "vip" ? 0.95 : 1;
                 const getModelEffectivePrice = (m) => {
                   if (!m || m.price == null) return null;
                   if (m.price === 0) return 0;
@@ -20836,7 +20858,7 @@ ${script}` }
                                 }
                               }, `\u539F\xA5${formatCNY(currentModelObj.price)}`)
                             ] : h("span", { style: { fontSize: "11px", color: theme.textSecondary } }, isVip && currentModelObj.vipPriceText ? currentModelObj.vipPriceText : currentModelObj.priceText || "") : (
-                              // 视频模式下：动态按当前所选秒数计算展示 (SVIP 8折，VIP 9折)
+                              // 视频模式下：动态按当前所选秒数计算展示 (SVIP/Super 9折，VIP 95折)
                               [
                                 isVip ? h("span", {
                                   style: {
@@ -22305,6 +22327,108 @@ ${script}` }
                 const theme = useTheme();
                 const [state, setState] = React.useState({ ...billingState });
                 const [showPopover, setShowPopover] = React.useState(false);
+                const [updateStatus, setUpdateStatus] = React.useState(null);
+                const [updatePrefs, setUpdatePrefs] = React.useState({ ignoredVersion: null, snoozedUntil: 0 });
+                const [showUpdateModal, setShowUpdateModal] = React.useState(false);
+                const [updatePhase, setUpdatePhase] = React.useState("");
+                const [updateFailure, setUpdateFailure] = React.useState("");
+                const [updateNonce] = React.useState(() => String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10));
+                const updateHostRequire = (mod) => {
+                  try {
+                    const req = typeof globalThis !== "undefined" && globalThis ? globalThis.__WINETOKEN_HOST_REQUIRE__ : null;
+                    if (typeof req === "function") return req(mod);
+                  } catch (_) {
+                  }
+                  return null;
+                };
+                const updateBridgeBase = () => {
+                  try {
+                    const osMod = updateHostRequire("os");
+                    const home = osMod && typeof osMod.homedir === "function" ? osMod.homedir() : "";
+                    if (!home) return "";
+                    return String(home).replace(/[\\/]+$/, "") + "/.dsh/storages/";
+                  } catch (_) {
+                    return "";
+                  }
+                };
+                const readUpdateBridge = React.useCallback(() => {
+                  try {
+                    const fsMod = updateHostRequire("fs");
+                    const base = updateBridgeBase();
+                    if (!fsMod || !base || typeof fsMod.readFileSync !== "function") return;
+                    try {
+                      const st = JSON.parse(fsMod.readFileSync(base + "winetoken_update_status.json", "utf8"));
+                      if (st && typeof st === "object") setUpdateStatus(st);
+                    } catch (_) {
+                    }
+                    try {
+                      const pr = JSON.parse(fsMod.readFileSync(base + "winetoken_update_prefs.json", "utf8"));
+                      if (pr && typeof pr === "object") setUpdatePrefs({ ignoredVersion: pr.ignoredVersion || null, snoozedUntil: Number(pr.snoozedUntil) || 0 });
+                    } catch (_) {
+                    }
+                  } catch (_) {
+                  }
+                }, []);
+                const writeUpdatePrefs = React.useCallback((next) => {
+                  setUpdatePrefs(next);
+                  try {
+                    const fsMod = updateHostRequire("fs");
+                    const base = updateBridgeBase();
+                    if (fsMod && base && typeof fsMod.writeFileSync === "function") {
+                      fsMod.writeFileSync(base + "winetoken_update_prefs.json", JSON.stringify(next, null, 2), "utf8");
+                    }
+                  } catch (_) {
+                  }
+                }, []);
+                const writeInstallCommand = React.useCallback((version) => {
+                  try {
+                    const fsMod = updateHostRequire("fs");
+                    const base = updateBridgeBase();
+                    if (!fsMod || !base || typeof fsMod.writeFileSync !== "function") return false;
+                    const cmd = UpdateClient && typeof UpdateClient.createInstallCommand === "function" ? UpdateClient.createInstallCommand(version, updateNonce) : { action: "install", version: String(version || ""), ts: Date.now(), nonce: updateNonce };
+                    fsMod.writeFileSync(base + "winetoken_update_command.json", JSON.stringify(cmd, null, 2), "utf8");
+                    return true;
+                  } catch (_) {
+                    return false;
+                  }
+                }, [updateNonce]);
+                React.useEffect(() => {
+                  readUpdateBridge();
+                  const poll = setInterval(readUpdateBridge, 5 * 60 * 1e3);
+                  const onFocus = () => readUpdateBridge();
+                  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", onFocus);
+                  return () => {
+                    clearInterval(poll);
+                    if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("focus", onFocus);
+                  };
+                }, [readUpdateBridge]);
+                const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === "function") ? UpdateClient.shouldPrompt(updateStatus, updatePrefs) : !!(updateStatus && updateStatus.hasUpdate);
+                const installPhase = updateStatus && updateStatus.installPhase;
+                const installResult = updateStatus && updateStatus.installResult;
+                React.useEffect(() => {
+                  if (installResult && installResult.ok === false) {
+                    setUpdateFailure(UpdateClient && typeof UpdateClient.failureLabel === "function" ? UpdateClient.failureLabel(installResult.reason) : "\u5B89\u88C5\u672A\u5B8C\u6210\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8");
+                  }
+                  if (installPhase && installPhase !== "idle") {
+                    setUpdatePhase(UpdateClient && typeof UpdateClient.phaseLabel === "function" ? UpdateClient.phaseLabel(installPhase, updateStatus && updateStatus.latestVersion) : installPhase);
+                  }
+                }, [installPhase, installResult]);
+                const handleInstallClick = () => {
+                  setUpdateFailure("");
+                  if (updateStatus && writeInstallCommand(updateStatus.latestVersion)) {
+                    setUpdatePhase("\u4E0B\u8F7D\u4E2D\u2026");
+                  } else {
+                    setUpdateFailure("\u65E0\u6CD5\u5199\u5165\u66F4\u65B0\u547D\u4EE4\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u6587\u4EF6\u8BBF\u95EE\u6743\u9650");
+                  }
+                };
+                const handleSnooze = () => {
+                  writeUpdatePrefs({ ignoredVersion: updatePrefs.ignoredVersion || null, snoozedUntil: Date.now() + 24 * 60 * 60 * 1e3 });
+                  setShowUpdateModal(false);
+                };
+                const handleIgnoreVersion = () => {
+                  writeUpdatePrefs({ ignoredVersion: updateStatus && updateStatus.latestVersion || null, snoozedUntil: 0 });
+                  setShowUpdateModal(false);
+                };
                 React.useEffect(() => {
                   const listener = (b) => setState(b);
                   listeners.add(listener);
@@ -22385,6 +22509,24 @@ ${script}` }
                       setShowPopover((prev) => !prev);
                     }
                   }, [
+                    updateAvailable ? h("span", {
+                      key: "update-badge",
+                      onClick: (e) => {
+                        if (e) e.stopPropagation();
+                        setShowUpdateModal(true);
+                      },
+                      style: {
+                        cursor: "pointer",
+                        fontSize: "9px",
+                        color: "#22c55e",
+                        border: "1px solid rgba(34,197,94,0.5)",
+                        borderRadius: "3px",
+                        padding: "0 3px",
+                        marginRight: "5px",
+                        fontWeight: "700",
+                        letterSpacing: "0.2px"
+                      }
+                    }, "\u65B0") : null,
                     state.isSuper ? h("span", {
                       style: {
                         display: "inline-flex",
@@ -22431,7 +22573,103 @@ ${script}` }
                   ]),
                   showPopover && h(WineTokenAccountPopover, {
                     onClose: () => setShowPopover(false)
-                  })
+                  }),
+                  updateAvailable && showUpdateModal && h("div", {
+                    key: "update-modal",
+                    style: {
+                      position: "fixed",
+                      inset: 0,
+                      zIndex: 12e3,
+                      background: "rgba(0,0,0,0.55)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: "16px"
+                    },
+                    onClick: (e) => {
+                      if (e && e.target === e.currentTarget) setShowUpdateModal(false);
+                    }
+                  }, h("div", {
+                    style: {
+                      width: "min(460px, 100%)",
+                      background: theme.bgCard,
+                      color: theme.textPrimary,
+                      border: `1px solid ${theme.borderSubtle}`,
+                      borderRadius: "14px",
+                      padding: "20px 22px",
+                      boxShadow: "0 24px 70px rgba(0,0,0,0.45)",
+                      fontFamily: "inherit"
+                    }
+                  }, [
+                    h(
+                      "div",
+                      { style: { fontSize: "15px", fontWeight: "700", marginBottom: "4px" } },
+                      `\u53D1\u73B0\u65B0\u7248\u672C v${updateStatus.latestVersion}`
+                    ),
+                    h(
+                      "div",
+                      { style: { fontSize: "11px", color: theme.textMuted, marginBottom: "12px" } },
+                      `\u5F53\u524D\u7248\u672C v${updateStatus.currentVersion}`
+                    ),
+                    h("div", {
+                      style: {
+                        fontSize: "12px",
+                        lineHeight: 1.7,
+                        color: theme.textSecondary,
+                        maxHeight: "180px",
+                        overflowY: "auto",
+                        marginBottom: "14px"
+                      }
+                    }, UpdateClient && typeof UpdateClient.formatNotes === "function" ? UpdateClient.formatNotes(updateStatus.releaseNotes || "") : String(updateStatus.releaseNotes || "")),
+                    updatePhase ? h("div", { style: { fontSize: "12px", color: "#06b6d4", marginBottom: "10px" } }, updatePhase) : null,
+                    updateFailure ? h("div", { style: { fontSize: "12px", color: "#ef4444", marginBottom: "10px" } }, updateFailure) : null,
+                    h("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, [
+                      h("button", {
+                        type: "button",
+                        style: {
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          color: "#06b6d4",
+                          background: "rgba(6,182,212,0.10)",
+                          border: "1px solid rgba(6,182,212,0.45)",
+                          borderRadius: "6px",
+                          padding: "6px 12px"
+                        },
+                        onClick: handleInstallClick
+                      }, "\u7ACB\u5373\u66F4\u65B0"),
+                      h("button", {
+                        type: "button",
+                        style: {
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          color: theme.textMuted,
+                          background: "transparent",
+                          border: `1px solid ${theme.borderSubtle}`,
+                          borderRadius: "6px",
+                          padding: "6px 12px"
+                        },
+                        onClick: handleSnooze
+                      }, "\u7A0D\u540E"),
+                      h("button", {
+                        type: "button",
+                        style: {
+                          cursor: "pointer",
+                          fontSize: "11px",
+                          color: theme.textMuted,
+                          background: "transparent",
+                          border: "none",
+                          padding: "6px 4px"
+                        },
+                        onClick: handleIgnoreVersion
+                      }, "\u5FFD\u7565\u672C\u7248\u672C")
+                    ]),
+                    h(
+                      "div",
+                      { style: { fontSize: "10px", color: theme.textMuted, marginTop: "12px", opacity: 0.8 } },
+                      "\u5B89\u88C5\u524D\u5EFA\u8BAE\u5148\u4FDD\u5B58\u753B\u5E03\uFF1B\u66F4\u65B0\u5B8C\u6210\u540E\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002"
+                    )
+                  ]))
                 ]);
               }
               return {
@@ -23062,6 +23300,7 @@ ${script}` }
   var canvasExport = require_canvas_export();
   var canvasPrompts = require_canvas_prompts();
   var canvasPricing = require_canvas_pricing();
+  var updateClient = require_update_client();
   var canvasVideo = require_canvas_video();
   var canvasStorage = require_canvas_storage();
   var canvasJobQueue = require_canvas_job_queue();
@@ -23076,6 +23315,7 @@ ${script}` }
     "./canvas-export.js": canvasExport,
     "./canvas-prompts.js": canvasPrompts,
     "./canvas-pricing.js": canvasPricing,
+    "./update-client.js": updateClient,
     "./canvas-video.js": canvasVideo,
     "./canvas-storage.js": canvasStorage,
     "./canvas-job-queue.js": canvasJobQueue,

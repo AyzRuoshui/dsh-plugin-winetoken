@@ -1,49 +1,49 @@
 // -*- coding: utf-8 -*-
-// 2026-12-13：MiniMax-Speech / MiniMax-Transcribe 离线基线契约（零网络、零模型调用）。
+// v2.5.54：音频模型全量下架回归黑名单（零网络、零模型调用）。
+// 音频服务站内照常售卖、API 照常调用；插件侧基线/目录/价格/工坊不得出现音频模型。
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { isNonChatModel } = require('../src/parser.js');
+const fs = require('fs');
+const path = require('path');
 
-const AUDIO_IDS = ['MiniMax-Speech', 'MiniMax-Transcribe'];
+const ROOT = path.join(__dirname, '..');
+const AUDIO_IDS = [
+  'MiniMax-Speech', 'MiniMax-Transcribe',
+  'qwen3-tts-flash', 'qwen-audio-3.1-tts-plus', 'qwen-audio-3.1-tts-flash',
+  'qwen-audio-3.0-tts-flash', 'qwen-audio-3.0-tts-plus'
+];
+const AUDIO_WORDS = ['万字符', '/小时', '语音合成', '语音转写'];
 
-test('MiniMax 音频两腿被识别为非对话模型，不污染对话下拉', () => {
-  for (const id of AUDIO_IDS) assert.equal(isNonChatModel(id), true, id);
-});
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
 
-test('音频两腿介绍约 180 字，不含渠道来源与价格，厂商 MiniMax', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const client = fs.readFileSync(path.join(__dirname, '..', 'src', 'client.js'), 'utf8');
-  for (const id of AUDIO_IDS) {
-    assert.ok(client.includes(`id: '${id}'`), id);
+test('音频模型名不得出现在基线三处（parser.js / patch-engine.js / cordis.patch.yml）', () => {
+  for (const rel of ['src/parser.js', 'src/patch-engine.js', 'cordis.patch.yml']) {
+    const text = read(rel).toLowerCase();
+    for (const id of AUDIO_IDS) {
+      assert.equal(text.includes(id.toLowerCase()), false, `${rel} 不得含音频模型 ${id}`);
+    }
   }
-  const speech = client.split("id: 'MiniMax-Speech'")[1].split("desc: '")[1].split("'")[0];
-  const transcribe = client.split("id: 'MiniMax-Transcribe'")[1].split("desc: '")[1].split("'")[0];
-  for (const desc of [speech, transcribe]) {
-    assert.ok(desc.length >= 150 && desc.length <= 220, `desc length ${desc.length}`);
-    assert.ok(!desc.includes('minimax-code'), '渠道来源不得进介绍');
-    assert.ok(!desc.includes('¥') && !desc.includes('价格'), '价格不得进介绍');
-    assert.ok(desc.includes('MiniMax'), '厂商须写 MiniMax');
+});
+
+test('客户端正文与产物不得含音频模型 / 音频价格单位', () => {
+  for (const rel of ['src/client.js', 'src/canvas-reactflow.js', 'src/updater.js']) {
+    const text = read(rel);
+    for (const id of AUDIO_IDS) {
+      assert.equal(text.includes(id), false, `${rel} 不得含音频模型 ${id}`);
+    }
+    for (const word of AUDIO_WORDS) {
+      assert.equal(text.includes(word), false, `${rel} 不得含音频价格/展示词 ${word}`);
+    }
+    assert.equal(text.includes('BASE_AUDIO_MODELS_FALLBACK'), false, `${rel} 不得含音频兜底表`);
+    assert.equal(text.includes('normalizeAudioModel'), false, `${rel} 不得含音频归一化`);
   }
 });
 
-test('manifest 管理器暴露 audioModels 且含两条基线腿', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const client = fs.readFileSync(path.join(__dirname, '..', 'src', 'client.js'), 'utf8');
-  assert.ok(client.includes('getAudioModels()'));
-  assert.ok(client.includes('audioModels: BASE_AUDIO_MODELS_FALLBACK'));
-  assert.ok(client.includes('const nextAudio = (json.audioModels || []).map(normalizeAudioModel)'));
-});
-
-
-test('音频基线价目为官方口径：Speech ¥3.5/万字符、Transcribe ¥2.5/小时', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const client = fs.readFileSync(path.join(__dirname, '..', 'src', 'client.js'), 'utf8');
-  assert.ok(client.includes("costPer10kChars: 3.5"));
-  assert.ok(client.includes("costPerHour: 2.5"));
-  assert.ok(client.includes("priceText: '¥3.5/万字符'"));
-  assert.ok(client.includes("priceText: '¥2.5/小时'"));
-  assert.ok(!client.includes('0.0008/秒') && !client.includes('0.0004/秒'));
+test('manifest 管理器不再消费 audioModels，音频模型不会进入插件目录', () => {
+  const client = read('src/client.js');
+  assert.equal(client.includes('audioModels: []'), true);
+  assert.equal(client.includes('const nextAudio = (json.audioModels'), false);
+  assert.equal(client.includes('audioModels: BASE_AUDIO_MODELS_FALLBACK'), false);
 });

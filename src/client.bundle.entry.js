@@ -23,6 +23,7 @@ const canvasNodes = require('./canvas-nodes.js');
 const canvasExport = require('./canvas-export.js');
 const canvasPrompts = require('./canvas-prompts.js');
 const canvasPricing = require('./canvas-pricing.js');
+const updateClient = require('./update-client.js');
 const canvasVideo = require('./canvas-video.js');
 const canvasStorage = require('./canvas-storage.js');
 const canvasJobQueue = require('./canvas-job-queue.js');
@@ -42,6 +43,7 @@ globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ = {
   './canvas-export.js': canvasExport,
   './canvas-prompts.js': canvasPrompts,
   './canvas-pricing.js': canvasPricing,
+  './update-client.js': updateClient,
   './canvas-video.js': canvasVideo,
   './canvas-storage.js': canvasStorage,
   './canvas-job-queue.js': canvasJobQueue,

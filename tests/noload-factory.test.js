@@ -28,7 +28,8 @@ const EXPECTED_SIBLINGS = [
   './canvas-assets.js',
   './canvas-video.js',
   './canvas-prompts.js',
-  './canvas-pricing.js'
+  './canvas-pricing.js',
+  './update-client.js'
 ];
 
 function makeTestReact() {

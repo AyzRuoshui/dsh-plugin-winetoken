@@ -70,19 +70,19 @@ test('S2 模型介绍与服务端 manifest / New API models 表一致', () => {
   }
 });
 
-test('S3 happywan 按分辨率计价，VIP 9 折 / SVIP 8 折，时长上限 45 秒', () => {
+test('S3 happywan 按分辨率计价，VIP 95 折 / SVIP 9 折，时长上限 45 秒', () => {
   const model = {
-    id: 'happywan', costPerSec: 0.40, vipCostPerSec: 0.32,
+    id: 'happywan', costPerSec: 0.40, vipCostPerSec: 0.36,
     costPerSecByResolution: { '480p': 0.25, '720p': 0.40, '1080p': 0.70 },
-    vipCostPerSecByResolution: { '480p': 0.20, '720p': 0.32, '1080p': 0.56 }
+    vipCostPerSecByResolution: { '480p': 0.225, '720p': 0.36, '1080p': 0.63 }
   };
   assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '854x480' }).totalPrice, 2.50);
   assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '1280x720' }).totalPrice, 4.00);
   assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '1920x1080' }).totalPrice, 7.00);
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '720p', isVip: true }).totalPrice, 3.60);
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '720p', isSvip: true }).totalPrice, 3.20);
+  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '720p', isVip: true }).totalPrice, 3.80);
+  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '720p', isSvip: true }).totalPrice, 3.60);
   assert.equal(calculateVideoPrice(model, { duration: 45, resolution: '480p' }).totalPrice, 11.25);
-  assert.equal(calculateVideoPrice({ id: 'seedance-2.5', costPerSec: 0.45, vipCostPerSec: 0.36 },
+  assert.equal(calculateVideoPrice({ id: 'seedance-2.5', costPerSec: 0.45, vipCostPerSec: 0.405 },
                                    { duration: 10 }).totalPrice, 4.50);
 });
 
