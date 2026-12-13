@@ -1,11 +1,12 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.56 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
+ * v2.5.58 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  *
- * v2.5.56 修复：Release tarball 加顶层目录 `dsh-plugin-winetoken-<version>/`，
- * 与 GitHub archive / ghproxy 归档布局一致，避免 pnpm 直装时 src 摊平、dist/client.js 丢失。
+ * v2.5.58 变更：画布计价引擎随旧工坊一并下线——
+ * 删除画布计价引擎 canvas-pricing（双树），移除 cost/vipCost 族字段读取与旧工坊计价相关死代码，
+ * 服务端 Manifest 同步移除生图/生视频 cost 族价格字段；旧版工坊回退开关保留。
  */
 const fs = require('fs');
 const path = require('path');
@@ -105,16 +106,16 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - 打包修复：Release tarball 加顶层目录 + minimax-m4 新价同步`;
+  const releaseTitle = `Release ${version} - 画布计价引擎下线：canvas-pricing 删除 + cost 族字段清理`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **打包修复（P0）**：Release tarball 加顶层目录 \`dsh-plugin-winetoken-${version}/\`，与 GitHub archive / ghproxy 归档布局一致；pnpm 直装不再摊平 \`src/\`、不再丢失 \`dist/client.js\`，package.json exports 的 \`./src/index.mjs\`、\`./dist/client.js\` 均可正常解析
-- **价格同步**：minimax-m4 新价落地插件离线价目（输入 ¥2 / 输出 ¥8 / 缓存读 ¥0.1 / 缓存写 ¥2 每百万，VIP 95 折、SVIP/Super 9 折口径）
-- 视频生成历史可找回：提交即记录任务号、超时保留现场、续查回填结果，轮询上限 900s 防卡死
-- 模型基线覆盖：openpangu-2.1-pro 等在架对话推理模型规格与介绍随基线同步，服务端 Manifest 热更新为准
-- DSH 0.3.0 Phase A 保命适配：新增双版本兼容适配层，特性探测优先（0.2.x 不回归）。模型条目按 0.3.0 PiAiModelProfile 字段归一，付费铁律 systemPrompt 与工具注册解耦，并加工具侧服务端二次硬校验（未确认不执行付费调用），Key 可存可读且带本地兜底
-- 创作工坊内嵌无限画布：入口默认内嵌 https://canvas.winetoken.asia，自动注入站内 Key 与 baseUrl（优先 postMessage 一次性 nonce 握手，Key 不进 URL 明文）。加载失败降级提示+重试不白屏，旧版工坊代码保留为回退开关（默认画布）。画布数据与网页版不互通
-- 兼容性止血：engines.dsh 为 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列（含 rc.1）自动安装；0.3.0 全量适配中，暂勿升级宿主
+- **画布计价引擎下线（随旧工坊一并删除）**：创作工坊已由站内无限画布替换，旧画布计价引擎 canvas-pricing.js 计价无用，双树（基线/公开）整体删除该模块，并同步移除其全部消费点（画布价格徽章计算与渲染、sibling 注册表/打包表条目、manifest 归一化的 cost/vipCost 族字段读取）
+- **旧工坊计价相关死代码清理**：旧版画布（LegacyCanvasWorkspace）与创作工坊主工作台（StudioPage）内的价格徽标、模型下拉价格标签与预估消耗展示全部下线；旧版工坊回退开关本身保留，切回旧版工坊仍可正常生图/生视频，仅不再展示价格
+- **服务端 Manifest 价格字段清理**：生图模型 cost/vipCost、生视频模型 costPerSec/vipCostPerSec/costPerSecByResolution/vipCostPerSecByResolution 及自动生图默认价字段随计价引擎一并移除，实际扣费以服务端计费为准
+- **价格链路保留**：余额预检（BILLING-03）与钱包/套餐账务展示不受影响；模型选择仍按 Manifest 动态矩阵
+- **模型基线覆盖**：openpangu-2.1-pro 等在架对话推理模型规格与介绍随基线同步，服务端 Manifest 热更新为准
+- **视频生成历史可找回**：提交即记录任务号、超时保留现场、续查回填结果，轮询上限 900s 防卡死
+- 兼容性止血：engines.dsh 维持 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列自动安装；0.3.0 全量适配中，暂勿升级宿主
 - 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS
 
 SHA-256: ${artifacts.sha256}

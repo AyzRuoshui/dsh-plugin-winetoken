@@ -28,7 +28,6 @@ const EXPECTED_SIBLINGS = [
   './canvas-assets.js',
   './canvas-video.js',
   './canvas-prompts.js',
-  './canvas-pricing.js',
   './update-client.js'
 ];
 
@@ -67,7 +66,7 @@ function makeTestReact() {
   return React;
 }
 
-// 真实加载 12 兄弟 + reactflow + xyflow，构造"打包表"（模拟构建期内联模块对象）。
+// 真实加载 11 兄弟 + reactflow + xyflow，构造"打包表"（模拟构建期内联模块对象）。
 // 测试进程有真实 require，故可直接加载 src 模块；vm 沙箱内的 client.js 只查这张表，
 // 不依赖任何 ./ 相对 require。
 function makeBundledTable({ overrides = {} } = {}) {
@@ -115,7 +114,7 @@ function loadClientInVm({ bundled, factoryRequire, collect = [], consoleErrors =
 
 // 用例 1【硬性必测】：无全局 require、无 window.require，仅 factory 注入 seed require + 打包表，
 // 12 个兄弟模块从打包表全部命中并可用（生产路径）。
-test('noload-factory - 仅 factory seed require + 打包表时 12 个 sibling 全部命中可用', () => {
+test('noload-factory - 仅 factory seed require + 打包表时 11 个 sibling 全部命中可用', () => {
   const bundled = makeBundledTable();
   const hostReq = makeHostRequire({ seedValues: { react: makeTestReact() } });
   const regs = [];

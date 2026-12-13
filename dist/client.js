@@ -1529,126 +1529,6 @@
     }
   });
 
-  // src/canvas-pricing.js
-  var require_canvas_pricing = __commonJS({
-    "src/canvas-pricing.js"(exports, module) {
-      function isObject(v) {
-        return v !== null && typeof v === "object" && !Array.isArray(v);
-      }
-      function toPositiveNumber(v, fallback = null) {
-        if (typeof v === "number" && Number.isFinite(v) && v >= 0) return v;
-        if (typeof v === "string" && v.trim() !== "") {
-          const n = Number(v);
-          if (Number.isFinite(n) && n >= 0) return n;
-        }
-        return fallback;
-      }
-      function calculateImagePrice(model, options = {}) {
-        if (!isObject(model)) {
-          return { unitPrice: null, totalPrice: null, priceText: "", isFree: false, available: false };
-        }
-        const isSuper = Boolean(options.isSuper);
-        const isSvip = Boolean(options.isSvip);
-        const isVip = Boolean(options.isVip);
-        const count = Math.max(1, Math.min(64, Math.floor(toPositiveNumber(options.count, 1))));
-        const basePrice = toPositiveNumber(model.cost != null ? model.cost : model.price);
-        const vipPrice = toPositiveNumber(model.vipCost != null ? model.vipCost : model.vipPrice);
-        const tag = typeof model.tag === "string" ? model.tag : typeof model.badge === "string" ? model.badge : "";
-        const isExplicitFree = basePrice === 0 || tag.includes("\u9650\u514D");
-        if (isExplicitFree) {
-          return {
-            unitPrice: 0,
-            totalPrice: 0,
-            priceText: "\u9650\u514D \xA50.00",
-            isFree: true,
-            available: true
-          };
-        }
-        if (basePrice === null) {
-          return { unitPrice: null, totalPrice: null, priceText: "", isFree: false, available: true };
-        }
-        let effectiveUnitPrice = basePrice;
-        if (isSuper || isSvip) {
-          if (vipPrice !== null) effectiveUnitPrice = vipPrice;
-        } else if (isVip) {
-          effectiveUnitPrice = Number((basePrice * 0.95).toFixed(2));
-        }
-        const totalPrice = Number((effectiveUnitPrice * count).toFixed(2));
-        return {
-          unitPrice: effectiveUnitPrice,
-          totalPrice,
-          priceText: `\xA5${totalPrice.toFixed(2)}`,
-          isFree: false,
-          available: true
-        };
-      }
-      function calculateVideoPrice(model, options = {}) {
-        if (!isObject(model)) {
-          return { pricePerSecond: null, totalPrice: null, priceText: "", isFree: false, available: false };
-        }
-        const isSuper = Boolean(options.isSuper);
-        const isSvip = Boolean(options.isSvip);
-        const isVip = Boolean(options.isVip);
-        const duration = Math.max(1, Math.min(45, Math.round(toPositiveNumber(options.duration, 5))));
-        const TIER_BY_VAL = {
-          "854x480": "480p",
-          "480x854": "480p",
-          "1280x720": "720p",
-          "720x1280": "720p",
-          "1920x1080": "1080p",
-          "1080x1920": "1080p"
-        };
-        const resRaw = String(options.resolution || "").toLowerCase();
-        const tier = TIER_BY_VAL[resRaw] || (resRaw.endsWith("p") ? resRaw : "");
-        const tierMap = model.costPerSecByResolution || model.priceByResolution || null;
-        const vipTierMap = model.vipCostPerSecByResolution || null;
-        const baseSecPrice = toPositiveNumber(
-          tier && tierMap && tierMap[tier] != null ? tierMap[tier] : model.costPerSec != null ? model.costPerSec : model.pricePerSecond
-        );
-        const vipSecPrice = toPositiveNumber(
-          tier && vipTierMap && vipTierMap[tier] != null ? vipTierMap[tier] : model.vipCostPerSec != null ? model.vipCostPerSec : model.vipPricePerSecond
-        );
-        const tag = typeof model.tag === "string" ? model.tag : "";
-        const isExplicitFree = baseSecPrice === 0 || tag.includes("\u9650\u514D");
-        if (isExplicitFree) {
-          return {
-            pricePerSecond: 0,
-            totalPrice: 0,
-            priceText: "\u9650\u514D \xA50.00",
-            isFree: true,
-            available: true
-          };
-        }
-        if (baseSecPrice === null) {
-          return { pricePerSecond: null, totalPrice: null, priceText: "", isFree: false, available: true };
-        }
-        let effectiveSecPrice = baseSecPrice;
-        if (isSuper || isSvip) {
-          if (vipSecPrice !== null) effectiveSecPrice = vipSecPrice;
-        } else if (isVip) {
-          effectiveSecPrice = Number((baseSecPrice * 0.95).toFixed(3));
-        }
-        const totalPrice = Number((effectiveSecPrice * duration).toFixed(2));
-        return {
-          pricePerSecond: effectiveSecPrice,
-          totalPrice,
-          priceText: `\xA5${totalPrice.toFixed(2)}`,
-          isFree: false,
-          available: true
-        };
-      }
-      function formatPriceBadge(priceText) {
-        if (typeof priceText !== "string" || !priceText.trim()) return "";
-        return `[${priceText.trim()}]`;
-      }
-      module.exports = {
-        calculateImagePrice,
-        calculateVideoPrice,
-        formatPriceBadge
-      };
-    }
-  });
-
   // src/update-client.js
   var require_update_client = __commonJS({
     "src/update-client.js"(exports, module) {
@@ -7880,7 +7760,6 @@
       var outerRequire = typeof __require === "function" ? __require : null;
       var RF_SIBLING_ORDER = [
         "./canvas-nodes.js",
-        "./canvas-pricing.js",
         "./canvas-prompts.js",
         "./canvas-video.js",
         "./canvas-export.js",
@@ -7963,7 +7842,6 @@
       var React = reactLoadRes.mod || (typeof window !== "undefined" && window ? window.React : null);
       var h = React && typeof React.createElement === "function" ? React.createElement : null;
       var CanvasNodeUtils = loadSiblingModule("./canvas-nodes.js").mod || null;
-      var CanvasPricingUtils = loadSiblingModule("./canvas-pricing.js").mod || null;
       var CanvasPromptUtils = loadSiblingModule("./canvas-prompts.js").mod || null;
       var CanvasVideoUtils = null;
       var canvasVideoLoadError = null;
@@ -8039,7 +7917,6 @@
           ensureNodeActionContext();
         }
         CanvasNodeUtils = localLoad("./canvas-nodes.js") || CanvasNodeUtils;
-        CanvasPricingUtils = localLoad("./canvas-pricing.js") || CanvasPricingUtils;
         CanvasPromptUtils = localLoad("./canvas-prompts.js") || CanvasPromptUtils;
         CanvasExportUtils = localLoad("./canvas-export.js") || CanvasExportUtils;
         const xyflow = localLoad("./vendor/xyflow.factory.cjs");
@@ -8070,8 +7947,8 @@
       var MAX_IMAGE_REF_IMAGES = 5;
       var DEFAULT_IMAGE_MODELS_FALLBACK = [
         { id: "sensenova-u1.6-lite", name: "SenseNova U1.6 Lite", tag: "\u9650\u514D", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.2, vipPrice: 0.18, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.3, vipPrice: 0.27, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.1, vipPrice: 0.09, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.15, vipPrice: 0.135, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.45, singleNOnly: true, qualities: ["1K"] },
         { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
       ];
@@ -8360,8 +8237,8 @@
       };
       function CharacterNode({ id, data, selected }) {
         const actions = React.useContext(NodeActionContext) || {};
-        const theme2 = actions.theme || {};
-        const isDark = theme2.isDark !== false;
+        const theme = actions.theme || {};
+        const isDark = theme.isDark !== false;
         const name = typeof data.name === "string" ? data.name : "\u672A\u547D\u540D\u89D2\u8272";
         const dna = typeof data.dna === "string" ? data.dna : "";
         const avatar = resolveAssetUrl(data.avatar, actions.canvasAssetsDriver);
@@ -8526,8 +8403,8 @@
       }
       function PanelNode({ id, data, selected }) {
         const actions = React.useContext(NodeActionContext) || {};
-        const theme2 = actions.theme || {};
-        const isDark = theme2.isDark !== false;
+        const theme = actions.theme || {};
+        const isDark = theme.isDark !== false;
         const num = data.num !== void 0 ? data.num : 1;
         const shotLabel = data.shotLabel || (data.shot === "CU" ? "\u7279\u5199" : data.shot === "MS" ? "\u4E2D\u666F" : data.shot === "WS" ? "\u8FDC\u666F" : "\u5168\u666F");
         const params = data.params || {};
@@ -8543,25 +8420,6 @@
         const Position = actions.Position || { Left: "left", Right: "right" };
         const { availableModels, chosenModel, modelOptions } = resolveImageNodeModelState(actions, params.model || data.model);
         const { rawRefs, totalRefs, effectiveCount, refCheck, referenceBadge, refBadgeColor, refBadgeBg } = computeImageReferenceMeta(actions, id, chosenModel);
-        const modelObj = availableModels.find((m) => m && m.id === chosenModel) || { id: chosenModel };
-        let priceText = "";
-        if (actions.CanvasPricingUtils && typeof actions.CanvasPricingUtils.calculateImagePrice === "function") {
-          try {
-            const pInfo = actions.CanvasPricingUtils.calculateImagePrice(modelObj, {
-              count: Number(params.count) || 1,
-              isVip: actions.isVip,
-              isSvip: actions.isSvip,
-              isSuper: actions.isSuper
-            });
-            if (pInfo && pInfo.priceText) {
-              priceText = typeof actions.CanvasPricingUtils.formatPriceBadge === "function" ? actions.CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : pInfo.priceText;
-            }
-          } catch (_) {
-          }
-        }
-        if (!priceText && (modelObj.price === 0 || typeof modelObj.tag === "string" && modelObj.tag.includes("\u9650\u514D"))) {
-          priceText = "\u9650\u514D";
-        }
         return h("div", {
           style: {
             width: 280,
@@ -8620,17 +8478,6 @@
                   fontWeight: 600
                 }
               }, shotLabel),
-              priceText && h("span", {
-                key: "price-badge",
-                style: {
-                  fontSize: 10,
-                  padding: "2px 5px",
-                  borderRadius: 4,
-                  background: isDark ? "rgba(16,185,129,0.15)" : "rgba(16,185,129,0.1)",
-                  color: "#10b981",
-                  fontWeight: 600
-                }
-              }, priceText),
               h("span", {
                 key: "ref-badge",
                 style: {
@@ -8866,8 +8713,8 @@
       }
       function ImageNode({ id, data, selected }) {
         const actions = React.useContext(NodeActionContext) || {};
-        const theme2 = actions.theme || {};
-        const isDark = theme2.isDark !== false;
+        const theme = actions.theme || {};
+        const isDark = theme.isDark !== false;
         const name = typeof data.name === "string" ? data.name : "\u56FE\u7247\u751F\u6210\u8282\u70B9";
         const prompt = typeof data.prompt === "string" ? data.prompt : "";
         const imageState = data.imageState || {};
@@ -9248,8 +9095,8 @@
       }
       function VideoNode({ id, data, selected }) {
         const actions = React.useContext(NodeActionContext) || {};
-        const theme2 = actions.theme || {};
-        const isDark = theme2.isDark !== false;
+        const theme = actions.theme || {};
+        const isDark = theme.isDark !== false;
         const name = typeof data.name === "string" ? data.name : "\u89C6\u9891\u751F\u6210\u8282\u70B9";
         const prompt = typeof data.prompt === "string" ? data.prompt : "";
         const videoState = data.videoState || {};
@@ -9679,8 +9526,8 @@
       }
       function TextNode({ id, data, selected }) {
         const actions = React.useContext(NodeActionContext) || {};
-        const theme2 = actions.theme || {};
-        const isDark = theme2.isDark !== false;
+        const theme = actions.theme || {};
+        const isDark = theme.isDark !== false;
         const name = typeof data.name === "string" ? data.name : "\u6587\u672C\u4FBF\u7B7E";
         const text = typeof data.text === "string" ? data.text : "";
         const Handle = actions.Handle;
@@ -9780,8 +9627,8 @@
       }
       function GroupNode({ id, data, selected }) {
         const actions = React.useContext(NodeActionContext) || {};
-        const theme2 = actions.theme || {};
-        const isDark = theme2.isDark !== false;
+        const theme = actions.theme || {};
+        const isDark = theme.isDark !== false;
         const name = typeof data.name === "string" ? data.name : "\u672A\u547D\u540D\u5206\u7EC4";
         return h("div", {
           style: {
@@ -9869,7 +9716,6 @@
         const historyMgr = deps.canvasHistoryManager;
         const promptUtils = deps.CanvasPromptUtils || CanvasPromptUtils;
         const nodeUtils = deps.CanvasNodeUtils || CanvasNodeUtils;
-        const pricingUtils = deps.CanvasPricingUtils || CanvasPricingUtils;
         const videoUtils = deps.CanvasVideoUtils !== void 0 ? deps.CanvasVideoUtils : CanvasVideoUtils;
         const exportUtils = deps.CanvasExportUtils || CanvasExportUtils;
         const jobQueue = deps.CanvasJobQueueSingleton || deps.canvasJobQueue || null;
@@ -9942,8 +9788,8 @@
           ],
           viewport: { x: 40, y: 30, zoom: 1 }
         };
-        function ReactFlowWorkspaceComponent({ theme: theme2, isVip, isSvip, isSuper, availableImageModels: propImageModels, availableVideoModels: propVideoModels, onOpenTutorial }) {
-          const isDark = theme2 ? Boolean(theme2.isDark) : true;
+        function ReactFlowWorkspaceComponent({ theme, isVip, isSvip, isSuper, availableImageModels: propImageModels, availableVideoModels: propVideoModels, onOpenTutorial }) {
+          const isDark = theme ? Boolean(theme.isDark) : true;
           const containerRef = R.useRef(null);
           const videoPollAbortRef = R.useRef(/* @__PURE__ */ new Map());
           const [, setManifestTick] = R.useState(0);
@@ -10537,13 +10383,12 @@
             if (addMenu) setAddMenu(null);
           }, [addMenu]);
           const contextValue = R.useMemo(() => ({
-            theme: theme2,
+            theme,
             isVip,
             isSvip,
             isSuper,
             canvasAssetsDriver: assetsDriver,
             canvasModel: defaultImageModel,
-            CanvasPricingUtils: pricingUtils,
             CanvasVideoUtils: videoUtils,
             availableImageModels: liveImageModels,
             availableVideoModels: liveVideoModels,
@@ -10555,7 +10400,7 @@
             generateNode,
             cancelVideoNode,
             genContextMap
-          }), [theme2, isVip, isSvip, isSuper, assetsDriver, defaultImageModel, pricingUtils, videoUtils, liveImageModels, liveVideoModels, updateNodeData, deleteNode, generateNode, cancelVideoNode, genContextMap]);
+          }), [theme, isVip, isSvip, isSuper, assetsDriver, defaultImageModel, videoUtils, liveImageModels, liveVideoModels, updateNodeData, deleteNode, generateNode, cancelVideoNode, genContextMap]);
           if (!xyFlow || !xyFlow.ReactFlow) {
             return h("div", {
               style: {
@@ -10944,7 +10789,6 @@
           "./canvas-nodes.js",
           "./canvas-export.js",
           "./canvas-prompts.js",
-          "./canvas-pricing.js",
           "./update-client.js",
           "./canvas-video.js",
           "./canvas-storage.js",
@@ -10964,7 +10808,6 @@
           "./canvas-assets.js": null,
           "./canvas-video.js": null,
           "./canvas-prompts.js": null,
-          "./canvas-pricing.js": null,
           "./update-client.js": null
         };
         let WT_SIBLING_ERRORS = /* @__PURE__ */ new Map();
@@ -10991,7 +10834,6 @@
         let CanvasVideoUtils = null;
         let canvasVideoLoadError = null;
         let CanvasPromptUtils = null;
-        let CanvasPricingUtils = null;
         let UpdateClient = null;
         let canvasStorageDriver = null;
         let canvasHistoryManager = null;
@@ -11064,7 +10906,6 @@
           CanvasVideoUtils = videoLoadRes.mod || null;
           canvasVideoLoadError = videoLoadRes.error || null;
           CanvasPromptUtils = WT_SIBLING_REGISTRY["./canvas-prompts.js"] || null;
-          CanvasPricingUtils = WT_SIBLING_REGISTRY["./canvas-pricing.js"] || null;
           UpdateClient = WT_SIBLING_REGISTRY["./update-client.js"] || null;
           if (canvasVideoLoadError && typeof console !== "undefined" && typeof console.error === "function") {
             console.error("[WineToken Client] \u89C6\u9891\u7EC4\u4EF6\u52A0\u8F7D\u5931\u8D25 (./canvas-video.js):", canvasVideoLoadError);
@@ -11284,6 +11125,33 @@
         function getKey() {
           return WineTokenCredentialBridge.readKey();
         }
+        function convergeHostKey() {
+          try {
+            const bridge = typeof window !== "undefined" && window ? window.__winetoken_provider_config_bridge : null;
+            if (bridge && typeof bridge.readHostKey === "function") {
+              Promise.resolve(bridge.readHostKey()).then((host) => {
+                try {
+                  if (host && host.status === "ok" && host.found && host.apiKey) {
+                    const mirrored = String(host.apiKey).trim();
+                    if (mirrored) {
+                      try {
+                        if (typeof localStorage !== "undefined") localStorage.setItem("WINETOKEN_API_KEY", mirrored);
+                      } catch (_) {
+                      }
+                      try {
+                        updateBilling();
+                      } catch (_) {
+                      }
+                    }
+                  }
+                } catch (_) {
+                }
+              }).catch(() => {
+              });
+            }
+          } catch (_) {
+          }
+        }
         function formatCNY(val) {
           const n = Number(val);
           if (isNaN(n)) return "0.00";
@@ -11339,8 +11207,8 @@
             id: "gpt-image-2.6-flare",
             name: "GPT-Image 2.6 Flare",
             tag: "\u8D85\u5FEB\u6781\u901F",
-            price: 0.2,
-            vipPrice: 0.18,
+            price: 0.1,
+            vipPrice: 0.09,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11351,8 +11219,8 @@
             id: "gpt-image-2.6-sunburst",
             name: "GPT-Image 2.6 Sunburst",
             tag: "\u7EC6\u817B\u903C\u771F",
-            price: 0.3,
-            vipPrice: 0.27,
+            price: 0.15,
+            vipPrice: 0.135,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11518,8 +11386,6 @@
             priceText: "\u539F\xA50.40/\u79D2\u8D77",
             vipPriceText: "\u4F1A\u5458 \xA50.36/\u79D2\u8D77",
             unit: "\u79D2",
-            costPerSecByResolution: { "480p": 0.25, "720p": 0.4, "1080p": 0.7 },
-            vipCostPerSecByResolution: { "480p": 0.225, "720p": 0.36, "1080p": 0.63 },
             durations: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45].map((v) => ({ val: v, label: `${v} \u79D2`, tag: v <= 10 ? "\u6807\u914D" : v <= 25 ? "\u957F\u7247" : "\u65D7\u8230" })),
             desc: "\u5168\u80FD\u753B\u8D28\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF0C\u9762\u5411\u591A\u89C4\u683C\u6210\u7247\u4E0E\u52A8\u6001\u5185\u5BB9\u6279\u91CF\u751F\u4EA7\u573A\u666F\u3002\u652F\u6301 4 \u81F3 45 \u79D2\u65F6\u957F\u4E0E 480p\u3001720p\u30011080p \u4E09\u6863\u753B\u8D28\uFF0C\u5177\u5907\u9996\u5C3E\u5E27\u9A71\u52A8\u3001\u53C2\u8003\u56FE\u63A7\u5236\u4E0E\u97F3\u6548\u5F00\u5173\uFF0C\u8FD0\u52A8\u81EA\u7136\u3001\u7EC6\u8282\u5B8C\u6574\uFF0C\u9002\u914D\u4ECE\u793E\u5A92\u77ED\u7247\u5230\u5BA3\u4F20\u7247\u7684\u591A\u79CD\u753B\u5E45\u4E0E\u6E05\u6670\u5EA6\u9700\u6C42\uFF1B\u9002\u5408\u5206\u955C\u9884\u6F14\u3001\u5E7F\u544A\u77ED\u89C6\u9891\u3001\u4EA7\u54C1\u5C55\u793A\u4E0E\u521B\u610F\u6982\u5FF5\u9A8C\u8BC1\uFF0C\u8F93\u51FA\u53EF\u76F4\u63A5\u7528\u4E8E\u540E\u671F\u526A\u8F91\u4E0E\u5305\u88C5\u3002\u53EF\u5728\u540C\u4E00\u5DE5\u4F5C\u6D41\u5185\u6309\u4EA4\u4ED8\u89C4\u683C\u7075\u6D3B\u5207\u6362\u6863\u4F4D\u3002",
             resolutions: [
@@ -11554,8 +11420,8 @@
             id: raw.id,
             name: displayName,
             tag: raw.badge || raw.tag || "\u63A8\u8350",
-            price: raw.cost != null ? Number(raw.cost) : raw.price != null ? Number(raw.price) : 0,
-            vipPrice: raw.vipCost != null ? Number(raw.vipCost) : raw.vipPrice != null ? Number(raw.vipPrice) : 0,
+            price: raw.price != null ? Number(raw.price) : 0,
+            vipPrice: raw.vipPrice != null ? Number(raw.vipPrice) : 0,
             // enabled 由服务端按分组下发；undefined 视为可用（兼容旧 manifest / 静态兜底）
             enabled: raw.enabled !== false,
             singleNOnly: raw.singleNOnly !== void 0 ? Boolean(raw.singleNOnly) : raw.single_n_only !== void 0 ? Boolean(raw.single_n_only) : false,
@@ -11596,8 +11462,8 @@
               return d;
             });
           }
-          const costSec = raw.costPerSec != null ? Number(raw.costPerSec) : raw.pricePerSecond != null ? Number(raw.pricePerSecond) : 0;
-          const vipCostSec = raw.vipCostPerSec != null ? Number(raw.vipCostPerSec) : raw.vipPricePerSecond != null ? Number(raw.vipPricePerSecond) : 0;
+          const costSec = raw.pricePerSecond != null ? Number(raw.pricePerSecond) : 0;
+          const vipCostSec = raw.vipPricePerSecond != null ? Number(raw.vipPricePerSecond) : 0;
           let displayName = (raw.name || raw.id).replace(/[\(（]海螺视频[\)）]/g, "").trim();
           return {
             id: raw.id,
@@ -11609,8 +11475,6 @@
             priceText: raw.priceText || (costSec === 0 ? "\u9650\u514D \xA50.00/\u79D2" : `\u539F\xA5${costSec.toFixed(2)}/\u79D2`),
             vipPriceText: raw.vipPriceText || (vipCostSec === 0 ? "\u9650\u514D \xA50.00/\u79D2" : `VIP \xA5${vipCostSec.toFixed(2)}/\u79D2`),
             unit: "\u79D2",
-            costPerSecByResolution: raw.costPerSecByResolution && typeof raw.costPerSecByResolution === "object" ? { ...raw.costPerSecByResolution } : null,
-            vipCostPerSecByResolution: raw.vipCostPerSecByResolution && typeof raw.vipCostPerSecByResolution === "object" ? { ...raw.vipCostPerSecByResolution } : null,
             durations: durations.length > 0 ? durations : [{ val: 5, label: "5 \u79D2", tag: "\u6807\u914D" }],
             desc: raw.desc || "",
             resolutions: resolutions.length > 0 ? resolutions : [
@@ -13184,6 +13048,7 @@ $owner.Dispose()
                   }, h(Icon, { name: "palette", size }));
                 }
                 function HostedCanvasPage() {
+                  const theme = useTheme();
                   const [nonce, setNonce] = React.useState("");
                   const [status, setStatus] = React.useState("loading");
                   const [message, setMessage] = React.useState("");
@@ -13193,6 +13058,7 @@ $owner.Dispose()
                   const loadTimer = React.useRef(null);
                   const injectedRef = React.useRef(false);
                   React.useEffect(() => {
+                    convergeHostKey();
                     if (isLegacyStudio()) return void 0;
                     const n = newCanvasNonce();
                     setNonce(n);
@@ -13364,7 +13230,7 @@ $owner.Dispose()
                   ]);
                 }
                 function WineTokenAccountPopover({ onClose, positionTop = false }) {
-                  const theme2 = useTheme();
+                  const theme = useTheme();
                   const isNarrowViewport = useNarrowViewport();
                   const [currentKey, setCurrentKey] = React.useState(getKey());
                   const [keyInput, setKeyInput] = React.useState("");
@@ -13491,13 +13357,13 @@ $owner.Dispose()
                     setTimeout(() => setStatusTip(""), 3e3);
                   };
                   const popoverBase = {
-                    background: theme2.popoverBg,
-                    border: `1px solid ${theme2.popoverBorder}`,
+                    background: theme.popoverBg,
+                    border: `1px solid ${theme.popoverBorder}`,
                     borderRadius: "12px",
-                    boxShadow: theme2.popoverShadow,
+                    boxShadow: theme.popoverShadow,
                     padding: "16px",
                     zIndex: 999999,
-                    color: theme2.textPrimary,
+                    color: theme.textPrimary,
                     fontSize: "12px",
                     fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
                     userSelect: "none",
@@ -13537,7 +13403,7 @@ $owner.Dispose()
                         alignItems: "center",
                         justifyContent: "space-between",
                         paddingBottom: "12px",
-                        borderBottom: `1px solid ${theme2.borderSubtle}`,
+                        borderBottom: `1px solid ${theme.borderSubtle}`,
                         marginBottom: "12px"
                       }
                     }, [
@@ -13547,14 +13413,14 @@ $owner.Dispose()
                             width: "24px",
                             height: "24px",
                             borderRadius: "6px",
-                            background: theme2.isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.05)",
+                            background: theme.isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.05)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            color: theme2.textPrimary
+                            color: theme.textPrimary
                           }
                         }, h(Icon, { name: "palette", size: 14 })),
-                        h("span", { style: { fontWeight: "600", fontSize: "13px", color: theme2.textPrimary } }, "WineToken \u8D26\u6237\u4E2D\u5FC3"),
+                        h("span", { style: { fontWeight: "600", fontSize: "13px", color: theme.textPrimary } }, "WineToken \u8D26\u6237\u4E2D\u5FC3"),
                         h("span", {
                           style: {
                             width: "6px",
@@ -13570,7 +13436,7 @@ $owner.Dispose()
                         style: {
                           background: "transparent",
                           border: "none",
-                          color: theme2.textMuted,
+                          color: theme.textMuted,
                           cursor: "pointer",
                           padding: "4px",
                           display: "flex",
@@ -13582,12 +13448,12 @@ $owner.Dispose()
                     // 资产与订阅总览卡片 (双账轨清晰分列，纯矢量无Emoji)
                     h("div", {
                       style: {
-                        background: theme2.bgCardSubtle,
-                        border: `1px solid ${billing.isSuper ? theme2.isDark ? "rgba(6, 182, 212, 0.35)" : "rgba(8, 145, 178, 0.3)" : theme2.borderSubtle}`,
+                        background: theme.bgCardSubtle,
+                        border: `1px solid ${billing.isSuper ? theme.isDark ? "rgba(6, 182, 212, 0.35)" : "rgba(8, 145, 178, 0.3)" : theme.borderSubtle}`,
                         borderRadius: "8px",
                         padding: "12px",
                         marginBottom: "12px",
-                        boxShadow: billing.isSuper ? theme2.isDark ? "0 0 16px rgba(6, 182, 212, 0.08)" : "0 0 12px rgba(8, 145, 178, 0.06)" : "none"
+                        boxShadow: billing.isSuper ? theme.isDark ? "0 0 16px rgba(6, 182, 212, 0.08)" : "0 0 12px rgba(8, 145, 178, 0.06)" : "none"
                       }
                     }, [
                       // 分区 1A：若是 SUPER 会员，呈现专属青色特权卡片 (无额度限制，展示无限量免流与9折)
@@ -13605,21 +13471,21 @@ $owner.Dispose()
                           }
                         }, [
                           h("div", { style: { display: "flex", alignItems: "center", gap: "6px" } }, [
-                            h(Icon, { name: "crown", size: 14, style: { color: theme2.isDark ? "#06b6d4" : "#0891b2" } }),
+                            h(Icon, { name: "crown", size: 14, style: { color: theme.isDark ? "#06b6d4" : "#0891b2" } }),
                             h("span", {
                               style: {
                                 fontSize: "11px",
                                 fontWeight: "700",
-                                color: theme2.isDark ? "#06b6d4" : "#0891b2",
+                                color: theme.isDark ? "#06b6d4" : "#0891b2",
                                 letterSpacing: "0.4px"
                               }
                             }, "SUPER \u4F1A\u5458\u7279\u6743"),
                             h("span", {
                               style: {
                                 fontSize: "9px",
-                                color: theme2.isDark ? "#22d3ee" : "#0e7490",
-                                background: theme2.isDark ? "rgba(6, 182, 212, 0.15)" : "rgba(8, 145, 178, 0.1)",
-                                border: `1px solid ${theme2.isDark ? "rgba(6, 182, 212, 0.35)" : "rgba(8, 145, 178, 0.3)"}`,
+                                color: theme.isDark ? "#22d3ee" : "#0e7490",
+                                background: theme.isDark ? "rgba(6, 182, 212, 0.15)" : "rgba(8, 145, 178, 0.1)",
+                                border: `1px solid ${theme.isDark ? "rgba(6, 182, 212, 0.35)" : "rgba(8, 145, 178, 0.3)"}`,
                                 padding: "1px 5px",
                                 borderRadius: "3px",
                                 fontWeight: "600"
@@ -13629,7 +13495,7 @@ $owner.Dispose()
                           h("div", {
                             style: {
                               fontSize: "10px",
-                              color: theme2.isDark ? "#06b6d4" : "#0891b2",
+                              color: theme.isDark ? "#06b6d4" : "#0891b2",
                               opacity: 0.9,
                               fontWeight: "500"
                             }
@@ -13643,8 +13509,8 @@ $owner.Dispose()
                             gap: "6px",
                             padding: "8px 10px",
                             borderRadius: "6px",
-                            background: theme2.isDark ? "rgba(6, 182, 212, 0.08)" : "rgba(8, 145, 178, 0.05)",
-                            border: `1px solid ${theme2.isDark ? "rgba(6, 182, 212, 0.22)" : "rgba(8, 145, 178, 0.18)"}`
+                            background: theme.isDark ? "rgba(6, 182, 212, 0.08)" : "rgba(8, 145, 178, 0.05)",
+                            border: `1px solid ${theme.isDark ? "rgba(6, 182, 212, 0.22)" : "rgba(8, 145, 178, 0.18)"}`
                           }
                         }, [
                           h("div", {
@@ -13654,7 +13520,7 @@ $owner.Dispose()
                               gap: "6px",
                               fontSize: "11px",
                               fontWeight: "600",
-                              color: theme2.isDark ? "#22d3ee" : "#0891b2"
+                              color: theme.isDark ? "#22d3ee" : "#0891b2"
                             }
                           }, [
                             h("span", { style: { width: "5px", height: "5px", borderRadius: "50%", background: "#06b6d4", display: "inline-block" } }),
@@ -13666,7 +13532,7 @@ $owner.Dispose()
                               alignItems: "center",
                               gap: "6px",
                               fontSize: "10.5px",
-                              color: theme2.textSecondary
+                              color: theme.textSecondary
                             }
                           }, [
                             h("span", { style: { width: "5px", height: "5px", borderRadius: "50%", background: "#06b6d4", opacity: 0.6, display: "inline-block" } }),
@@ -13689,26 +13555,26 @@ $owner.Dispose()
                             }
                           }, [
                             h("div", { style: { display: "flex", alignItems: "center", gap: "6px" } }, [
-                              h(Icon, { name: "crown", size: 14, style: { color: theme2.isDark ? "#f59e0b" : "#d97706" } }),
+                              h(Icon, { name: "crown", size: 14, style: { color: theme.isDark ? "#f59e0b" : "#d97706" } }),
                               h("span", {
                                 style: {
                                   fontSize: "11px",
                                   fontWeight: "600",
-                                  color: theme2.isDark ? "#f59e0b" : "#d97706",
+                                  color: theme.isDark ? "#f59e0b" : "#d97706",
                                   letterSpacing: "0.2px"
                                 }
                               }, (billing.subGroup ? billing.subGroup.toUpperCase() : "VIP") + " \u4F1A\u5458\u7279\u6743 \xB7 \u9650\u65F6\u989D\u5EA6"),
                               h("span", {
                                 style: {
                                   fontSize: "9px",
-                                  color: theme2.textMuted,
-                                  border: `1px solid ${theme2.borderSubtle}`,
+                                  color: theme.textMuted,
+                                  border: `1px solid ${theme.borderSubtle}`,
                                   padding: "0 4px",
                                   borderRadius: "3px"
                                 }
                               }, "\u4F18\u5148\u6263\u8D39")
                             ]),
-                            h("div", { style: { display: "flex", alignItems: "center", gap: "4px", fontSize: "11px", color: theme2.textMuted } }, [
+                            h("div", { style: { display: "flex", alignItems: "center", gap: "4px", fontSize: "11px", color: theme.textMuted } }, [
                               h(Icon, { name: "clock", size: 11 }),
                               h("span", {}, billing.remainDays ? `\u5269\u4F59 ${billing.remainDays} \u5929` : "\u6709\u6548")
                             ])
@@ -13726,14 +13592,14 @@ $owner.Dispose()
                               style: {
                                 fontSize: "20px",
                                 fontWeight: "700",
-                                color: theme2.textPrimary,
+                                color: theme.textPrimary,
                                 letterSpacing: "-0.3px"
                               }
                             }, "\xA5 " + formatCNY(billing.subRemainAmountCNY)),
                             h("div", {
                               style: {
                                 fontSize: "11px",
-                                color: theme2.textMuted
+                                color: theme.textMuted
                               }
                             }, `\u5DF2\u7528 \xA5${formatCNY(billing.subAmountUsedCNY)} / \u914D\u989D \xA5${formatCNY(billing.subAmountTotalCNY)}`)
                           ]),
@@ -13750,14 +13616,14 @@ $owner.Dispose()
                                 flex: 1,
                                 height: "5px",
                                 borderRadius: "3px",
-                                background: theme2.isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.08)",
+                                background: theme.isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.08)",
                                 overflow: "hidden"
                               }
                             }, h("div", {
                               style: {
                                 width: `${billing.subUsedPercent}%`,
                                 height: "100%",
-                                background: billing.subUsedPercent >= 90 ? "#ef4444" : billing.subUsedPercent >= 75 ? "#f59e0b" : theme2.isDark ? "#ffffff" : "#111827",
+                                background: billing.subUsedPercent >= 90 ? "#ef4444" : billing.subUsedPercent >= 75 ? "#f59e0b" : theme.isDark ? "#ffffff" : "#111827",
                                 borderRadius: "3px",
                                 transition: "width 0.3s ease"
                               }
@@ -13766,7 +13632,7 @@ $owner.Dispose()
                               style: {
                                 fontSize: "10px",
                                 fontFamily: "monospace",
-                                color: theme2.textMuted,
+                                color: theme.textMuted,
                                 minWidth: "28px",
                                 textAlign: "right"
                               }
@@ -13778,7 +13644,7 @@ $owner.Dispose()
                       h("div", {
                         style: {
                           paddingTop: billing.isSuper || billing.hasSubscription ? "10px" : "0",
-                          borderTop: billing.isSuper || billing.hasSubscription ? `1px dashed ${theme2.borderSubtle}` : "none",
+                          borderTop: billing.isSuper || billing.hasSubscription ? `1px dashed ${theme.borderSubtle}` : "none",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center"
@@ -13791,7 +13657,7 @@ $owner.Dispose()
                               alignItems: "center",
                               gap: "5px",
                               fontSize: "11px",
-                              color: theme2.textMuted
+                              color: theme.textMuted
                             }
                           }, [
                             h(Icon, { name: "wallet", size: 12, style: { opacity: 0.8 } }),
@@ -13799,8 +13665,8 @@ $owner.Dispose()
                             h("span", {
                               style: {
                                 fontSize: "9px",
-                                color: theme2.textMuted,
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                color: theme.textMuted,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 padding: "0 4px",
                                 borderRadius: "3px"
                               }
@@ -13810,7 +13676,7 @@ $owner.Dispose()
                             style: {
                               fontSize: billing.hasSubscription ? "15px" : "20px",
                               fontWeight: "600",
-                              color: theme2.textPrimary,
+                              color: theme.textPrimary,
                               marginTop: "3px"
                             }
                           }, "\xA5 " + formatCNY(billing.walletBalanceCNY))
@@ -13823,7 +13689,7 @@ $owner.Dispose()
                               justifyContent: "flex-end",
                               gap: "4px",
                               fontSize: "11px",
-                              color: theme2.textMuted
+                              color: theme.textMuted
                             }
                           }, [
                             h(Icon, { name: "barChart", size: 11, style: { opacity: 0.8 } }),
@@ -13833,14 +13699,14 @@ $owner.Dispose()
                             style: {
                               fontSize: "13px",
                               fontWeight: "500",
-                              color: theme2.textSecondary,
+                              color: theme.textSecondary,
                               marginTop: "3px"
                             }
                           }, "\xA5 " + formatCNY(billing.totalUsedCNY != null ? billing.totalUsedCNY : 0)),
                           billing.tokenUsedCNY != null && billing.tokenUsedCNY !== billing.totalUsedCNY ? h("div", {
                             style: {
                               fontSize: "10px",
-                              color: theme2.textMuted,
+                              color: theme.textMuted,
                               opacity: 0.8,
                               marginTop: "2px"
                             }
@@ -13851,15 +13717,15 @@ $owner.Dispose()
                     // 服务器入口切换（底部钱包区，与余额同区；仅「主站 www / 大陆」两项，默认 www）
                     h("div", {
                       style: {
-                        background: theme2.bgCardSubtle,
-                        border: `1px solid ${theme2.borderSubtle}`,
+                        background: theme.bgCardSubtle,
+                        border: `1px solid ${theme.borderSubtle}`,
                         borderRadius: "8px",
                         padding: "10px 12px",
                         marginBottom: "12px"
                       }
                     }, [
                       h("div", {
-                        style: { fontSize: "11px", color: theme2.textMuted, marginBottom: "7px" }
+                        style: { fontSize: "11px", color: theme.textMuted, marginBottom: "7px" }
                       }, "\u670D\u52A1\u5668\u5165\u53E3"),
                       h(
                         "div",
@@ -13871,10 +13737,10 @@ $owner.Dispose()
                             key,
                             style: {
                               flex: 1,
-                              background: active ? theme2.btnPrimaryBg : "transparent",
-                              border: `1px solid ${active ? theme2.btnPrimaryBg : theme2.borderSubtle}`,
+                              background: active ? theme.btnPrimaryBg : "transparent",
+                              border: `1px solid ${active ? theme.btnPrimaryBg : theme.borderSubtle}`,
                               borderRadius: "5px",
-                              color: active ? theme2.btnPrimaryText : theme2.textSecondary,
+                              color: active ? theme.btnPrimaryText : theme.textSecondary,
                               fontSize: "11px",
                               fontWeight: active ? "600" : "500",
                               padding: "5px 0",
@@ -13894,14 +13760,14 @@ $owner.Dispose()
                         })
                       ),
                       h("div", {
-                        style: { fontSize: "9px", color: theme2.textMuted, marginTop: "6px", opacity: 0.8 }
+                        style: { fontSize: "9px", color: theme.textMuted, marginTop: "6px", opacity: 0.8 }
                       }, "\u9ED8\u8BA4\u4E3B\u7AD9 www\uFF1B\u5207\u6362\u540E\u6E05\u5355\u3001\u6A21\u578B\u4E0E\u7F51\u5173\u8BF7\u6C42\u7EDF\u4E00\u8D70\u6240\u9009\u5165\u53E3")
                     ]),
                     // API 密钥管理卡片
                     h("div", {
                       style: {
-                        background: theme2.bgCardSubtle,
-                        border: `1px solid ${theme2.borderSubtle}`,
+                        background: theme.bgCardSubtle,
+                        border: `1px solid ${theme.borderSubtle}`,
                         borderRadius: "8px",
                         padding: "12px",
                         marginBottom: "12px"
@@ -13917,7 +13783,7 @@ $owner.Dispose()
                       }, [
                         h("div", { style: { display: "flex", alignItems: "center", gap: "6px" } }, [
                           h(Icon, { name: "keyIcon", size: 13, style: { opacity: 0.7 } }),
-                          h("span", { style: { fontSize: "11px", color: theme2.textMuted } }, "API \u5BC6\u94A5")
+                          h("span", { style: { fontSize: "11px", color: theme.textMuted } }, "API \u5BC6\u94A5")
                         ]),
                         !showKeyInput && h("div", { style: { display: "flex", gap: "8px" } }, [
                           h("button", {
@@ -13925,7 +13791,7 @@ $owner.Dispose()
                             style: {
                               background: "transparent",
                               border: "none",
-                              color: theme2.textSecondary,
+                              color: theme.textSecondary,
                               cursor: "pointer",
                               fontSize: "11px",
                               padding: 0
@@ -13937,7 +13803,7 @@ $owner.Dispose()
                             style: {
                               background: "transparent",
                               border: "none",
-                              color: theme2.textPrimary,
+                              color: theme.textPrimary,
                               cursor: "pointer",
                               fontSize: "11px",
                               fontWeight: "600",
@@ -13952,8 +13818,8 @@ $owner.Dispose()
                           marginTop: "6px",
                           fontFamily: "monospace",
                           fontSize: "11px",
-                          color: theme2.textSecondary,
-                          background: theme2.popoverCodeBg,
+                          color: theme.textSecondary,
+                          background: theme.popoverCodeBg,
                           padding: "6px 8px",
                           borderRadius: "4px",
                           overflow: "hidden",
@@ -13964,9 +13830,9 @@ $owner.Dispose()
                         !currentKey && h("div", {
                           style: {
                             fontSize: "11px",
-                            color: theme2.isDark ? "#38bdf8" : "#0284c7",
-                            background: theme2.isDark ? "rgba(56, 189, 248, 0.1)" : "rgba(2, 132, 199, 0.08)",
-                            border: `1px solid ${theme2.isDark ? "rgba(56, 189, 248, 0.2)" : "rgba(2, 132, 199, 0.2)"}`,
+                            color: theme.isDark ? "#38bdf8" : "#0284c7",
+                            background: theme.isDark ? "rgba(56, 189, 248, 0.1)" : "rgba(2, 132, 199, 0.08)",
+                            border: `1px solid ${theme.isDark ? "rgba(56, 189, 248, 0.2)" : "rgba(2, 132, 199, 0.2)"}`,
                             padding: "6px 8px",
                             borderRadius: "4px",
                             marginBottom: "8px",
@@ -13981,11 +13847,11 @@ $owner.Dispose()
                           style: {
                             width: "100%",
                             boxSizing: "border-box",
-                            background: theme2.popoverInputBg,
-                            border: `1px solid ${theme2.borderStrong}`,
+                            background: theme.popoverInputBg,
+                            border: `1px solid ${theme.borderStrong}`,
                             borderRadius: "6px",
                             padding: "8px 10px",
-                            color: theme2.textPrimary,
+                            color: theme.textPrimary,
                             fontSize: "11px",
                             fontFamily: "monospace",
                             outline: "none",
@@ -13997,9 +13863,9 @@ $owner.Dispose()
                             type: "button",
                             style: {
                               background: "transparent",
-                              border: `1px solid ${theme2.borderSubtle}`,
+                              border: `1px solid ${theme.borderSubtle}`,
                               borderRadius: "4px",
-                              color: theme2.textMuted,
+                              color: theme.textMuted,
                               fontSize: "11px",
                               padding: "4px 8px",
                               cursor: "pointer"
@@ -14010,9 +13876,9 @@ $owner.Dispose()
                             type: "button",
                             style: {
                               background: "transparent",
-                              border: `1px solid ${theme2.borderSubtle}`,
+                              border: `1px solid ${theme.borderSubtle}`,
                               borderRadius: "4px",
-                              color: theme2.textMuted,
+                              color: theme.textMuted,
                               fontSize: "11px",
                               padding: "4px 8px",
                               cursor: "pointer"
@@ -14029,10 +13895,10 @@ $owner.Dispose()
                           h("button", {
                             type: "button",
                             style: {
-                              background: theme2.btnPrimaryBg,
+                              background: theme.btnPrimaryBg,
                               border: "none",
                               borderRadius: "4px",
-                              color: theme2.btnPrimaryText,
+                              color: theme.btnPrimaryText,
                               fontWeight: "600",
                               fontSize: "11px",
                               padding: "4px 10px",
@@ -14094,7 +13960,7 @@ $owner.Dispose()
                         style: {
                           background: "transparent",
                           border: "none",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           cursor: "pointer",
                           display: "flex",
                           alignItems: "center",
@@ -14118,7 +13984,7 @@ $owner.Dispose()
                         style: {
                           background: "transparent",
                           border: "none",
-                          color: theme2.textPrimary,
+                          color: theme.textPrimary,
                           cursor: "pointer",
                           display: "flex",
                           alignItems: "center",
@@ -14195,7 +14061,7 @@ $owner.Dispose()
                   }
                 };
                 function CanvasOnboardingTutorial({ isOpen, onClose }) {
-                  const theme2 = useTheme();
+                  const theme = useTheme();
                   const [step, setStep] = React.useState(0);
                   const [dontShowAgain, setDontShowAgain] = React.useState(false);
                   const [targetRect, setTargetRect] = React.useState(null);
@@ -14374,8 +14240,8 @@ $owner.Dispose()
                         ...getCardStyle(),
                         width: "480px",
                         maxWidth: "92vw",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.popoverBorder}`,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.popoverBorder}`,
                         borderRadius: "12px",
                         boxShadow: "0 20px 45px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08)",
                         zIndex: 1e4,
@@ -14389,7 +14255,7 @@ $owner.Dispose()
                       h("div", {
                         style: {
                           padding: "12px 18px",
-                          borderBottom: `1px solid ${theme2.chipNormalBorder}`,
+                          borderBottom: `1px solid ${theme.chipNormalBorder}`,
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between"
@@ -14402,12 +14268,12 @@ $owner.Dispose()
                               fontWeight: 700,
                               padding: "2px 8px",
                               borderRadius: "4px",
-                              backgroundColor: theme2.isDark ? "rgba(34, 197, 94, 0.15)" : "rgba(34, 197, 94, 0.1)",
+                              backgroundColor: theme.isDark ? "rgba(34, 197, 94, 0.15)" : "rgba(34, 197, 94, 0.1)",
                               color: "#22c55e",
                               border: "1px solid rgba(34, 197, 94, 0.3)"
                             }
                           }, current.badge),
-                          h("span", { style: { fontSize: "12px", color: theme2.textMuted, fontWeight: 500 } }, current.tag)
+                          h("span", { style: { fontSize: "12px", color: theme.textMuted, fontWeight: 500 } }, current.tag)
                         ]),
                         h("button", {
                           type: "button",
@@ -14416,7 +14282,7 @@ $owner.Dispose()
                             background: "none",
                             border: "none",
                             fontSize: "12px",
-                            color: theme2.textMuted,
+                            color: theme.textMuted,
                             cursor: "pointer",
                             padding: "4px 6px",
                             borderRadius: "4px"
@@ -14426,18 +14292,18 @@ $owner.Dispose()
                       h("div", {
                         style: { padding: "18px 20px 14px", display: "flex", flexDirection: "column", gap: "10px" }
                       }, [
-                        h("h3", { style: { margin: 0, fontSize: "15px", fontWeight: 600, color: theme2.textPrimary } }, current.title),
-                        h("p", { style: { margin: 0, fontSize: "12px", lineHeight: "1.6", color: theme2.textSecondary } }, current.desc),
+                        h("h3", { style: { margin: 0, fontSize: "15px", fontWeight: 600, color: theme.textPrimary } }, current.title),
+                        h("p", { style: { margin: 0, fontSize: "12px", lineHeight: "1.6", color: theme.textSecondary } }, current.desc),
                         h("div", {
                           style: {
                             display: "flex",
                             flexDirection: "column",
                             gap: "6px",
                             marginTop: "4px",
-                            backgroundColor: theme2.isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+                            backgroundColor: theme.isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
                             padding: "10px 12px",
                             borderRadius: "6px",
-                            border: `1px solid ${theme2.chipNormalBorder}`
+                            border: `1px solid ${theme.chipNormalBorder}`
                           }
                         }, current.tips.map((tip, i) => h("div", {
                           key: i,
@@ -14449,26 +14315,26 @@ $owner.Dispose()
                               fontFamily: "ui-monospace, monospace",
                               padding: "2px 6px",
                               borderRadius: "4px",
-                              backgroundColor: theme2.isDark ? "#27272a" : "#f4f4f5",
-                              border: `1px solid ${theme2.chipNormalBorder}`,
-                              color: theme2.textPrimary
+                              backgroundColor: theme.isDark ? "#27272a" : "#f4f4f5",
+                              border: `1px solid ${theme.chipNormalBorder}`,
+                              color: theme.textPrimary
                             }
                           }, tip.key),
-                          h("span", { style: { fontSize: "11.5px", color: theme2.textSecondary } }, tip.text)
+                          h("span", { style: { fontSize: "11.5px", color: theme.textSecondary } }, tip.text)
                         ])))
                       ]),
                       h("div", {
                         style: {
                           padding: "12px 18px",
-                          borderTop: `1px solid ${theme2.chipNormalBorder}`,
-                          backgroundColor: theme2.isDark ? "rgba(255,255,255,0.015)" : "rgba(0,0,0,0.01)",
+                          borderTop: `1px solid ${theme.chipNormalBorder}`,
+                          backgroundColor: theme.isDark ? "rgba(255,255,255,0.015)" : "rgba(0,0,0,0.01)",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between"
                         }
                       }, [
                         h("label", {
-                          style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: theme2.textMuted, cursor: "pointer" }
+                          style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: theme.textMuted, cursor: "pointer" }
                         }, [
                           h("input", {
                             type: "checkbox",
@@ -14486,9 +14352,9 @@ $owner.Dispose()
                               padding: "5px 12px",
                               fontSize: "12px",
                               borderRadius: "5px",
-                              border: `1px solid ${theme2.chipNormalBorder}`,
+                              border: `1px solid ${theme.chipNormalBorder}`,
                               backgroundColor: "transparent",
-                              color: theme2.textPrimary,
+                              color: theme.textPrimary,
                               cursor: "pointer"
                             }
                           }, "\u4E0A\u4E00\u6B65"),
@@ -14501,8 +14367,8 @@ $owner.Dispose()
                               fontWeight: 500,
                               borderRadius: "5px",
                               border: "none",
-                              backgroundColor: theme2.btnPrimaryBg,
-                              color: theme2.btnPrimaryText,
+                              backgroundColor: theme.btnPrimaryBg,
+                              color: theme.btnPrimaryText,
                               cursor: "pointer"
                             }
                           }, isLast ? "\u5F00\u59CB\u521B\u4F5C" : "\u4E0B\u4E00\u6B65")
@@ -14512,7 +14378,7 @@ $owner.Dispose()
                   ]);
                 }
                 function CanvasShortcutsPanel({ isOpen, onClose }) {
-                  const theme2 = useTheme();
+                  const theme = useTheme();
                   React.useEffect(() => {
                     if (!isOpen) return;
                     const onKeyDown = (e) => {
@@ -14614,8 +14480,8 @@ $owner.Dispose()
                     h("div", {
                       onClick: (e) => e.stopPropagation(),
                       style: {
-                        backgroundColor: theme2.bgCard,
-                        border: `1px solid ${theme2.borderSubtle}`,
+                        backgroundColor: theme.bgCard,
+                        border: `1px solid ${theme.borderSubtle}`,
                         borderRadius: "14px",
                         boxShadow: "0 24px 60px rgba(0, 0, 0, 0.4)",
                         padding: "22px 26px",
@@ -14626,11 +14492,11 @@ $owner.Dispose()
                       }
                     }, [
                       h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" } }, [
-                        h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme2.textPrimary } }, "\u753B\u5E03\u5FEB\u6377\u952E"),
+                        h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme.textPrimary } }, "\u753B\u5E03\u5FEB\u6377\u952E"),
                         h("button", {
                           type: "button",
                           onClick: onClose,
-                          style: { background: "none", border: "none", color: theme2.textMuted, fontSize: "18px", cursor: "pointer", lineHeight: 1, padding: "0 4px" }
+                          style: { background: "none", border: "none", color: theme.textMuted, fontSize: "18px", cursor: "pointer", lineHeight: 1, padding: "0 4px" }
                         }, "\xD7")
                       ]),
                       h("div", {
@@ -14649,21 +14515,21 @@ $owner.Dispose()
                               style: {
                                 fontSize: "11px",
                                 fontFamily: "monospace",
-                                color: theme2.textPrimary,
-                                backgroundColor: theme2.isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
+                                color: theme.textPrimary,
+                                backgroundColor: theme.isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
                                 borderRadius: "4px",
                                 padding: "2px 6px",
                                 alignSelf: "flex-start"
                               }
                             }, k),
-                            h("div", { style: { fontSize: "11px", color: theme2.textSecondary } }, v)
+                            h("div", { style: { fontSize: "11px", color: theme.textSecondary } }, v)
                           ]))
                         )
                       ])))
                     ])
                   ]);
                 }
-                function CanvasMiniMapPanel({ theme: theme2, project, viewport, tick, onViewportChange, onToggle }) {
+                function CanvasMiniMapPanel({ theme, project, viewport, tick, onViewportChange, onToggle }) {
                   const defaults = CanvasMiniMapUtils.MINIMAP_DEFAULTS;
                   const containerRef = React.useRef(null);
                   const nodes = React.useMemo(() => CanvasNodeUtils.listNodes(project), [tick]);
@@ -14710,8 +14576,8 @@ $owner.Dispose()
                       height: `${defaults.height}px`,
                       borderRadius: "8px",
                       overflow: "hidden",
-                      backgroundColor: theme2.isDark ? "rgba(18,18,21,0.92)" : "rgba(245,245,247,0.94)",
-                      border: `1px solid ${theme2.popoverBorder}`,
+                      backgroundColor: theme.isDark ? "rgba(18,18,21,0.92)" : "rgba(245,245,247,0.94)",
+                      border: `1px solid ${theme.popoverBorder}`,
                       boxShadow: "0 6px 18px rgba(0,0,0,0.2)",
                       cursor: "crosshair"
                     }
@@ -14737,8 +14603,8 @@ $owner.Dispose()
                         top: `${viewportRect.y}px`,
                         width: `${viewportRect.width}px`,
                         height: `${viewportRect.height}px`,
-                        border: `1.5px solid ${theme2.isDark ? "#e5e7eb" : "#111827"}`,
-                        backgroundColor: theme2.isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
+                        border: `1.5px solid ${theme.isDark ? "#e5e7eb" : "#111827"}`,
+                        backgroundColor: theme.isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
                         pointerEvents: "none",
                         boxSizing: "border-box"
                       }
@@ -14758,7 +14624,7 @@ $owner.Dispose()
                         padding: "0 5px",
                         background: "none",
                         border: "none",
-                        color: theme2.textMuted,
+                        color: theme.textMuted,
                         cursor: "pointer",
                         fontSize: "12px",
                         lineHeight: "16px"
@@ -14768,7 +14634,7 @@ $owner.Dispose()
                 }
                 function LegacyCanvasWorkspace({ theme: propTheme, isVip, isSvip, isSuper, onOpenTutorial }) {
                   const hookTheme = useTheme();
-                  const theme2 = propTheme || hookTheme;
+                  const theme = propTheme || hookTheme;
                   const initialProject = React.useMemo(() => {
                     const mem = typeof window !== "undefined" ? window.__WINETOKEN_CANVAS_MEMORY_STORE__ : null;
                     if (mem && mem.characters && mem.panels && mem.characters.length > 0) {
@@ -16912,8 +16778,8 @@ ${script}` }
                       height: "100%",
                       overflow: "hidden",
                       position: "relative",
-                      backgroundColor: theme2.isDark ? "#0b0f17" : "#f8fafc",
-                      backgroundImage: theme2.isDark ? "radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px)" : "radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px)",
+                      backgroundColor: theme.isDark ? "#0b0f17" : "#f8fafc",
+                      backgroundImage: theme.isDark ? "radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px)" : "radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px)",
                       backgroundSize: "24px 24px",
                       userSelect: "none",
                       cursor: activeTool === "grab" ? "grab" : "default"
@@ -16954,9 +16820,9 @@ ${script}` }
                         zIndex: 300,
                         padding: "6px 14px",
                         borderRadius: "8px",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.borderSubtle}`,
-                        color: theme2.textPrimary,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.borderSubtle}`,
+                        color: theme.textPrimary,
                         fontSize: "12px",
                         boxShadow: "0 8px 24px rgba(0, 0, 0, 0.3)",
                         pointerEvents: "none"
@@ -16975,15 +16841,15 @@ ${script}` }
                         minWidth: "132px",
                         padding: "6px",
                         borderRadius: "10px",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.borderSubtle}`,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.borderSubtle}`,
                         boxShadow: "0 12px 30px rgba(0, 0, 0, 0.35)",
                         display: "flex",
                         flexDirection: "column",
                         gap: "2px"
                       }
                     }, [
-                      h("div", { style: { fontSize: "10.5px", color: theme2.textMuted, padding: "4px 8px 6px" } }, "\u65B0\u5EFA\u8282\u70B9"),
+                      h("div", { style: { fontSize: "10.5px", color: theme.textMuted, padding: "4px 8px 6px" } }, "\u65B0\u5EFA\u8282\u70B9"),
                       [
                         { type: "panel", label: "\u5206\u955C\u5361" },
                         { type: "character", label: "\u89D2\u8272\u5361" },
@@ -17000,7 +16866,7 @@ ${script}` }
                         style: {
                           background: "none",
                           border: "none",
-                          color: theme2.textPrimary,
+                          color: theme.textPrimary,
                           fontSize: "12px",
                           textAlign: "left",
                           padding: "6px 8px",
@@ -17008,7 +16874,7 @@ ${script}` }
                           cursor: "pointer"
                         },
                         onMouseEnter: (e) => {
-                          e.currentTarget.style.backgroundColor = theme2.isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
+                          e.currentTarget.style.backgroundColor = theme.isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
                         },
                         onMouseLeave: (e) => {
                           e.currentTarget.style.backgroundColor = "transparent";
@@ -17027,8 +16893,8 @@ ${script}` }
                         width: "440px",
                         maxWidth: "80%",
                         borderRadius: "12px",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.borderSubtle}`,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.borderSubtle}`,
                         boxShadow: "0 16px 40px rgba(0, 0, 0, 0.35)",
                         overflow: "hidden"
                       }
@@ -17051,12 +16917,12 @@ ${script}` }
                           background: "transparent",
                           border: "none",
                           outline: "none",
-                          color: theme2.textPrimary,
+                          color: theme.textPrimary,
                           fontSize: "13px"
                         }
                       }),
                       searchResults.length ? h("div", {
-                        style: { maxHeight: "280px", overflowY: "auto", borderTop: `1px solid ${theme2.borderSubtle}` }
+                        style: { maxHeight: "280px", overflowY: "auto", borderTop: `1px solid ${theme.borderSubtle}` }
                       }, searchResults.map((r, i) => h("div", {
                         key: `${r.kind}_${r.id}`,
                         onClick: () => applySearchResult(r),
@@ -17066,18 +16932,18 @@ ${script}` }
                           display: "flex",
                           flexDirection: "column",
                           gap: "2px",
-                          backgroundColor: i === 0 ? theme2.isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)" : "transparent"
+                          backgroundColor: i === 0 ? theme.isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)" : "transparent"
                         },
                         onMouseEnter: (e) => {
-                          e.currentTarget.style.backgroundColor = theme2.isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)";
+                          e.currentTarget.style.backgroundColor = theme.isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)";
                         },
                         onMouseLeave: (e) => {
-                          e.currentTarget.style.backgroundColor = i === 0 ? theme2.isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)" : "transparent";
+                          e.currentTarget.style.backgroundColor = i === 0 ? theme.isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)" : "transparent";
                         }
                       }, [
-                        h("div", { style: { fontSize: "12px", color: theme2.textPrimary } }, r.label),
-                        r.snippet ? h("div", { style: { fontSize: "11px", color: theme2.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, r.snippet) : null
-                      ]))) : searchQuery.trim() ? h("div", { style: { padding: "10px 14px", fontSize: "11.5px", color: theme2.textMuted, borderTop: `1px solid ${theme2.borderSubtle}` } }, "\u6CA1\u6709\u5339\u914D\u7684\u8282\u70B9") : null
+                        h("div", { style: { fontSize: "12px", color: theme.textPrimary } }, r.label),
+                        r.snippet ? h("div", { style: { fontSize: "11px", color: theme.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, r.snippet) : null
+                      ]))) : searchQuery.trim() ? h("div", { style: { padding: "10px 14px", fontSize: "11.5px", color: theme.textMuted, borderTop: `1px solid ${theme.borderSubtle}` } }, "\u6CA1\u6709\u5339\u914D\u7684\u8282\u70B9") : null
                     ]) : null,
                     // 0.8 AI 剧本拆镜对话框 (CANVAS-M4 客户端部分)
                     aiSplitOpen ? h("div", {
@@ -17105,8 +16971,8 @@ ${script}` }
                         style: {
                           width: "560px",
                           maxWidth: "92%",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "14px",
                           boxShadow: "0 24px 60px rgba(0, 0, 0, 0.45)",
                           padding: "20px 22px",
@@ -17115,8 +16981,8 @@ ${script}` }
                           gap: "12px"
                         }
                       }, [
-                        h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme2.textPrimary } }, "AI \u5267\u672C\u62C6\u955C \xB7 \u81EA\u52A8\u94FA\u56FE"),
-                        h("div", { style: { fontSize: "11.5px", color: theme2.textSecondary, lineHeight: 1.6 } }, "\u7C98\u8D34\u5267\u672C\u6587\u672C\uFF0CAI \u81EA\u52A8\u62C6\u89E3\u4E3A\u5206\u955C\u5361\u9635\u5217\u94FA\u4E0A\u753B\u5E03\u3002\u8C03\u7528\u4E00\u6B21\u5BF9\u8BDD\u6A21\u578B\uFF08\u6D88\u8017\u5C11\u91CF\u989D\u5EA6\uFF09\uFF1B\u51FA\u56FE\u4ECD\u9700\u9010\u955C\u624B\u52A8\u89E6\u53D1\u6216\u9009\u4E2D\u540E Ctrl+Enter\u3002"),
+                        h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme.textPrimary } }, "AI \u5267\u672C\u62C6\u955C \xB7 \u81EA\u52A8\u94FA\u56FE"),
+                        h("div", { style: { fontSize: "11.5px", color: theme.textSecondary, lineHeight: 1.6 } }, "\u7C98\u8D34\u5267\u672C\u6587\u672C\uFF0CAI \u81EA\u52A8\u62C6\u89E3\u4E3A\u5206\u955C\u5361\u9635\u5217\u94FA\u4E0A\u753B\u5E03\u3002\u8C03\u7528\u4E00\u6B21\u5BF9\u8BDD\u6A21\u578B\uFF08\u6D88\u8017\u5C11\u91CF\u989D\u5EA6\uFF09\uFF1B\u51FA\u56FE\u4ECD\u9700\u9010\u955C\u624B\u52A8\u89E6\u53D1\u6216\u9009\u4E2D\u540E Ctrl+Enter\u3002"),
                         h("textarea", {
                           value: aiSplitText,
                           onChange: (e) => setAiSplitText(e.target.value),
@@ -17124,10 +16990,10 @@ ${script}` }
                           rows: 10,
                           style: {
                             resize: "vertical",
-                            border: `1px solid ${theme2.borderSubtle}`,
+                            border: `1px solid ${theme.borderSubtle}`,
                             borderRadius: "8px",
-                            background: theme2.isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
-                            color: theme2.textPrimary,
+                            background: theme.isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+                            color: theme.textPrimary,
                             fontSize: "12.5px",
                             padding: "10px 12px",
                             outline: "none",
@@ -17136,7 +17002,7 @@ ${script}` }
                           }
                         }),
                         h("div", { style: { display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" } }, [
-                          h("label", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: theme2.textSecondary, whiteSpace: "nowrap" } }, [
+                          h("label", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: theme.textSecondary, whiteSpace: "nowrap" } }, [
                             "\u76EE\u6807\u5206\u955C\u6570 (2~12)",
                             h("input", {
                               type: "number",
@@ -17147,15 +17013,15 @@ ${script}` }
                               style: {
                                 width: "60px",
                                 padding: "4px 8px",
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 borderRadius: "6px",
                                 background: "transparent",
-                                color: theme2.textPrimary,
+                                color: theme.textPrimary,
                                 outline: "none"
                               }
                             })
                           ]),
-                          h("label", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: theme2.textSecondary, whiteSpace: "nowrap", flex: 1, minWidth: "220px" } }, [
+                          h("label", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: theme.textSecondary, whiteSpace: "nowrap", flex: 1, minWidth: "220px" } }, [
                             "\u62C6\u89E3\u6A21\u578B",
                             h("select", {
                               value: (() => {
@@ -17177,10 +17043,10 @@ ${script}` }
                                 flex: 1,
                                 minWidth: "120px",
                                 padding: "5px 8px",
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 borderRadius: "6px",
-                                background: theme2.bgInput || "transparent",
-                                color: theme2.textPrimary,
+                                background: theme.bgInput || "transparent",
+                                color: theme.textPrimary,
                                 fontSize: "12px",
                                 outline: "none",
                                 cursor: "pointer"
@@ -17195,7 +17061,7 @@ ${script}` }
                                 value: m.id,
                                 // 厂商与模型介绍随服务端 manifest 下发；悬停即可见，避免只显示裸 id
                                 title: [m.provider, m.desc].filter(Boolean).join(" \xB7 "),
-                                style: { background: theme2.bgSidebar, color: theme2.textPrimary }
+                                style: { background: theme.bgSidebar, color: theme.textPrimary }
                               }, m.name || m.id));
                             })())
                           ]),
@@ -17207,7 +17073,7 @@ ${script}` }
                               padding: "8px 18px",
                               borderRadius: "8px",
                               border: "none",
-                              backgroundColor: aiSplitBusy ? theme2.borderSubtle : "#06b6d4",
+                              backgroundColor: aiSplitBusy ? theme.borderSubtle : "#06b6d4",
                               color: "#ffffff",
                               fontSize: "12.5px",
                               fontWeight: 600,
@@ -17232,8 +17098,8 @@ ${script}` }
                         gap: "8px",
                         padding: "6px 12px",
                         borderRadius: "8px",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.popoverBorder}`,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.popoverBorder}`,
                         boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
                         maxWidth: "calc(100% - 40px)",
                         overflowX: "auto",
@@ -17247,9 +17113,9 @@ ${script}` }
                         style: {
                           padding: "5px 10px",
                           borderRadius: "5px",
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          border: `1px solid ${theme.borderSubtle}`,
                           backgroundColor: "transparent",
-                          color: theme2.textPrimary,
+                          color: theme.textPrimary,
                           fontSize: "12px",
                           fontWeight: 500,
                           cursor: "pointer",
@@ -17266,9 +17132,9 @@ ${script}` }
                         style: {
                           padding: "5px 10px",
                           borderRadius: "5px",
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          border: `1px solid ${theme.borderSubtle}`,
                           backgroundColor: "transparent",
-                          color: theme2.textPrimary,
+                          color: theme.textPrimary,
                           fontSize: "12px",
                           fontWeight: 500,
                           cursor: "pointer",
@@ -17286,9 +17152,9 @@ ${script}` }
                         style: {
                           padding: "5px 8px",
                           borderRadius: "5px",
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          border: `1px solid ${theme.borderSubtle}`,
                           backgroundColor: "transparent",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           fontSize: "12px",
                           cursor: "pointer",
                           display: "flex",
@@ -17305,9 +17171,9 @@ ${script}` }
                         style: {
                           padding: "5px 8px",
                           borderRadius: "5px",
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          border: `1px solid ${theme.borderSubtle}`,
                           backgroundColor: "transparent",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           fontSize: "12px",
                           cursor: "pointer",
                           display: "flex",
@@ -17317,16 +17183,16 @@ ${script}` }
                           whiteSpace: "nowrap"
                         }
                       }, [h(Icon, { name: "refresh", size: 12 }), h("span", {}, "\u91CD\u505A")]),
-                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme2.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
+                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
                       h("button", {
                         type: "button",
                         onClick: handleLoad4KomaTemplate,
                         style: {
                           padding: "5px 10px",
                           borderRadius: "5px",
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          border: `1px solid ${theme.borderSubtle}`,
                           backgroundColor: "transparent",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           fontSize: "12px",
                           cursor: "pointer",
                           display: "flex",
@@ -17336,7 +17202,7 @@ ${script}` }
                           whiteSpace: "nowrap"
                         }
                       }, [h(Icon, { name: "canvas", size: 13 }), h("span", {}, "\u56DB\u683C\u6A21\u7248")]),
-                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme2.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
+                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
                       // 对标 infinite-canvas: 多工程选择器 + 新建/重命名/删除/恢复/导入/导出
                       canvasProjectStore2 ? h(
                         "select",
@@ -17348,55 +17214,55 @@ ${script}` }
                             padding: "4px 8px",
                             borderRadius: "5px",
                             maxWidth: "150px",
-                            border: `1px solid ${theme2.borderSubtle}`,
-                            backgroundColor: theme2.bgInput,
-                            color: theme2.textPrimary,
+                            border: `1px solid ${theme.borderSubtle}`,
+                            backgroundColor: theme.bgInput,
+                            color: theme.textPrimary,
                             fontSize: "11.5px",
                             cursor: "pointer",
                             flexShrink: 0
                           }
                         },
-                        projectList.length ? projectList.map((p) => h("option", { key: p.id, value: p.id, style: { background: theme2.bgSidebar, color: theme2.textPrimary } }, p.name)) : [h("option", { key: "_none", value: "" }, "\u9ED8\u8BA4\u5DE5\u7A0B")]
+                        projectList.length ? projectList.map((p) => h("option", { key: p.id, value: p.id, style: { background: theme.bgSidebar, color: theme.textPrimary } }, p.name)) : [h("option", { key: "_none", value: "" }, "\u9ED8\u8BA4\u5DE5\u7A0B")]
                       ) : null,
                       canvasProjectStore2 ? h("button", {
                         type: "button",
                         onClick: handleCreateProject,
                         title: "\u65B0\u5EFA\u7A7A\u767D\u5DE5\u7A0B",
-                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
+                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
                       }, "\u65B0\u5EFA") : null,
                       canvasProjectStore2 ? h("button", {
                         type: "button",
                         onClick: handleRenameProject,
                         title: "\u91CD\u547D\u540D\u5F53\u524D\u5DE5\u7A0B",
-                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
+                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
                       }, "\u91CD\u547D\u540D") : null,
                       canvasProjectStore2 ? h("button", {
                         type: "button",
                         onClick: handleDeleteProject,
                         title: "\u628A\u5F53\u524D\u5DE5\u7A0B\u79FB\u5165\u56DE\u6536\u7AD9",
-                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
+                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
                       }, "\u56DE\u6536\u7AD9") : null,
                       canvasProjectStore2 ? h("button", {
                         type: "button",
                         onClick: handleRestoreProject,
                         title: "\u4ECE\u56DE\u6536\u7AD9\u6062\u590D\u5DE5\u7A0B",
-                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
+                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
                       }, "\u6062\u590D") : null,
                       canvasProjectStore2 ? h("button", {
                         type: "button",
                         onClick: handleExportProject,
                         title: "\u5BFC\u51FA\u5DE5\u7A0B\u4E3A .wtcanvas.json",
-                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
+                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
                       }, "\u5BFC\u51FA\u5DE5\u7A0B") : null,
                       canvasProjectStore2 ? h("label", {
                         title: "\u5BFC\u5165\u5DE5\u7A0B\u6587\u4EF6 (.wtcanvas.json)",
-                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
+                        style: { padding: "4px 8px", borderRadius: "5px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }
                       }, [
                         "\u5BFC\u5165\u5DE5\u7A0B",
                         h("input", { type: "file", accept: ".json,.wtcanvas.json", onChange: handleImportProject, style: { display: "none" } })
                       ]) : null,
-                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme2.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
-                      // 漫剧画布自主生图模型选择器 (同步 Manifest 动态矩阵与实时生效会员价格)
+                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
+                      // 漫剧画布自主生图模型选择器 (同步 Manifest 动态矩阵)
                       h("div", {
                         style: {
                           display: "flex",
@@ -17404,22 +17270,22 @@ ${script}` }
                           gap: "6px",
                           padding: "3px 10px",
                           borderRadius: "6px",
-                          backgroundColor: theme2.bgInput,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgInput,
+                          border: `1px solid ${theme.borderSubtle}`,
                           maxWidth: "300px",
                           flexShrink: 0
                         }
                       }, [
                         h(Icon, { name: "palette", size: 12, style: { opacity: 0.7, flexShrink: 0 } }),
-                        h("span", { style: { fontSize: "11px", color: theme2.textMuted, whiteSpace: "nowrap", flexShrink: 0 } }, "\u6A21\u578B:"),
+                        h("span", { style: { fontSize: "11px", color: theme.textMuted, whiteSpace: "nowrap", flexShrink: 0 } }, "\u6A21\u578B:"),
                         h("select", {
                           value: canvasModel,
                           onChange: (e) => setCanvasModel(e.target.value),
-                          title: "\u9009\u62E9\u6F2B\u5267\u5206\u955C\u751F\u6210\u6A21\u578B\u4E0E\u751F\u6548\u8D39\u7387",
+                          title: "\u9009\u62E9\u6F2B\u5267\u5206\u955C\u751F\u6210\u6A21\u578B",
                           style: {
                             background: "transparent",
                             border: "none",
-                            color: theme2.textPrimary,
+                            color: theme.textPrimary,
                             fontSize: "11.5px",
                             fontWeight: 500,
                             outline: "none",
@@ -17429,27 +17295,12 @@ ${script}` }
                             paddingRight: "6px"
                           }
                         }, availableImageModels.map((m) => {
-                          const isFree = m.price === 0 || m.tag && m.tag.includes("\u9650\u514D");
-                          let priceText = "";
-                          if (isFree) {
-                            priceText = "\u9650\u514D \xA50.00";
-                          } else if (isSvip && m.vipPrice != null) {
-                            priceText = `${isSuper ? "SUPER" : "SVIP"} \xA5${formatCNY(m.vipPrice)}/\u5F20`;
-                          } else if (isVip) {
-                            const vipP = m.price != null ? Number((m.price * 0.95).toFixed(2)) : m.vipPrice != null ? m.vipPrice : null;
-                            priceText = vipP != null ? `VIP \xA5${formatCNY(vipP)}/\u5F20` : m.vipPriceText || "";
-                          } else if (m.price != null) {
-                            priceText = `\xA5${formatCNY(m.price)}/\u5F20`;
-                          } else {
-                            priceText = m.priceText || "";
-                          }
                           const tagPart = m.tag ? ` [${m.tag}]` : "";
-                          const pricePart = priceText ? ` \u2014 ${priceText}` : "";
-                          const fullLabel = `${m.name}${tagPart}${pricePart}`;
+                          const fullLabel = `${m.name}${tagPart}`;
                           return h("option", {
                             key: m.id,
                             value: m.id,
-                            style: { background: theme2.bgSidebar, color: theme2.textPrimary }
+                            style: { background: theme.bgSidebar, color: theme.textPrimary }
                           }, fullLabel);
                         }))
                       ]),
@@ -17460,8 +17311,8 @@ ${script}` }
                           padding: "5px 12px",
                           borderRadius: "5px",
                           border: "none",
-                          backgroundColor: theme2.btnPrimaryBg,
-                          color: theme2.btnPrimaryText,
+                          backgroundColor: theme.btnPrimaryBg,
+                          color: theme.btnPrimaryText,
                           fontSize: "12px",
                           fontWeight: 500,
                           cursor: "pointer",
@@ -17483,9 +17334,9 @@ ${script}` }
                         maxWidth: "420px",
                         padding: "8px 12px",
                         borderRadius: "8px",
-                        backgroundColor: theme2.isDark ? "rgba(120, 30, 30, 0.92)" : "rgba(255, 235, 235, 0.96)",
-                        border: `1px solid ${theme2.isDark ? "rgba(248,113,113,0.5)" : "rgba(220,38,38,0.35)"}`,
-                        color: theme2.isDark ? "#fecaca" : "#991b1b",
+                        backgroundColor: theme.isDark ? "rgba(120, 30, 30, 0.92)" : "rgba(255, 235, 235, 0.96)",
+                        border: `1px solid ${theme.isDark ? "rgba(248,113,113,0.5)" : "rgba(220,38,38,0.35)"}`,
+                        color: theme.isDark ? "#fecaca" : "#991b1b",
                         fontSize: "11.5px",
                         lineHeight: 1.5
                       }
@@ -17522,16 +17373,16 @@ ${script}` }
                           maxHeight: "70vh",
                           display: "flex",
                           flexDirection: "column",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "12px",
                           boxShadow: "0 24px 60px rgba(0,0,0,0.4)",
                           overflow: "hidden"
                         }
                       }, [
-                        h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: `1px solid ${theme2.borderSubtle}` } }, [
-                          h("div", { style: { fontSize: "14px", fontWeight: 700, color: theme2.textPrimary } }, "\u63D0\u793A\u8BCD\u5E93"),
-                          h("button", { type: "button", onClick: () => setPromptLibOpen(false), style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "18px" } }, "\xD7")
+                        h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: `1px solid ${theme.borderSubtle}` } }, [
+                          h("div", { style: { fontSize: "14px", fontWeight: 700, color: theme.textPrimary } }, "\u63D0\u793A\u8BCD\u5E93"),
+                          h("button", { type: "button", onClick: () => setPromptLibOpen(false), style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "18px" } }, "\xD7")
                         ]),
                         h("div", { style: { display: "flex", gap: "6px", padding: "10px 18px", flexWrap: "wrap" } }, [
                           h("input", {
@@ -17539,35 +17390,35 @@ ${script}` }
                             value: promptLibQuery,
                             onChange: (e) => setPromptLibQuery(e.target.value),
                             placeholder: "\u641C\u7D22\u63D0\u793A\u8BCD / \u6807\u7B7E\u2026",
-                            style: { flex: 1, minWidth: "180px", padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: theme2.bgInput, color: theme2.textPrimary, fontSize: "12px", outline: "none" }
+                            style: { flex: 1, minWidth: "180px", padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: theme.bgInput, color: theme.textPrimary, fontSize: "12px", outline: "none" }
                           }),
-                          h("button", { type: "button", onClick: handleCollectPrompt, title: "\u6536\u85CF\u5F53\u524D\u9009\u4E2D\u8282\u70B9\u7684\u63D0\u793A\u8BCD", style: { padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: "#06b6d4", fontSize: "11.5px", cursor: "pointer", whiteSpace: "nowrap" } }, "\u6536\u85CF\u6240\u9009"),
-                          h("button", { type: "button", onClick: handleExportPromptLibrary, style: { padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: "transparent", color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer" } }, "\u5BFC\u51FA"),
-                          h("label", { style: { padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, color: theme2.textSecondary, fontSize: "11.5px", cursor: "pointer" } }, [
+                          h("button", { type: "button", onClick: handleCollectPrompt, title: "\u6536\u85CF\u5F53\u524D\u9009\u4E2D\u8282\u70B9\u7684\u63D0\u793A\u8BCD", style: { padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: "#06b6d4", fontSize: "11.5px", cursor: "pointer", whiteSpace: "nowrap" } }, "\u6536\u85CF\u6240\u9009"),
+                          h("button", { type: "button", onClick: handleExportPromptLibrary, style: { padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: "transparent", color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer" } }, "\u5BFC\u51FA"),
+                          h("label", { style: { padding: "6px 10px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, color: theme.textSecondary, fontSize: "11.5px", cursor: "pointer" } }, [
                             "\u5BFC\u5165",
                             h("input", { type: "file", accept: ".json", onChange: handleImportPromptLibrary, style: { display: "none" } })
                           ])
                         ]),
                         h("div", { style: { flex: 1, overflowY: "auto", padding: "4px 18px 14px" } }, (() => {
                           const list = CanvasPromptUtils ? CanvasPromptUtils.searchPrompts(promptLibrary, promptLibQuery) : [];
-                          if (!list.length) return [h("div", { key: "empty", style: { padding: "24px 0", textAlign: "center", fontSize: "12px", color: theme2.textMuted } }, "\u6682\u65E0\u63D0\u793A\u8BCD\uFF0C\u9009\u4E2D\u8282\u70B9\u540E\u70B9\u51FB\u300C\u6536\u85CF\u6240\u9009\u300D")];
+                          if (!list.length) return [h("div", { key: "empty", style: { padding: "24px 0", textAlign: "center", fontSize: "12px", color: theme.textMuted } }, "\u6682\u65E0\u63D0\u793A\u8BCD\uFF0C\u9009\u4E2D\u8282\u70B9\u540E\u70B9\u51FB\u300C\u6536\u85CF\u6240\u9009\u300D")];
                           return list.map((it) => h("div", {
                             key: it.id,
-                            style: { display: "flex", alignItems: "flex-start", gap: "8px", padding: "10px 0", borderBottom: `1px solid ${theme2.borderSubtle}` }
+                            style: { display: "flex", alignItems: "flex-start", gap: "8px", padding: "10px 0", borderBottom: `1px solid ${theme.borderSubtle}` }
                           }, [
                             h("div", { style: { flex: 1, minWidth: 0 } }, [
-                              h("div", { style: { fontSize: "12px", color: theme2.textPrimary, wordBreak: "break-all", lineHeight: 1.5 } }, it.text.slice(0, 160) + (it.text.length > 160 ? "\u2026" : "")),
-                              h("div", { style: { fontSize: "10px", color: theme2.textMuted, marginTop: "4px" } }, it.tags.length ? it.tags.join(" / ") : "\u672A\u5206\u7C7B")
+                              h("div", { style: { fontSize: "12px", color: theme.textPrimary, wordBreak: "break-all", lineHeight: 1.5 } }, it.text.slice(0, 160) + (it.text.length > 160 ? "\u2026" : "")),
+                              h("div", { style: { fontSize: "10px", color: theme.textMuted, marginTop: "4px" } }, it.tags.length ? it.tags.join(" / ") : "\u672A\u5206\u7C7B")
                             ]),
                             h("button", { type: "button", onClick: () => handleApplyPrompt(it.text), style: { background: "none", border: "none", color: "#06b6d4", cursor: "pointer", fontSize: "11px", flexShrink: 0 } }, "\u63D2\u5165"),
-                            h("button", { type: "button", onClick: () => handleRemovePrompt(it.id), style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "12px", flexShrink: 0 } }, "\xD7")
+                            h("button", { type: "button", onClick: () => handleRemovePrompt(it.id), style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "12px", flexShrink: 0 } }, "\xD7")
                           ]));
                         })())
                       ])
                     ]) : null,
                     // 2.2 小地图 (对标 infinite-canvas canvas-mini-map.tsx): 节点缩略 + 视口矩形 + 拖拽定位
                     showMiniMap && CanvasMiniMapUtils && CanvasNodeUtils ? h(CanvasMiniMapPanel, {
-                      theme: theme2,
+                      theme,
                       project: { characters, panels, canvasItems, groups },
                       viewport: viewportRef.current,
                       tick: minimapTick + viewportTick + zoomDisplay,
@@ -17598,30 +17449,30 @@ ${script}` }
                         gap: "6px",
                         padding: "5px 10px",
                         borderRadius: "8px",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.popoverBorder}`,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.popoverBorder}`,
                         boxShadow: "0 6px 18px rgba(0,0,0,0.2)"
                       }
                     }, [
                       h("button", {
                         type: "button",
                         onClick: () => handleZoomStep(false),
-                        style: { background: "none", border: "none", color: theme2.textSecondary, cursor: "pointer", fontSize: "13px", padding: "2px 6px", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { background: "none", border: "none", color: theme.textSecondary, cursor: "pointer", fontSize: "13px", padding: "2px 6px", whiteSpace: "nowrap", flexShrink: 0 }
                       }, "-"),
                       h("span", {
                         onClick: handleResetView,
-                        style: { fontSize: "11px", fontFamily: "monospace", color: theme2.textPrimary, cursor: "pointer", padding: "0 4px", whiteSpace: "nowrap", flexShrink: 0 },
+                        style: { fontSize: "11px", fontFamily: "monospace", color: theme.textPrimary, cursor: "pointer", padding: "0 4px", whiteSpace: "nowrap", flexShrink: 0 },
                         title: "\u70B9\u51FB\u91CD\u7F6E\u4E3A 100%"
                       }, `${zoomDisplay}%`),
                       h("button", {
                         type: "button",
                         onClick: () => handleZoomStep(true),
-                        style: { background: "none", border: "none", color: theme2.textSecondary, cursor: "pointer", fontSize: "13px", padding: "2px 6px", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { background: "none", border: "none", color: theme.textSecondary, cursor: "pointer", fontSize: "13px", padding: "2px 6px", whiteSpace: "nowrap", flexShrink: 0 }
                       }, "+"),
                       h("button", {
                         type: "button",
                         onClick: handleFitToContent,
-                        style: { background: "none", border: "none", color: theme2.textSecondary, cursor: "pointer", fontSize: "11px", padding: "2px 6px", whiteSpace: "nowrap", flexShrink: 0 },
+                        style: { background: "none", border: "none", color: theme.textSecondary, cursor: "pointer", fontSize: "11px", padding: "2px 6px", whiteSpace: "nowrap", flexShrink: 0 },
                         title: "\u9002\u5E94\u753B\u5E03\uFF1A\u7F29\u653E\u81F3\u521A\u597D\u5BB9\u7EB3\u5168\u90E8\u5185\u5BB9 (Ctrl+0)"
                       }, "\u9002\u5E94"),
                       h("button", {
@@ -17637,7 +17488,7 @@ ${script}` }
                         style: {
                           background: "none",
                           border: "none",
-                          color: showMiniMap ? "#06b6d4" : theme2.textSecondary,
+                          color: showMiniMap ? "#06b6d4" : theme.textSecondary,
                           cursor: "pointer",
                           fontSize: "11px",
                           padding: "2px 6px",
@@ -17652,7 +17503,7 @@ ${script}` }
                         style: {
                           background: "none",
                           border: "none",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           cursor: "pointer",
                           fontSize: "11px",
                           padding: "2px 6px",
@@ -17661,14 +17512,14 @@ ${script}` }
                         },
                         title: "\u63D0\u793A\u8BCD\u5E93: \u6536\u85CF/\u590D\u7528\u8282\u70B9\u63D0\u793A\u8BCD"
                       }, "\u63D0\u793A\u8BCD"),
-                      h("div", { style: { width: "1px", height: "14px", backgroundColor: theme2.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
+                      h("div", { style: { width: "1px", height: "14px", backgroundColor: theme.borderSubtle, margin: "0 4px", flexShrink: 0 } }),
                       h("button", {
                         type: "button",
                         onClick: () => setShowShortcuts(true),
                         style: {
                           background: "none",
                           border: "none",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           cursor: "pointer",
                           display: "flex",
                           alignItems: "center",
@@ -17686,7 +17537,7 @@ ${script}` }
                         style: {
                           background: "none",
                           border: "none",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           cursor: "pointer",
                           display: "flex",
                           alignItems: "center",
@@ -17704,7 +17555,7 @@ ${script}` }
                         style: {
                           background: "none",
                           border: "none",
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           cursor: "pointer",
                           display: "flex",
                           alignItems: "center",
@@ -17731,8 +17582,8 @@ ${script}` }
                         gap: isCompact || isNarrow ? "4px" : "6px",
                         padding: isNarrow ? "4px 8px" : isCompact ? "4px 10px" : "6px 14px",
                         borderRadius: "10px",
-                        backgroundColor: theme2.popoverBg,
-                        border: `1px solid ${theme2.popoverBorder}`,
+                        backgroundColor: theme.popoverBg,
+                        border: `1px solid ${theme.popoverBorder}`,
                         boxShadow: "0 8px 24px rgba(0, 0, 0, 0.28)",
                         userSelect: "none",
                         maxWidth: "calc(100% - 32px)",
@@ -17744,56 +17595,56 @@ ${script}` }
                         type: "button",
                         onClick: () => createNodeAtCenter("image"),
                         title: "\u5728\u753B\u5E03\u4E2D\u592E\u65B0\u5EFA\u56FE\u7247\u751F\u6210\u8282\u70B9",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: theme2.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: theme.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "camera", size: 12 }), !isNarrow && h("span", {}, "\u56FE\u7247")].filter(Boolean)),
                       h("button", {
                         type: "button",
                         onClick: () => createNodeAtCenter("video"),
                         title: "\u5728\u753B\u5E03\u4E2D\u592E\u65B0\u5EFA\u89C6\u9891\u751F\u6210\u8282\u70B9",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: theme2.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: theme.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "video", size: 12 }), !isNarrow && h("span", {}, "\u89C6\u9891")].filter(Boolean)),
                       h("button", {
                         type: "button",
                         onClick: () => createNodeAtCenter("text"),
                         title: "\u5728\u753B\u5E03\u4E2D\u592E\u65B0\u5EFA\u6587\u672C\u4FBF\u7B7E",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: theme2.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: theme.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "messageSquare", size: 12 }), !isNarrow && h("span", {}, "\u6587\u672C")].filter(Boolean)),
                       h("button", {
                         type: "button",
                         onClick: () => handleAddPanel("2:3", "CU", "\u7279\u5199"),
                         title: "\u65B0\u5EFA\u6F2B\u5267\u5206\u955C\u5361",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: theme2.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: theme.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "plus", size: 12 }), !isNarrow && h("span", {}, "\u5206\u955C")].filter(Boolean)),
                       h("button", {
                         type: "button",
                         onClick: handleAddCharacter,
                         title: "\u65B0\u5EFA\u89D2\u8272\u5361",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: theme2.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: theme.textPrimary, fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "user", size: 12 }), !isNarrow && h("span", {}, "\u89D2\u8272")].filter(Boolean)),
-                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme2.borderSubtle, margin: "0 2px", flexShrink: 0 } }),
+                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme.borderSubtle, margin: "0 2px", flexShrink: 0 } }),
                       h("button", {
                         type: "button",
                         onClick: () => setPresetModal({ targetItemId: null }),
                         title: "\u6253\u5F00 16 \u9879\u4E13\u4E1A\u9884\u8BBE\u5E93 (\u8C03\u5EA6/\u5BAB\u683C/\u89C6\u56FE/\u8D28\u611F)",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: "#06b6d4", fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: "#06b6d4", fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "sparkles", size: 12 }), !isNarrow && h("span", {}, "\u9884\u8BBE\u5E93")].filter(Boolean)),
                       h("button", {
                         type: "button",
                         onClick: () => setAssetLibraryOpen(true),
                         title: "\u6253\u5F00\u672C\u5730\u8D44\u4EA7\u5E93 (\u89D2\u8272/\u573A\u666F/\u9053\u5177/\u5DF2\u4F7F\u7528\u6B21\u6570 S1)",
-                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "6px", color: "#10b981", fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
+                        style: { display: "flex", alignItems: "center", gap: "4px", background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "6px", color: "#10b981", fontSize: "11.5px", padding: isNarrow ? "4px 6px" : "4px 8px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }
                       }, [h(Icon, { name: "palette", size: 12 }), !isNarrow && h("span", {}, "\u8D44\u4EA7\u5E93")].filter(Boolean)),
-                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme2.borderSubtle, margin: "0 2px", flexShrink: 0 } }),
+                      h("div", { style: { width: "1px", height: "16px", backgroundColor: theme.borderSubtle, margin: "0 2px", flexShrink: 0 } }),
                       // S3 标签筛选下拉
                       h("select", {
                         value: tagFilter,
                         onChange: (e) => setTagFilter(e.target.value),
                         title: "\u6309\u6807\u7B7E\u9AD8\u4EAE\u7B5B\u9009\u753B\u5E03\u8282\u70B9",
                         style: {
-                          background: theme2.bgInput,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          background: theme.bgInput,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "6px",
-                          color: theme2.textPrimary,
+                          color: theme.textPrimary,
                           fontSize: "11px",
                           padding: "3px 6px",
                           cursor: "pointer",
@@ -17830,8 +17681,8 @@ ${script}` }
                         style: {
                           width: "520px",
                           maxWidth: "94%",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "14px",
                           boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
                           padding: "18px 20px",
@@ -17841,10 +17692,10 @@ ${script}` }
                         }
                       }, [
                         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, [
-                          h("div", { style: { fontSize: "14px", fontWeight: 700, color: theme2.textPrimary } }, "\u56FE\u50CF\u753B\u9762\u5FEB\u901F\u88C1\u526A (S4)"),
-                          h("button", { type: "button", onClick: () => setCropModal(null), style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "14px" } }, "\xD7")
+                          h("div", { style: { fontSize: "14px", fontWeight: 700, color: theme.textPrimary } }, "\u56FE\u50CF\u753B\u9762\u5FEB\u901F\u88C1\u526A (S4)"),
+                          h("button", { type: "button", onClick: () => setCropModal(null), style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "14px" } }, "\xD7")
                         ]),
-                        h("div", { style: { fontSize: "11px", color: theme2.textSecondary } }, "\u9009\u62E9\u76EE\u6807\u6BD4\u4F8B\uFF0C\u7CFB\u7EDF\u5C06\u81EA\u52A8\u5C45\u4E2D\u88C1\u5207\u5E76\u751F\u6210\u843D\u76D8\u4E3A\u672C\u5730\u65B0\u8D44\u4EA7\uFF1A"),
+                        h("div", { style: { fontSize: "11px", color: theme.textSecondary } }, "\u9009\u62E9\u76EE\u6807\u6BD4\u4F8B\uFF0C\u7CFB\u7EDF\u5C06\u81EA\u52A8\u5C45\u4E2D\u88C1\u5207\u5E76\u751F\u6210\u843D\u76D8\u4E3A\u672C\u5730\u65B0\u8D44\u4EA7\uFF1A"),
                         h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } }, [
                           "1:1",
                           "16:9",
@@ -17860,7 +17711,7 @@ ${script}` }
                             borderRadius: "6px",
                             border: "1px solid #06b6d4",
                             backgroundColor: "rgba(6,182,212,0.1)",
-                            color: theme2.textPrimary,
+                            color: theme.textPrimary,
                             fontSize: "12px",
                             cursor: "pointer"
                           }
@@ -17906,8 +17757,8 @@ ${script}` }
                         style: {
                           width: "460px",
                           maxWidth: "94%",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "14px",
                           boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
                           padding: "20px",
@@ -17917,40 +17768,40 @@ ${script}` }
                         }
                       }, [
                         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, [
-                          h("div", { style: { fontSize: "14px", fontWeight: 700, color: theme2.textPrimary } }, "\u4FDD\u5B58\u5DF2\u6709\u8D44\u4EA7\u8FDB\u8D44\u4EA7\u5E93 (S1/S2)"),
-                          h("button", { type: "button", onClick: () => setSaveAssetModal(null), style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "14px" } }, "\xD7")
+                          h("div", { style: { fontSize: "14px", fontWeight: 700, color: theme.textPrimary } }, "\u4FDD\u5B58\u5DF2\u6709\u8D44\u4EA7\u8FDB\u8D44\u4EA7\u5E93 (S1/S2)"),
+                          h("button", { type: "button", onClick: () => setSaveAssetModal(null), style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "14px" } }, "\xD7")
                         ]),
                         h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } }, [
-                          h("span", { style: { fontSize: "11px", color: theme2.textMuted } }, "\u8D44\u4EA7\u540D\u79F0:"),
+                          h("span", { style: { fontSize: "11px", color: theme.textMuted } }, "\u8D44\u4EA7\u540D\u79F0:"),
                           h("input", {
                             value: saveAssetModal.name || "",
                             onChange: (e) => setSaveAssetModal((prev) => ({ ...prev, name: e.target.value })),
                             placeholder: "\u5982 C_P01_\u4E3B\u4F53\u6210\u54C1.png",
-                            style: { padding: "7px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: theme2.bgInput, color: theme2.textPrimary, outline: "none" }
+                            style: { padding: "7px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: theme.bgInput, color: theme.textPrimary, outline: "none" }
                           })
                         ]),
                         h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } }, [
-                          h("span", { style: { fontSize: "11px", color: theme2.textMuted } }, "\u6240\u5C5E\u5206\u7C7B:"),
+                          h("span", { style: { fontSize: "11px", color: theme.textMuted } }, "\u6240\u5C5E\u5206\u7C7B:"),
                           h("select", {
                             value: saveAssetModal.category || "\u81EA\u5B9A\u4E49",
                             onChange: (e) => setSaveAssetModal((prev) => ({ ...prev, category: e.target.value })),
-                            style: { padding: "7px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: theme2.bgInput, color: theme2.textPrimary, outline: "none" }
+                            style: { padding: "7px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: theme.bgInput, color: theme.textPrimary, outline: "none" }
                           }, ["\u89D2\u8272", "\u573A\u666F", "\u9053\u5177", "\u81EA\u5B9A\u4E49"].map((c) => h("option", { key: c, value: c }, c)))
                         ]),
                         h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } }, [
-                          h("span", { style: { fontSize: "11px", color: theme2.textMuted } }, "\u63CF\u8FF0\u8BF4\u660E:"),
+                          h("span", { style: { fontSize: "11px", color: theme.textMuted } }, "\u63CF\u8FF0\u8BF4\u660E:"),
                           h("input", {
                             value: saveAssetModal.description || "",
                             onChange: (e) => setSaveAssetModal((prev) => ({ ...prev, description: e.target.value })),
                             placeholder: "\u7B80\u77ED\u63CF\u8FF0\u8BE5\u8D44\u4EA7\u7279\u5F81...",
-                            style: { padding: "7px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, backgroundColor: theme2.bgInput, color: theme2.textPrimary, outline: "none" }
+                            style: { padding: "7px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, backgroundColor: theme.bgInput, color: theme.textPrimary, outline: "none" }
                           })
                         ]),
                         h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
                           h("button", {
                             type: "button",
                             onClick: () => setSaveAssetModal(null),
-                            style: { padding: "7px 14px", borderRadius: "6px", border: `1px solid ${theme2.borderSubtle}`, background: "none", color: theme2.textSecondary, cursor: "pointer", fontSize: "12px" }
+                            style: { padding: "7px 14px", borderRadius: "6px", border: `1px solid ${theme.borderSubtle}`, background: "none", color: theme.textSecondary, cursor: "pointer", fontSize: "12px" }
                           }, "\u53D6\u6D88"),
                           h("button", {
                             type: "button",
@@ -17985,8 +17836,8 @@ ${script}` }
                           maxWidth: "94%",
                           height: "580px",
                           maxHeight: "88%",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "14px",
                           boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
                           padding: "20px 24px",
@@ -17997,12 +17848,12 @@ ${script}` }
                       }, [
                         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, [
                           h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, [
-                            h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme2.textPrimary } }, "\u6F2B\u5267\u4E13\u4E1A\u63D0\u793A\u8BCD\u9884\u8BBE\u5E93 (16\u9879)"),
+                            h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme.textPrimary } }, "\u6F2B\u5267\u4E13\u4E1A\u63D0\u793A\u8BCD\u9884\u8BBE\u5E93 (16\u9879)"),
                             presetModal.targetItemId ? h("span", { style: { fontSize: "11px", color: "#06b6d4" } }, "\u6B63\u5728\u5957\u7528\u81F3\u5F53\u524D\u8282\u70B9") : null
                           ]),
-                          h("button", { type: "button", onClick: () => setPresetModal(null), style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "15px" } }, "\xD7")
+                          h("button", { type: "button", onClick: () => setPresetModal(null), style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "15px" } }, "\xD7")
                         ]),
-                        h("div", { style: { display: "flex", gap: "8px", borderBottom: `1px solid ${theme2.borderSubtle}`, paddingBottom: "8px" } }, [
+                        h("div", { style: { display: "flex", gap: "8px", borderBottom: `1px solid ${theme.borderSubtle}`, paddingBottom: "8px" } }, [
                           "\u5168\u90E8",
                           "\u5206\u955C\u53D9\u4E8B",
                           "\u7A7A\u95F4\u4E0E\u673A\u4F4D",
@@ -18014,7 +17865,7 @@ ${script}` }
                           onClick: () => setPresetCategory(cat),
                           style: {
                             background: (presetCategory || "\u5168\u90E8") === cat ? "#06b6d4" : "transparent",
-                            color: (presetCategory || "\u5168\u90E8") === cat ? "#ffffff" : theme2.textSecondary,
+                            color: (presetCategory || "\u5168\u90E8") === cat ? "#ffffff" : theme.textSecondary,
                             border: "none",
                             borderRadius: "5px",
                             padding: "4px 10px",
@@ -18036,10 +17887,10 @@ ${script}` }
                           return h("div", {
                             key: preset.id,
                             style: {
-                              border: `1px solid ${theme2.borderSubtle}`,
+                              border: `1px solid ${theme.borderSubtle}`,
                               borderRadius: "10px",
                               padding: "12px",
-                              backgroundColor: theme2.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
+                              backgroundColor: theme.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
                               display: "flex",
                               flexDirection: "column",
                               justifyContent: "space-between",
@@ -18048,11 +17899,11 @@ ${script}` }
                           }, [
                             h("div", {}, [
                               h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" } }, [
-                                h("div", { style: { fontSize: "12.5px", fontWeight: 600, color: theme2.textPrimary } }, preset.name),
+                                h("div", { style: { fontSize: "12.5px", fontWeight: 600, color: theme.textPrimary } }, preset.name),
                                 h("span", { style: { fontSize: "9.5px", color: "#06b6d4", border: "1px solid rgba(6,182,212,0.3)", padding: "1px 4px", borderRadius: "3px" } }, preset.aspectRatio)
                               ]),
-                              h("div", { style: { fontSize: "11px", color: theme2.textMuted, marginBottom: "6px" } }, preset.desc),
-                              h("div", { style: { fontSize: "10.5px", color: theme2.textSecondary, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" } }, preset.prompt)
+                              h("div", { style: { fontSize: "11px", color: theme.textMuted, marginBottom: "6px" } }, preset.desc),
+                              h("div", { style: { fontSize: "10.5px", color: theme.textSecondary, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" } }, preset.prompt)
                             ]),
                             h("button", {
                               type: "button",
@@ -18123,8 +17974,8 @@ ${script}` }
                           maxWidth: "95%",
                           height: "620px",
                           maxHeight: "90%",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           borderRadius: "14px",
                           boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
                           padding: "20px 24px",
@@ -18135,10 +17986,10 @@ ${script}` }
                       }, [
                         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, [
                           h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, [
-                            h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme2.textPrimary } }, "\u7D20\u6750\u8D44\u4EA7\u5E93 (S1)"),
-                            h("span", { style: { fontSize: "11px", color: theme2.textMuted } }, "\u6C89\u6DC0\u53EF\u590D\u7528\u7684\u89D2\u8272\u3001\u573A\u666F\u3001\u9053\u5177\u4E0E\u98CE\u683C\u7D20\u6750")
+                            h("div", { style: { fontSize: "15px", fontWeight: 700, color: theme.textPrimary } }, "\u7D20\u6750\u8D44\u4EA7\u5E93 (S1)"),
+                            h("span", { style: { fontSize: "11px", color: theme.textMuted } }, "\u6C89\u6DC0\u53EF\u590D\u7528\u7684\u89D2\u8272\u3001\u573A\u666F\u3001\u9053\u5177\u4E0E\u98CE\u683C\u7D20\u6750")
                           ]),
-                          h("button", { type: "button", onClick: () => setAssetLibraryOpen(false), style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "15px" } }, "\xD7")
+                          h("button", { type: "button", onClick: () => setAssetLibraryOpen(false), style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "15px" } }, "\xD7")
                         ]),
                         // 工具行: 分类页签 + 搜索 + 排序 + 导入本地资产
                         h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" } }, [
@@ -18154,7 +18005,7 @@ ${script}` }
                             onClick: () => setAssetLibCategory(cat),
                             style: {
                               background: assetLibCategory === cat ? "#10b981" : "transparent",
-                              color: assetLibCategory === cat ? "#ffffff" : theme2.textSecondary,
+                              color: assetLibCategory === cat ? "#ffffff" : theme.textSecondary,
                               border: "none",
                               borderRadius: "5px",
                               padding: "4px 10px",
@@ -18172,9 +18023,9 @@ ${script}` }
                                 padding: "4px 8px",
                                 fontSize: "11.5px",
                                 borderRadius: "5px",
-                                border: `1px solid ${theme2.borderSubtle}`,
-                                backgroundColor: theme2.bgInput,
-                                color: theme2.textPrimary,
+                                border: `1px solid ${theme.borderSubtle}`,
+                                backgroundColor: theme.bgInput,
+                                color: theme.textPrimary,
                                 outline: "none",
                                 width: "160px"
                               }
@@ -18186,9 +18037,9 @@ ${script}` }
                                 padding: "4px 8px",
                                 fontSize: "11.5px",
                                 borderRadius: "5px",
-                                border: `1px solid ${theme2.borderSubtle}`,
-                                backgroundColor: theme2.bgInput,
-                                color: theme2.textPrimary,
+                                border: `1px solid ${theme.borderSubtle}`,
+                                backgroundColor: theme.bgInput,
+                                color: theme.textPrimary,
                                 outline: "none",
                                 cursor: "pointer"
                               }
@@ -18201,9 +18052,9 @@ ${script}` }
                               style: {
                                 padding: "4px 10px",
                                 borderRadius: "5px",
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 backgroundColor: "transparent",
-                                color: theme2.textPrimary,
+                                color: theme.textPrimary,
                                 fontSize: "11.5px",
                                 cursor: "pointer",
                                 display: "flex",
@@ -18222,7 +18073,7 @@ ${script}` }
                           const items = assetLibraryStore ? assetLibraryStore.searchItems({ query: assetLibQuery, category: assetLibCategory, sortBy: assetLibSort }) : [];
                           if (!items.length) {
                             return h("div", {
-                              style: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: theme2.textMuted, fontSize: "12px", flexDirection: "column", gap: "8px" }
+                              style: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: theme.textMuted, fontSize: "12px", flexDirection: "column", gap: "8px" }
                             }, [
                               h("div", {}, "\u6682\u65E0\u8BE5\u5206\u7C7B\u8D44\u4EA7"),
                               h("div", { style: { fontSize: "11px", opacity: 0.7 } }, "\u53EF\u5728\u753B\u5E03\u56FE\u7247\u8282\u70B9\u70B9\u51FB\u300C\u5B58\u4E3A\u8D44\u4EA7\u300D\uFF0C\u6216\u901A\u8FC7\u53F3\u4E0A\u89D2\u300C\u5BFC\u5165\u8D44\u4EA7\u300D\u6DFB\u5165")
@@ -18248,9 +18099,9 @@ ${script}` }
                             return h("div", {
                               key: asset.id,
                               style: {
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 borderRadius: "10px",
-                                backgroundColor: theme2.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
+                                backgroundColor: theme.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
                                 overflow: "hidden",
                                 display: "flex",
                                 flexDirection: "column",
@@ -18287,13 +18138,13 @@ ${script}` }
                                 }, `\u5DF2\u4F7F\u7528 ${asset.usageCount || 0} \u6B21`)
                               ]),
                               h("div", { style: { padding: "8px 10px", display: "flex", flexDirection: "column", gap: "4px" } }, [
-                                h("div", { style: { fontSize: "12px", fontWeight: 600, color: theme2.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, asset.name),
-                                asset.description ? h("div", { style: { fontSize: "10.5px", color: theme2.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, asset.description) : null
+                                h("div", { style: { fontSize: "12px", fontWeight: 600, color: theme.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, asset.name),
+                                asset.description ? h("div", { style: { fontSize: "10.5px", color: theme.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, asset.description) : null
                               ]),
                               h("div", {
                                 style: {
                                   padding: "6px 10px",
-                                  borderTop: `1px solid ${theme2.borderSubtle}`,
+                                  borderTop: `1px solid ${theme.borderSubtle}`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "space-between"
@@ -18317,13 +18168,13 @@ ${script}` }
                                       }
                                     },
                                     title: "\u4E0B\u8F7D\u8D44\u4EA7\u6587\u4EF6",
-                                    style: { background: "none", border: "none", color: theme2.textSecondary, fontSize: "11px", cursor: "pointer", padding: 0 }
+                                    style: { background: "none", border: "none", color: theme.textSecondary, fontSize: "11px", cursor: "pointer", padding: 0 }
                                   }, "\u4E0B\u8F7D"),
                                   h("button", {
                                     type: "button",
                                     onClick: () => handleDeleteAssetFromLibrary(asset.id),
                                     title: "\u4ECE\u8D44\u4EA7\u5E93\u5220\u9664",
-                                    style: { background: "none", border: "none", color: theme2.textMuted, fontSize: "12px", cursor: "pointer", padding: 0 }
+                                    style: { background: "none", border: "none", color: theme.textMuted, fontSize: "12px", cursor: "pointer", padding: 0 }
                                   }, "\xD7")
                                 ])
                               ])
@@ -18386,7 +18237,7 @@ ${script}` }
                               fontSize: "10.5px",
                               fontWeight: 600,
                               color: "#06b6d4",
-                              backgroundColor: theme2.isDark ? "rgba(6, 182, 212, 0.14)" : "rgba(6, 182, 212, 0.1)",
+                              backgroundColor: theme.isDark ? "rgba(6, 182, 212, 0.14)" : "rgba(6, 182, 212, 0.1)",
                               cursor: "pointer",
                               pointerEvents: "auto",
                               userSelect: "none",
@@ -18450,7 +18301,7 @@ ${script}` }
                             key: `wire_${p.id}`,
                             d,
                             fill: "none",
-                            stroke: theme2.isDark ? "#06b6d4" : "#0891b2",
+                            stroke: theme.isDark ? "#06b6d4" : "#0891b2",
                             strokeWidth: 2,
                             strokeDasharray: "4 4",
                             opacity: 0.65
@@ -18524,8 +18375,8 @@ ${script}` }
                           width: "220px",
                           padding: "14px",
                           borderRadius: "10px",
-                          backgroundColor: theme2.bgCard,
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          backgroundColor: theme.bgCard,
+                          border: `1px solid ${theme.borderSubtle}`,
                           boxShadow: "0 10px 25px rgba(0, 0, 0, 0.2)",
                           display: "flex",
                           flexDirection: "column",
@@ -18544,7 +18395,7 @@ ${script}` }
                               style: {
                                 background: "transparent",
                                 border: "none",
-                                color: theme2.textPrimary,
+                                color: theme.textPrimary,
                                 fontSize: "13px",
                                 fontWeight: 600,
                                 width: "95px"
@@ -18579,8 +18430,8 @@ ${script}` }
                               title: `\u5220\u9664\u3010${c.name}\u3011`,
                               style: {
                                 background: "transparent",
-                                border: `1px solid ${theme2.borderSubtle}`,
-                                color: theme2.textMuted,
+                                border: `1px solid ${theme.borderSubtle}`,
+                                color: theme.textMuted,
                                 borderRadius: "3px",
                                 padding: "1px 5px",
                                 fontSize: "10px",
@@ -18591,8 +18442,8 @@ ${script}` }
                                 e.currentTarget.style.borderColor = "#ef4444";
                               },
                               onMouseLeave: (e) => {
-                                e.currentTarget.style.color = theme2.textMuted;
-                                e.currentTarget.style.borderColor = theme2.borderSubtle;
+                                e.currentTarget.style.color = theme.textMuted;
+                                e.currentTarget.style.borderColor = theme.borderSubtle;
                               }
                             }, "\u5220\u9664")
                           ])
@@ -18620,12 +18471,12 @@ ${script}` }
                           style: {
                             height: "100px",
                             borderRadius: "6px",
-                            backgroundColor: theme2.isDark ? "#181b22" : "#f1f5f9",
-                            border: `1px dashed ${c.avatar ? "#06b6d4" : theme2.borderSubtle}`,
+                            backgroundColor: theme.isDark ? "#181b22" : "#f1f5f9",
+                            border: `1px dashed ${c.avatar ? "#06b6d4" : theme.borderSubtle}`,
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            color: theme2.textMuted,
+                            color: theme.textMuted,
                             fontSize: "11px",
                             position: "relative",
                             cursor: "pointer",
@@ -18673,9 +18524,9 @@ ${script}` }
                             padding: "6px",
                             fontSize: "11px",
                             borderRadius: "4px",
-                            backgroundColor: theme2.isDark ? "#141720" : "#ffffff",
-                            border: `1px solid ${theme2.borderSubtle}`,
-                            color: theme2.textSecondary,
+                            backgroundColor: theme.isDark ? "#141720" : "#ffffff",
+                            border: `1px solid ${theme.borderSubtle}`,
+                            color: theme.textSecondary,
                             resize: "none",
                             lineHeight: "1.4"
                           }
@@ -18702,18 +18553,6 @@ ${script}` }
                             displaySrc = "";
                           }
                         }
-                        let priceBadge = "";
-                        if (item.type === "image") {
-                          const chosenImgModel = itemData.params?.model || canvasModel || WineTokenManifestManager.getFreeImageModel() || "sensenova-u1.6-lite";
-                          const modelObj = availableImageModels.find((m) => m.id === chosenImgModel) || { id: chosenImgModel };
-                          const pInfo = CanvasPricingUtils ? CanvasPricingUtils.calculateImagePrice(modelObj, { count: itemData.params?.count || 1, isVip, isSvip, isSuper }) : { priceText: "" };
-                          priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : "";
-                        } else if (item.type === "video") {
-                          const chosenVidModel = itemData.params?.model || availableVideoModels[0]?.id || "MiniMax-H3";
-                          const modelObj = availableVideoModels.find((m) => m.id === chosenVidModel) || { id: chosenVidModel };
-                          const pInfo = CanvasPricingUtils ? CanvasPricingUtils.calculateVideoPrice(modelObj, { duration: itemData.params?.duration || 5, resolution: itemData.params?.resolution, isVip, isSvip, isSuper }) : { priceText: "" };
-                          priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : "";
-                        }
                         return h("div", {
                           key: item.id,
                           "data-node-id": item.id,
@@ -18725,8 +18564,8 @@ ${script}` }
                             top: `${item.y}px`,
                             width: `${itemW}px`,
                             height: `${itemH}px`,
-                            backgroundColor: theme2.bgCard,
-                            border: `1px solid ${isItemSelected ? "#06b6d4" : theme2.borderSubtle}`,
+                            backgroundColor: theme.bgCard,
+                            border: `1px solid ${isItemSelected ? "#06b6d4" : theme.borderSubtle}`,
                             borderRadius: "10px",
                             boxShadow: tagBoxShadow,
                             opacity: tagOpacity,
@@ -18744,8 +18583,8 @@ ${script}` }
                               alignItems: "center",
                               justifyContent: "space-between",
                               gap: "6px",
-                              borderBottom: `1px solid ${theme2.borderSubtle}`,
-                              backgroundColor: theme2.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
+                              borderBottom: `1px solid ${theme.borderSubtle}`,
+                              backgroundColor: theme.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
                               cursor: "grab",
                               userSelect: "none"
                             }
@@ -18762,7 +18601,7 @@ ${script}` }
                                 background: "transparent",
                                 border: "none",
                                 outline: "none",
-                                color: theme2.textPrimary,
+                                color: theme.textPrimary,
                                 fontSize: "11px",
                                 fontWeight: 600,
                                 flex: 1,
@@ -18804,9 +18643,9 @@ ${script}` }
                                 },
                                 style: {
                                   background: "none",
-                                  border: `1px solid ${theme2.borderSubtle}`,
+                                  border: `1px solid ${theme.borderSubtle}`,
                                   borderRadius: "4px",
-                                  color: theme2.textSecondary,
+                                  color: theme.textSecondary,
                                   cursor: "pointer",
                                   fontSize: "9px",
                                   padding: "1px 3px"
@@ -18833,7 +18672,7 @@ ${script}` }
                                   return n;
                                 });
                               },
-                              style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "12px", lineHeight: 1, flexShrink: 0 }
+                              style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "12px", lineHeight: 1, flexShrink: 0 }
                             }, "\xD7")
                           ]),
                           // S3 标签快速点选悬浮浮层
@@ -18842,8 +18681,8 @@ ${script}` }
                             onClick: (ev) => ev.stopPropagation(),
                             style: {
                               padding: "8px",
-                              borderBottom: `1px solid ${theme2.borderSubtle}`,
-                              backgroundColor: theme2.popoverBg,
+                              borderBottom: `1px solid ${theme.borderSubtle}`,
+                              backgroundColor: theme.popoverBg,
                               display: "flex",
                               flexDirection: "column",
                               gap: "6px"
@@ -18878,10 +18717,10 @@ ${script}` }
                               style: {
                                 fontSize: "10px",
                                 padding: "3px 6px",
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 borderRadius: "4px",
-                                backgroundColor: theme2.bgInput,
-                                color: theme2.textPrimary,
+                                backgroundColor: theme.bgInput,
+                                color: theme.textPrimary,
                                 outline: "none"
                               }
                             })
@@ -18895,25 +18734,25 @@ ${script}` }
                                 alignItems: "center",
                                 gap: "3px",
                                 padding: "3px 8px",
-                                borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                borderBottom: `1px solid ${theme.borderSubtle}`,
                                 overflowX: "auto",
                                 scrollbarWidth: "none",
-                                backgroundColor: theme2.isDark ? "rgba(0,0,0,0.18)" : "rgba(0,0,0,0.02)"
+                                backgroundColor: theme.isDark ? "rgba(0,0,0,0.18)" : "rgba(0,0,0,0.02)"
                               }
                             }, [
                               h("button", {
                                 type: "button",
                                 onClick: () => setCropModal({ itemId: item.id, url: displaySrc, assetKey: itemData.assetKey }),
                                 title: "\u672C\u5730\u88C1\u526A\u751F\u6210\u65B0\u8D44\u4EA7 (S4)",
-                                style: { background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "3px", color: theme2.textSecondary, fontSize: "9.5px", padding: "1px 4px", cursor: "pointer", whiteSpace: "nowrap" }
+                                style: { background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "3px", color: theme.textSecondary, fontSize: "9.5px", padding: "1px 4px", cursor: "pointer", whiteSpace: "nowrap" }
                               }, "\u88C1\u526A"),
                               h("button", {
                                 type: "button",
                                 onClick: () => setSaveAssetModal({ itemId: item.id, assetKey: itemData.assetKey, url: displaySrc, name: itemData.name || "\u56FE\u7247\u8D44\u4EA7", category: "\u81EA\u5B9A\u4E49", description: itemData.prompt || "", tags: itemData.tags || [] }),
                                 title: "\u547D\u540D\u5206\u7C7B\u4FDD\u5B58\u8FDB\u8D44\u4EA7\u5E93 (S1/S2)",
-                                style: { background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "3px", color: "#10b981", fontSize: "9.5px", padding: "1px 4px", cursor: "pointer", whiteSpace: "nowrap" }
+                                style: { background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "3px", color: "#10b981", fontSize: "9.5px", padding: "1px 4px", cursor: "pointer", whiteSpace: "nowrap" }
                               }, "\u5B58\u4E3A\u8D44\u4EA7"),
-                              h("div", { style: { width: "1px", height: "12px", backgroundColor: theme2.borderSubtle, margin: "0 1px" } }),
+                              h("div", { style: { width: "1px", height: "12px", backgroundColor: theme.borderSubtle, margin: "0 1px" } }),
                               [
                                 { id: "hd", label: "\u9AD8\u6E05" },
                                 { id: "repaint", label: "\u91CD\u7ED8" },
@@ -18926,14 +18765,14 @@ ${script}` }
                                 type: "button",
                                 onClick: () => handleDeriveItem(item, act.id),
                                 title: `\u57FA\u4E8E\u5F53\u524D\u56FE\u6D3E\u751F\u751F\u6210: ${act.label} (\u81EA\u52A8\u5EFA\u7ACB\u4E0A\u6E38\u8FDE\u7EBF)`,
-                                style: { background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "3px", color: "#06b6d4", fontSize: "9.5px", padding: "1px 4px", cursor: "pointer", whiteSpace: "nowrap" }
+                                style: { background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "3px", color: "#06b6d4", fontSize: "9.5px", padding: "1px 4px", cursor: "pointer", whiteSpace: "nowrap" }
                               }, act.label))
                             ]) : null,
                             // 模型与预设选择行 (模型只能来自线上 Manifest / 预设来自 16 预设库)
                             h("div", {
                               style: {
                                 padding: "4px 8px",
-                                borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                borderBottom: `1px solid ${theme.borderSubtle}`,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "space-between",
@@ -18950,9 +18789,9 @@ ${script}` }
                                 title: "\u9009\u62E9\u751F\u6210\u6A21\u578B (\u4EE5\u7EBF\u4E0A Manifest \u4E3A\u51C6)",
                                 style: {
                                   flex: 1,
-                                  background: theme2.bgInput,
-                                  border: `1px solid ${theme2.borderSubtle}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.bgInput,
+                                  border: `1px solid ${theme.borderSubtle}`,
+                                  color: theme.textPrimary,
                                   fontSize: "10.5px",
                                   borderRadius: "4px",
                                   padding: "2px 4px",
@@ -18960,9 +18799,7 @@ ${script}` }
                                   cursor: "pointer"
                                 }
                               }, availableImageModels.map((m) => {
-                                const isFree = m.price === 0 || m.tag && m.tag.includes("\u9650\u514D");
-                                const pTxt = isFree ? "\u9650\u514D" : m.price != null ? `\xA5${m.price}` : "";
-                                return h("option", { key: m.id, value: m.id }, `${m.name} ${m.tag ? "[" + m.tag + "]" : ""} ${pTxt ? "(" + pTxt + ")" : ""}`);
+                                return h("option", { key: m.id, value: m.id }, `${m.name} ${m.tag ? "[" + m.tag + "]" : ""}`);
                               })),
                               h("button", {
                                 type: "button",
@@ -18970,7 +18807,7 @@ ${script}` }
                                 title: "\u5957\u7528 16 \u4E2A\u4E13\u4E1A\u9884\u8BBE\u5E93 (\u8C03\u5EA6/\u5BAB\u683C/\u89C6\u56FE/\u8D28\u611F)",
                                 style: {
                                   background: "none",
-                                  border: `1px solid ${theme2.borderSubtle}`,
+                                  border: `1px solid ${theme.borderSubtle}`,
                                   borderRadius: "4px",
                                   color: "#06b6d4",
                                   fontSize: "10.5px",
@@ -18993,11 +18830,11 @@ ${script}` }
                                 height: "52px",
                                 resize: "none",
                                 border: "none",
-                                borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                borderBottom: `1px solid ${theme.borderSubtle}`,
                                 padding: "6px 8px",
                                 fontSize: "11px",
                                 backgroundColor: "transparent",
-                                color: theme2.textPrimary,
+                                color: theme.textPrimary,
                                 outline: "none",
                                 boxSizing: "border-box",
                                 lineHeight: 1.4
@@ -19007,7 +18844,7 @@ ${script}` }
                             h("div", {
                               style: {
                                 padding: "4px 8px",
-                                borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                borderBottom: `1px solid ${theme.borderSubtle}`,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "space-between",
@@ -19025,7 +18862,7 @@ ${script}` }
                                   setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, aspectRatio: val } } } : x));
                                 },
                                 title: "\u753B\u9762\u6BD4\u4F8B",
-                                style: { background: theme2.bgInput, border: `1px solid ${theme2.borderSubtle}`, color: theme2.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
+                                style: { background: theme.bgInput, border: `1px solid ${theme.borderSubtle}`, color: theme.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
                               }, [
                                 { val: "1:1", label: "1:1 \u6B63\u65B9" },
                                 { val: "16:9", label: "16:9 \u6A2A\u5C4F" },
@@ -19041,7 +18878,7 @@ ${script}` }
                                   setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, quality: val } } } : x));
                                 },
                                 title: "\u753B\u8D28\u6863\u4F4D",
-                                style: { background: theme2.bgInput, border: `1px solid ${theme2.borderSubtle}`, color: theme2.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
+                                style: { background: theme.bgInput, border: `1px solid ${theme.borderSubtle}`, color: theme.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
                               }, [
                                 { val: "standard", label: "\u6807\u51C6 1K" },
                                 { val: "2k", label: "2K \u9AD8\u6E05" },
@@ -19055,7 +18892,7 @@ ${script}` }
                                   setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, count: val } } } : x));
                                 },
                                 title: "\u51FA\u56FE\u5F20\u6570",
-                                style: { background: theme2.bgInput, border: `1px solid ${theme2.borderSubtle}`, color: theme2.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
+                                style: { background: theme.bgInput, border: `1px solid ${theme.borderSubtle}`, color: theme.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
                               }, [1, 2, 4].map((n) => h("option", { key: n, value: String(n) }, `${n}\u5F20`))),
                               itemCtx.referenceImages.length > 0 ? h("span", {
                                 title: "\u4E0A\u6E38\u8FDE\u7EBF\u6C47\u5165\u7684\u53C2\u8003\u56FE",
@@ -19102,28 +18939,28 @@ ${script}` }
                                   };
                                   input.click();
                                 },
-                                style: { color: theme2.textMuted, fontSize: "11px", textAlign: "center", padding: "10px", cursor: "pointer" }
+                                style: { color: theme.textMuted, fontSize: "11px", textAlign: "center", padding: "10px", cursor: "pointer" }
                               }, itemData.error ? `\u9519\u8BEF: ${itemData.error}` : "\u53CC\u51FB\u4E0A\u4F20\u672C\u5730\u53C2\u8003\u56FE / \u6216\u8FDE\u7EBF\u6C47\u5165")
                             ]),
                             // 底部生成与明码标价行 (LIBTV_FULL_PARITY_BRIEF §3.2.5)
                             h("div", {
                               style: {
                                 padding: "6px 10px",
-                                borderTop: `1px solid ${theme2.borderSubtle}`,
+                                borderTop: `1px solid ${theme.borderSubtle}`,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "space-between",
-                                backgroundColor: theme2.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"
+                                backgroundColor: theme.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"
                               }
                             }, [
-                              h("div", { style: { fontSize: "10px", color: theme2.textMuted } }, itemData.error ? "\u751F\u6210\u5F02\u5E38" : displaySrc ? "\u5DF2\u5C31\u7EEA" : "\u5F85\u751F\u6210"),
+                              h("div", { style: { fontSize: "10px", color: theme.textMuted } }, itemData.error ? "\u751F\u6210\u5F02\u5E38" : displaySrc ? "\u5DF2\u5C31\u7EEA" : "\u5F85\u751F\u6210"),
                               h("button", {
                                 type: "button",
                                 disabled: itemData.generating,
                                 onClick: () => handleGenerateItem(item.id),
-                                title: `\u6309\u5F53\u524D\u8282\u70B9\u53C2\u6570\u53CA\u4E0A\u6E38\u8FDE\u7EBF\u8F93\u5165\u751F\u6210 ${priceBadge}`,
+                                title: "\u6309\u5F53\u524D\u8282\u70B9\u53C2\u6570\u53CA\u4E0A\u6E38\u8FDE\u7EBF\u8F93\u5165\u751F\u6210",
                                 style: {
-                                  backgroundColor: itemData.generating ? theme2.borderSubtle : "#06b6d4",
+                                  backgroundColor: itemData.generating ? theme.borderSubtle : "#06b6d4",
                                   border: "none",
                                   borderRadius: "5px",
                                   color: "#ffffff",
@@ -19132,7 +18969,7 @@ ${script}` }
                                   padding: "4px 10px",
                                   cursor: itemData.generating ? "not-allowed" : "pointer"
                                 }
-                              }, itemData.generating ? "\u751F\u6210\u4E2D..." : displaySrc ? `\u91CD\u8DD1 ${priceBadge}` : `\u751F\u6210 ${priceBadge}`)
+                              }, itemData.generating ? "\u751F\u6210\u4E2D..." : displaySrc ? "\u91CD\u8DD1" : "\u751F\u6210")
                             ])
                           ] : item.type === "video" ? (() => {
                             const chosenNodeModel = itemData.params?.model || availableVideoModels[0]?.id || "MiniMax-H3";
@@ -19192,7 +19029,7 @@ ${script}` }
                               h("div", {
                                 style: {
                                   padding: "5px 8px",
-                                  borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                  borderBottom: `1px solid ${theme.borderSubtle}`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "space-between",
@@ -19227,9 +19064,9 @@ ${script}` }
                                   title: "\u9009\u62E9\u89C6\u9891\u6A21\u578B (\u4EE5\u7EBF\u4E0A Manifest \u4E3A\u51C6)",
                                   style: {
                                     flex: 1,
-                                    background: theme2.bgInput,
-                                    border: `1px solid ${theme2.borderSubtle}`,
-                                    color: theme2.textPrimary,
+                                    background: theme.bgInput,
+                                    border: `1px solid ${theme.borderSubtle}`,
+                                    color: theme.textPrimary,
                                     fontSize: "10.5px",
                                     borderRadius: "4px",
                                     padding: "2px 4px",
@@ -19242,13 +19079,13 @@ ${script}` }
                               nodeTotalRefs > 0 ? h("div", {
                                 style: {
                                   padding: "4px 8px",
-                                  borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                  borderBottom: `1px solid ${theme.borderSubtle}`,
                                   display: "flex",
                                   alignItems: "center",
                                   gap: "5px",
                                   overflowX: "auto",
                                   scrollbarWidth: "none",
-                                  backgroundColor: theme2.isDark ? "rgba(0,0,0,0.16)" : "rgba(0,0,0,0.02)"
+                                  backgroundColor: theme.isDark ? "rgba(0,0,0,0.16)" : "rgba(0,0,0,0.02)"
                                 }
                               }, nodeRawRefs.map((refVal, refIdx) => {
                                 let thumbSrc = refVal;
@@ -19273,8 +19110,8 @@ ${script}` }
                                     overflow: "hidden",
                                     flexShrink: 0,
                                     opacity: isDropped ? 0.4 : 1,
-                                    border: isDropped ? "1px solid #f59e0b" : `1px solid ${theme2.borderSubtle}`,
-                                    backgroundColor: theme2.bgInput
+                                    border: isDropped ? "1px solid #f59e0b" : `1px solid ${theme.borderSubtle}`,
+                                    backgroundColor: theme.bgInput
                                   }
                                 }, [
                                   thumbSrc ? h("img", { src: thumbSrc, style: { width: "100%", height: "100%", objectFit: "cover", display: "block" } }) : null,
@@ -19307,11 +19144,11 @@ ${script}` }
                                   height: "52px",
                                   resize: "none",
                                   border: "none",
-                                  borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                  borderBottom: `1px solid ${theme.borderSubtle}`,
                                   padding: "6px 8px",
                                   fontSize: "11px",
                                   backgroundColor: "transparent",
-                                  color: theme2.textPrimary,
+                                  color: theme.textPrimary,
                                   outline: "none",
                                   boxSizing: "border-box",
                                   lineHeight: 1.4
@@ -19321,7 +19158,7 @@ ${script}` }
                               h("div", {
                                 style: {
                                   padding: "4px 8px",
-                                  borderBottom: `1px solid ${theme2.borderSubtle}`,
+                                  borderBottom: `1px solid ${theme.borderSubtle}`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "space-between",
@@ -19338,7 +19175,7 @@ ${script}` }
                                     setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, duration: val } } } : x));
                                   },
                                   title: "\u751F\u6210\u65F6\u957F",
-                                  style: { background: theme2.bgInput, border: `1px solid ${theme2.borderSubtle}`, color: theme2.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
+                                  style: { background: theme.bgInput, border: `1px solid ${theme.borderSubtle}`, color: theme.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
                                 }, nodeDurationOpts.map((d) => h("option", { key: d, value: String(d) }, `${d}\u79D2`))),
                                 h("select", {
                                   value: effectiveResolution,
@@ -19349,7 +19186,7 @@ ${script}` }
                                     setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, resolution: val, size: resolveNodeSize(val, curAspect) } } } : x));
                                   },
                                   title: "\u5206\u8FA8\u7387",
-                                  style: { background: theme2.bgInput, border: `1px solid ${theme2.borderSubtle}`, color: theme2.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
+                                  style: { background: theme.bgInput, border: `1px solid ${theme.borderSubtle}`, color: theme.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
                                 }, nodeResolutionOpts.map((opt) => h("option", { key: opt.val, value: opt.val }, opt.label))),
                                 h("select", {
                                   value: itemData.params?.aspectRatio || "16:9",
@@ -19359,7 +19196,7 @@ ${script}` }
                                     setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, params: { ...x.data?.params || {}, aspectRatio: val, size: resolveNodeSize(effectiveResolution, val) } } } : x));
                                   },
                                   title: "\u89C6\u9891\u6BD4\u4F8B",
-                                  style: { background: theme2.bgInput, border: `1px solid ${theme2.borderSubtle}`, color: theme2.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
+                                  style: { background: theme.bgInput, border: `1px solid ${theme.borderSubtle}`, color: theme.textPrimary, fontSize: "10px", borderRadius: "4px", padding: "1px 3px", cursor: "pointer" }
                                 }, [
                                   { val: "16:9", label: "16:9 \u6A2A\u5C4F" },
                                   { val: "9:16", label: "9:16 \u7AD6\u5C4F" }
@@ -19372,9 +19209,9 @@ ${script}` }
                                   },
                                   title: "\u97F3\u9891\u5F00\u5173 (\u6309\u6A21\u578B\u80FD\u529B\u652F\u6301)",
                                   style: {
-                                    background: itemData.params?.generateAudio ? "#06b6d4" : theme2.bgInput,
-                                    color: itemData.params?.generateAudio ? "#ffffff" : theme2.textMuted,
-                                    border: `1px solid ${theme2.borderSubtle}`,
+                                    background: itemData.params?.generateAudio ? "#06b6d4" : theme.bgInput,
+                                    color: itemData.params?.generateAudio ? "#ffffff" : theme.textMuted,
+                                    border: `1px solid ${theme.borderSubtle}`,
                                     borderRadius: "4px",
                                     fontSize: "9.5px",
                                     padding: "1px 4px",
@@ -19406,14 +19243,14 @@ ${script}` }
                                   }
                                   const busy = ["submitting", "polling"].includes(vState.status);
                                   return h("div", {
-                                    style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", color: theme2.textMuted, fontSize: "11px", textAlign: "center", padding: "12px" }
+                                    style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", color: theme.textMuted, fontSize: "11px", textAlign: "center", padding: "12px" }
                                   }, [
                                     busy ? h(Icon, { name: "spinner", size: 18, style: { animation: "wt-spin 1s linear infinite", color: "#06b6d4" } }) : null,
                                     h("div", {}, busy ? `\u89C6\u9891\u751F\u6210\u4E2D (\u7B2C ${vState.attempt || 1} \u6B21\u8F6E\u8BE2 / 300\u79D2)` : vState.error || "\u8FDE\u7EBF\u591A\u5F20\u56FE\u7247\u540E\u70B9\u51FB\u4E0B\u65B9\u300C\u751F\u6210\u89C6\u9891\u300D"),
                                     busy ? h("button", {
                                       type: "button",
                                       onClick: () => handleCancelVideoItem(item.id),
-                                      style: { background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "4px", color: theme2.textMuted, cursor: "pointer", fontSize: "10px", padding: "2px 8px", marginTop: "4px" }
+                                      style: { background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "4px", color: theme.textMuted, cursor: "pointer", fontSize: "10px", padding: "2px 8px", marginTop: "4px" }
                                     }, "\u53D6\u6D88\u8F6E\u8BE2") : null
                                   ]);
                                 })()
@@ -19422,21 +19259,21 @@ ${script}` }
                               h("div", {
                                 style: {
                                   padding: "6px 10px",
-                                  borderTop: `1px solid ${theme2.borderSubtle}`,
+                                  borderTop: `1px solid ${theme.borderSubtle}`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "space-between",
-                                  backgroundColor: theme2.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"
+                                  backgroundColor: theme.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"
                                 }
                               }, [
-                                h("div", { style: { fontSize: "10px", color: theme2.textMuted } }, itemData.videoState?.status === "succeeded" ? "\u5DF2\u5B8C\u6210" : "\u5F85\u6E32\u67D3"),
+                                h("div", { style: { fontSize: "10px", color: theme.textMuted } }, itemData.videoState?.status === "succeeded" ? "\u5DF2\u5B8C\u6210" : "\u5F85\u6E32\u67D3"),
                                 h("button", {
                                   type: "button",
                                   disabled: ["submitting", "polling"].includes(itemData.videoState?.status),
                                   onClick: () => handleGenerateVideoItem(item.id),
-                                  title: `\u6309\u5F53\u524D\u53C2\u6570\u751F\u6210\u89C6\u9891 ${priceBadge}`,
+                                  title: "\u6309\u5F53\u524D\u53C2\u6570\u751F\u6210\u89C6\u9891",
                                   style: {
-                                    backgroundColor: ["submitting", "polling"].includes(itemData.videoState?.status) ? theme2.borderSubtle : "#06b6d4",
+                                    backgroundColor: ["submitting", "polling"].includes(itemData.videoState?.status) ? theme.borderSubtle : "#06b6d4",
                                     border: "none",
                                     borderRadius: "5px",
                                     color: "#ffffff",
@@ -19445,7 +19282,7 @@ ${script}` }
                                     padding: "4px 10px",
                                     cursor: ["submitting", "polling"].includes(itemData.videoState?.status) ? "not-allowed" : "pointer"
                                   }
-                                }, ["submitting", "polling"].includes(itemData.videoState?.status) ? "\u6E32\u67D3\u4E2D..." : displaySrc ? `\u91CD\u8DD1\u89C6\u9891 ${priceBadge}` : `\u751F\u6210\u89C6\u9891 ${priceBadge}`)
+                                }, ["submitting", "polling"].includes(itemData.videoState?.status) ? "\u6E32\u67D3\u4E2D..." : displaySrc ? "\u91CD\u8DD1\u89C6\u9891" : "\u751F\u6210\u89C6\u9891")
                               ])
                             ];
                           })() : [
@@ -19455,7 +19292,7 @@ ${script}` }
                               onPointerDown: (ev) => ev.stopPropagation(),
                               onChange: (ev) => setCanvasItems((prev) => prev.map((x) => x.id === item.id ? { ...x, data: { ...x.data, text: ev.target.value } } : x)),
                               placeholder: "\u8F93\u5165\u6587\u672C\u4FBF\u7B7E\u5185\u5BB9 (\u8FDE\u5165\u4E0B\u6E38\u8282\u70B9\u5C06\u4F5C\u4E3A\u8865\u5145\u63D0\u793A\u8BCD)...",
-                              style: { flex: 1, resize: "none", border: "none", outline: "none", background: "transparent", color: theme2.textPrimary, fontSize: "12px", padding: "8px 10px", fontFamily: "inherit", minHeight: 0 }
+                              style: { flex: 1, resize: "none", border: "none", outline: "none", background: "transparent", color: theme.textPrimary, fontSize: "12px", padding: "8px 10px", fontFamily: "inherit", minHeight: 0 }
                             })
                           ]
                         ]);
@@ -19482,8 +19319,8 @@ ${script}` }
                             left: `${p.x}px`,
                             top: `${p.y}px`,
                             width: `${p.width}px`,
-                            backgroundColor: theme2.bgCard,
-                            border: `1px solid ${isCandidate ? "#f59e0b" : isSelected ? "#06b6d4" : theme2.borderSubtle}`,
+                            backgroundColor: theme.bgCard,
+                            border: `1px solid ${isCandidate ? "#f59e0b" : isSelected ? "#06b6d4" : theme.borderSubtle}`,
                             borderRadius: "10px",
                             boxShadow: pBoxShadow,
                             opacity: pTagOpacity,
@@ -19496,18 +19333,18 @@ ${script}` }
                           h("div", {
                             style: {
                               padding: "8px 12px",
-                              borderBottom: `1px solid ${theme2.borderSubtle}`,
+                              borderBottom: `1px solid ${theme.borderSubtle}`,
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "space-between",
-                              backgroundColor: theme2.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
+                              backgroundColor: theme.isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
                               cursor: "grab",
                               userSelect: "none"
                             },
                             onPointerDown: (e) => beginObjectDrag(e, "panel", p)
                           }, [
                             h("div", { style: { display: "flex", alignItems: "center", gap: "5px" } }, [
-                              h("span", { style: { fontSize: "12px", fontWeight: 700, color: theme2.textPrimary } }, `#${p.num}`),
+                              h("span", { style: { fontSize: "12px", fontWeight: 700, color: theme.textPrimary } }, `#${p.num}`),
                               h("span", {
                                 style: {
                                   fontSize: "10px",
@@ -19527,9 +19364,9 @@ ${script}` }
                                 title: "\u5207\u6362\u8BE5\u5206\u955C\u6240\u5C5E\u89D2\u8272 (\u5B9E\u65F6\u7EE7\u627F\u5916\u8C8CDNA\u4E0E\u62D3\u6251\u8FDE\u7EBF)",
                                 style: {
                                   fontSize: "10.5px",
-                                  color: theme2.textPrimary,
-                                  backgroundColor: theme2.isDark ? "#27272a" : "#f4f4f5",
-                                  border: `1px solid ${theme2.borderSubtle}`,
+                                  color: theme.textPrimary,
+                                  backgroundColor: theme.isDark ? "#27272a" : "#f4f4f5",
+                                  border: `1px solid ${theme.borderSubtle}`,
                                   padding: "1px 4px",
                                   borderRadius: "3px",
                                   cursor: "pointer",
@@ -19539,7 +19376,7 @@ ${script}` }
                               }, characters.map((c) => h("option", {
                                 key: c.id,
                                 value: c.id,
-                                style: { background: theme2.bgSidebar, color: theme2.textPrimary }
+                                style: { background: theme.bgSidebar, color: theme.textPrimary }
                               }, c.name)))
                             ]),
                             h("div", { style: { display: "flex", alignItems: "center", gap: "5px" } }, [
@@ -19564,7 +19401,7 @@ ${script}` }
                                   ev.stopPropagation();
                                   setTagPicker((prev) => prev && prev.nodeId === p.id ? null : { nodeId: p.id, nodeType: "panel" });
                                 },
-                                style: { background: "none", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "4px", color: theme2.textSecondary, cursor: "pointer", fontSize: "9px", padding: "1px 3px" }
+                                style: { background: "none", border: `1px solid ${theme.borderSubtle}`, borderRadius: "4px", color: theme.textSecondary, cursor: "pointer", fontSize: "9px", padding: "1px 3px" }
                               }, "+\u6807\u7B7E"),
                               // 连线锚点 (拖出连线到目标节点) CANVAS-M2 2.4
                               h("div", {
@@ -19585,7 +19422,7 @@ ${script}` }
                                   setPanels((prev) => prev.filter((x) => x.id !== p.id));
                                   setEdges((prev) => prev.filter((x) => x.from.id !== p.id && x.to.id !== p.id));
                                 },
-                                style: { background: "none", border: "none", color: theme2.textMuted, cursor: "pointer", fontSize: "11px" }
+                                style: { background: "none", border: "none", color: theme.textMuted, cursor: "pointer", fontSize: "11px" }
                               }, "\u5220\u9664")
                             ])
                           ]),
@@ -19593,7 +19430,7 @@ ${script}` }
                           tagPicker && tagPicker.nodeId === p.id ? h("div", {
                             onPointerDown: (ev) => ev.stopPropagation(),
                             onClick: (ev) => ev.stopPropagation(),
-                            style: { padding: "8px", borderBottom: `1px solid ${theme2.borderSubtle}`, backgroundColor: theme2.popoverBg, display: "flex", flexDirection: "column", gap: "6px" }
+                            style: { padding: "8px", borderBottom: `1px solid ${theme.borderSubtle}`, backgroundColor: theme.popoverBg, display: "flex", flexDirection: "column", gap: "6px" }
                           }, [
                             h("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px" } }, (CanvasPromptUtils?.CANVAS_TAGS || []).map((t) => {
                               const isTagged = pTags.includes(t.label);
@@ -19613,7 +19450,7 @@ ${script}` }
                                   ev.target.value = "";
                                 }
                               },
-                              style: { fontSize: "10px", padding: "3px 6px", border: `1px solid ${theme2.borderSubtle}`, borderRadius: "4px", backgroundColor: theme2.bgInput, color: theme2.textPrimary, outline: "none" }
+                              style: { fontSize: "10px", padding: "3px 6px", border: `1px solid ${theme.borderSubtle}`, borderRadius: "4px", backgroundColor: theme.bgInput, color: theme.textPrimary, outline: "none" }
                             })
                           ]) : null,
                           // 画面展示区 (支持 InvokeAI 幽灵暂存层 + 亚像素高清渲染)
@@ -19636,7 +19473,7 @@ ${script}` }
                             style: {
                               width: "100%",
                               height: `${p.height}px`,
-                              backgroundColor: theme2.isDark ? "#0f1219" : "#f1f5f9",
+                              backgroundColor: theme.isDark ? "#0f1219" : "#f1f5f9",
                               position: "relative",
                               display: "flex",
                               alignItems: "center",
@@ -19662,7 +19499,7 @@ ${script}` }
                                 flexDirection: "column",
                                 alignItems: "center",
                                 gap: "6px",
-                                color: theme2.textMuted,
+                                color: theme.textMuted,
                                 fontSize: "11.5px",
                                 padding: "20px",
                                 textAlign: "center"
@@ -19737,9 +19574,9 @@ ${script}` }
                                 padding: "5px 8px",
                                 fontSize: "11px",
                                 borderRadius: "4px",
-                                backgroundColor: theme2.isDark ? "#141720" : "#ffffff",
-                                border: `1px solid ${theme2.borderSubtle}`,
-                                color: theme2.textPrimary
+                                backgroundColor: theme.isDark ? "#141720" : "#ffffff",
+                                border: `1px solid ${theme.borderSubtle}`,
+                                color: theme.textPrimary
                               }
                             }),
                             h("div", { style: { display: "flex", alignItems: "center", gap: "6px" } }, [
@@ -19757,9 +19594,9 @@ ${script}` }
                                   padding: "4px 6px",
                                   fontSize: "11px",
                                   borderRadius: "4px",
-                                  backgroundColor: theme2.isDark ? "#141720" : "#ffffff",
-                                  border: `1px solid ${theme2.borderSubtle}`,
-                                  color: theme2.textPrimary
+                                  backgroundColor: theme.isDark ? "#141720" : "#ffffff",
+                                  border: `1px solid ${theme.borderSubtle}`,
+                                  color: theme.textPrimary
                                 }
                               })
                             ]),
@@ -19771,8 +19608,8 @@ ${script}` }
                                 padding: "6px 10px",
                                 borderRadius: "5px",
                                 border: "none",
-                                backgroundColor: p.isGenerating ? "#4b5563" : theme2.btnPrimaryBg,
-                                color: theme2.btnPrimaryText,
+                                backgroundColor: p.isGenerating ? "#4b5563" : theme.btnPrimaryBg,
+                                color: theme.btnPrimaryText,
                                 fontSize: "11.5px",
                                 fontWeight: 600,
                                 cursor: p.isGenerating ? "not-allowed" : "pointer",
@@ -19891,7 +19728,6 @@ ${script}` }
                       canvasHistoryManager,
                       canvasAssetsDriver,
                       assetLibraryStore,
-                      CanvasPricingUtils,
                       CanvasNodeUtils,
                       CanvasPromptUtils,
                       CanvasVideoUtils,
@@ -19936,7 +19772,7 @@ ${script}` }
                   }
                 }
                 function StudioPage() {
-                  const theme2 = useTheme();
+                  const theme = useTheme();
                   const [mode, setMode] = React.useState("image");
                   const [showTutorial, setShowTutorial] = React.useState(false);
                   const [selectedImageModel, setSelectedImageModel] = React.useState(() => (WineTokenManifestManager.getImageModels()[0] || {}).id || "sensenova-u1.6-lite");
@@ -20278,8 +20114,8 @@ ${script}` }
                     style: {
                       flex: 1,
                       minWidth: 0,
-                      background: theme2.bgInput,
-                      border: `1px solid ${frame ? theme2.borderStrong : theme2.borderSubtle}`,
+                      background: theme.bgInput,
+                      border: `1px solid ${frame ? theme.borderStrong : theme.borderSubtle}`,
                       borderLeft: `3px solid ${accentColor}`,
                       borderRadius: "7px",
                       padding: "8px",
@@ -20298,7 +20134,7 @@ ${script}` }
                         style: {
                           background: "transparent",
                           border: "none",
-                          color: theme2.textMuted,
+                          color: theme.textMuted,
                           cursor: "pointer",
                           padding: "2px",
                           borderRadius: "4px",
@@ -20308,9 +20144,9 @@ ${script}` }
                           e.currentTarget.style.color = "#ef4444";
                         },
                         onMouseLeave: (e) => {
-                          e.currentTarget.style.color = theme2.textMuted;
+                          e.currentTarget.style.color = theme.textMuted;
                         }
-                      }, h(Icon, { name: "close", size: 12 })) : h("span", { style: { fontSize: "10px", color: theme2.textMuted } }, "\u672A\u8BBE\u7F6E")
+                      }, h(Icon, { name: "close", size: 12 })) : h("span", { style: { fontSize: "10px", color: theme.textMuted } }, "\u672A\u8BBE\u7F6E")
                     ]),
                     frame ? h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, [
                       h("img", {
@@ -20321,14 +20157,14 @@ ${script}` }
                           height: "44px",
                           objectFit: "cover",
                           borderRadius: "5px",
-                          border: `1px solid ${theme2.borderSubtle}`,
+                          border: `1px solid ${theme.borderSubtle}`,
                           display: "block",
                           flexShrink: 0
                         }
                       }),
                       h("div", { style: { flex: 1, minWidth: 0 } }, [
-                        h("div", { style: { fontSize: "11px", color: theme2.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, frame.name),
-                        h("div", { style: { fontSize: "10px", color: theme2.textMuted, marginTop: "1px" } }, frame.size)
+                        h("div", { style: { fontSize: "11px", color: theme.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, frame.name),
+                        h("div", { style: { fontSize: "10px", color: theme.textMuted, marginTop: "1px" } }, frame.size)
                       ]),
                       h("button", {
                         type: "button",
@@ -20337,9 +20173,9 @@ ${script}` }
                         style: {
                           padding: "3px 7px",
                           borderRadius: "4px",
-                          background: theme2.chipNormalBg,
-                          border: `1px solid ${theme2.borderSubtle}`,
-                          color: theme2.textSecondary,
+                          background: theme.chipNormalBg,
+                          border: `1px solid ${theme.borderSubtle}`,
+                          color: theme.textSecondary,
                           fontSize: "10.5px",
                           cursor: "pointer",
                           flexShrink: 0
@@ -20348,7 +20184,7 @@ ${script}` }
                     ]) : h("div", {
                       onClick: () => inputRef.current && inputRef.current.click(),
                       style: {
-                        border: `1px dashed ${theme2.borderStrong}`,
+                        border: `1px dashed ${theme.borderStrong}`,
                         borderRadius: "5px",
                         padding: "10px 8px",
                         textAlign: "center",
@@ -20360,16 +20196,16 @@ ${script}` }
                         transition: "all 0.15s ease"
                       },
                       onMouseEnter: (e) => {
-                        e.currentTarget.style.borderColor = theme2.textPrimary;
+                        e.currentTarget.style.borderColor = theme.textPrimary;
                       },
                       onMouseLeave: (e) => {
-                        e.currentTarget.style.borderColor = theme2.borderStrong;
+                        e.currentTarget.style.borderColor = theme.borderStrong;
                       }
                     }, [
-                      h(Icon, { name: "upload", size: 13, style: { color: theme2.textSecondary } }),
-                      h("span", { style: { fontSize: "10px", color: theme2.textMuted } }, emptyText)
+                      h(Icon, { name: "upload", size: 13, style: { color: theme.textSecondary } }),
+                      h("span", { style: { fontSize: "10px", color: theme.textMuted } }, emptyText)
                     ]),
-                    h("div", { style: { fontSize: "10px", color: theme2.textMuted, lineHeight: "1.4" } }, hint)
+                    h("div", { style: { fontSize: "10px", color: theme.textMuted, lineHeight: "1.4" } }, hint)
                   ]);
                   const handleDropFile = (e) => {
                     e.preventDefault();
@@ -20792,8 +20628,8 @@ ${script}` }
                       height: "100%",
                       display: "flex",
                       flexDirection: "column",
-                      background: theme2.bgMain,
-                      color: theme2.textPrimary,
+                      background: theme.bgMain,
+                      color: theme.textPrimary,
                       fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
                       overflow: "hidden"
                     }
@@ -20803,12 +20639,12 @@ ${script}` }
                       style: {
                         height: "52px",
                         padding: "0 20px",
-                        borderBottom: `1px solid ${theme2.borderSubtle}`,
+                        borderBottom: `1px solid ${theme.borderSubtle}`,
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
                         flexShrink: 0,
-                        background: theme2.bgHeader
+                        background: theme.bgHeader
                       }
                     }, [
                       // 左侧品牌标识
@@ -20818,22 +20654,22 @@ ${script}` }
                             width: "28px",
                             height: "28px",
                             borderRadius: "6px",
-                            background: theme2.isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.05)",
-                            border: `1px solid ${theme2.borderSubtle}`,
+                            background: theme.isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.05)",
+                            border: `1px solid ${theme.borderSubtle}`,
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            color: theme2.textPrimary
+                            color: theme.textPrimary
                           }
                         }, h(Icon, { name: "palette", size: 15 })),
                         h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, [
-                          h("span", { style: { fontWeight: "600", fontSize: "13px", letterSpacing: "-0.2px", color: theme2.textPrimary } }, "\u521B\u4F5C\u5DE5\u574A"),
+                          h("span", { style: { fontWeight: "600", fontSize: "13px", letterSpacing: "-0.2px", color: theme.textPrimary } }, "\u521B\u4F5C\u5DE5\u574A"),
                           h("span", {
                             style: {
                               fontSize: "10px",
-                              background: theme2.isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.06)",
-                              border: `1px solid ${theme2.borderSubtle}`,
-                              color: theme2.textSecondary,
+                              background: theme.isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.06)",
+                              border: `1px solid ${theme.borderSubtle}`,
+                              color: theme.textSecondary,
                               padding: "1px 5px",
                               borderRadius: "4px",
                               letterSpacing: "0.4px",
@@ -20854,8 +20690,8 @@ ${script}` }
                               padding: "2px 6px",
                               cursor: "pointer",
                               background: "transparent",
-                              color: theme2.textSecondary,
-                              border: "1px solid " + theme2.borderSubtle,
+                              color: theme.textSecondary,
+                              border: "1px solid " + theme.borderSubtle,
                               borderRadius: "4px"
                             }
                           }, "\u65B0\u7248\u753B\u5E03")
@@ -20865,10 +20701,10 @@ ${script}` }
                       h("div", {
                         style: {
                           display: "flex",
-                          background: theme2.chipNormalBg,
+                          background: theme.chipNormalBg,
                           borderRadius: "7px",
                           padding: "3px",
-                          border: `1px solid ${theme2.borderSubtle}`
+                          border: `1px solid ${theme.borderSubtle}`
                         }
                       }, [
                         h("button", {
@@ -20883,9 +20719,9 @@ ${script}` }
                             display: "flex",
                             alignItems: "center",
                             gap: "6px",
-                            background: mode === "image" ? theme2.chipActiveBg : "transparent",
-                            color: mode === "image" ? theme2.chipActiveText : theme2.textMuted,
-                            boxShadow: mode === "image" ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                            background: mode === "image" ? theme.chipActiveBg : "transparent",
+                            color: mode === "image" ? theme.chipActiveText : theme.textMuted,
+                            boxShadow: mode === "image" ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                             transition: "all 0.15s ease"
                           },
                           onClick: () => setMode("image")
@@ -20905,9 +20741,9 @@ ${script}` }
                             display: "flex",
                             alignItems: "center",
                             gap: "6px",
-                            background: mode === "video" ? theme2.chipActiveBg : "transparent",
-                            color: mode === "video" ? theme2.chipActiveText : theme2.textMuted,
-                            boxShadow: mode === "video" ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                            background: mode === "video" ? theme.chipActiveBg : "transparent",
+                            color: mode === "video" ? theme.chipActiveText : theme.textMuted,
+                            boxShadow: mode === "video" ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                             transition: "all 0.15s ease"
                           },
                           onClick: () => setMode("video")
@@ -20927,9 +20763,9 @@ ${script}` }
                             display: "flex",
                             alignItems: "center",
                             gap: "6px",
-                            background: mode === "canvas" ? theme2.chipActiveBg : "transparent",
-                            color: mode === "canvas" ? theme2.chipActiveText : theme2.textMuted,
-                            boxShadow: mode === "canvas" ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                            background: mode === "canvas" ? theme.chipActiveBg : "transparent",
+                            color: mode === "canvas" ? theme.chipActiveText : theme.textMuted,
+                            boxShadow: mode === "canvas" ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                             transition: "all 0.15s ease"
                           },
                           onClick: () => {
@@ -20950,10 +20786,10 @@ ${script}` }
                             style: {
                               fontSize: "12px",
                               padding: "4px 10px",
-                              background: theme2.chipNormalBg,
+                              background: theme.chipNormalBg,
                               borderRadius: "6px",
-                              border: `1px solid ${theme2.borderSubtle}`,
-                              color: theme2.textSecondary,
+                              border: `1px solid ${theme.borderSubtle}`,
+                              color: theme.textSecondary,
                               display: "flex",
                               alignItems: "center",
                               gap: "6px",
@@ -20965,8 +20801,8 @@ ${script}` }
                               setShowStudioPopover((v) => !v);
                             }
                           }, [
-                            h(Icon, { name: billing.isSuper || billing.hasSubscription ? "crown" : "wallet", size: 13, style: { opacity: 0.9, color: billing.isSuper ? theme2.isDark ? "#06b6d4" : "#0891b2" : billing.hasSubscription ? theme2.isDark ? "#f59e0b" : "#d97706" : "inherit" } }),
-                            h("span", { style: { color: theme2.textPrimary, fontWeight: "500" } }, billing.pillText)
+                            h(Icon, { name: billing.isSuper || billing.hasSubscription ? "crown" : "wallet", size: 13, style: { opacity: 0.9, color: billing.isSuper ? theme.isDark ? "#06b6d4" : "#0891b2" : billing.hasSubscription ? theme.isDark ? "#f59e0b" : "#d97706" : "inherit" } }),
+                            h("span", { style: { color: theme.textPrimary, fontWeight: "500" } }, billing.pillText)
                           ]),
                           showStudioPopover && h(WineTokenAccountPopover, {
                             positionTop: true,
@@ -20977,8 +20813,8 @@ ${script}` }
                           type: "button",
                           style: {
                             background: "transparent",
-                            border: `1px solid ${theme2.borderStrong}`,
-                            color: theme2.textSecondary,
+                            border: `1px solid ${theme.borderStrong}`,
+                            color: theme.textSecondary,
                             borderRadius: "6px",
                             padding: "4px 10px",
                             fontSize: "12px",
@@ -20989,12 +20825,12 @@ ${script}` }
                             transition: "all 0.15s ease"
                           },
                           onMouseEnter: (e) => {
-                            e.currentTarget.style.color = theme2.textPrimary;
-                            e.currentTarget.style.borderColor = theme2.textPrimary;
+                            e.currentTarget.style.color = theme.textPrimary;
+                            e.currentTarget.style.borderColor = theme.textPrimary;
                           },
                           onMouseLeave: (e) => {
-                            e.currentTarget.style.color = theme2.textSecondary;
-                            e.currentTarget.style.borderColor = theme2.borderStrong;
+                            e.currentTarget.style.color = theme.textSecondary;
+                            e.currentTarget.style.borderColor = theme.borderStrong;
                           },
                           onClick: () => setShowTutorial(true)
                         }, [
@@ -21005,8 +20841,8 @@ ${script}` }
                           type: "button",
                           style: {
                             background: "transparent",
-                            border: `1px solid ${theme2.borderStrong}`,
-                            color: theme2.textSecondary,
+                            border: `1px solid ${theme.borderStrong}`,
+                            color: theme.textSecondary,
                             borderRadius: "6px",
                             padding: "4px 10px",
                             fontSize: "12px",
@@ -21017,12 +20853,12 @@ ${script}` }
                             transition: "all 0.15s ease"
                           },
                           onMouseEnter: (e) => {
-                            e.currentTarget.style.color = theme2.textPrimary;
-                            e.currentTarget.style.borderColor = theme2.textPrimary;
+                            e.currentTarget.style.color = theme.textPrimary;
+                            e.currentTarget.style.borderColor = theme.textPrimary;
                           },
                           onMouseLeave: (e) => {
-                            e.currentTarget.style.color = theme2.textSecondary;
-                            e.currentTarget.style.borderColor = theme2.borderStrong;
+                            e.currentTarget.style.color = theme.textSecondary;
+                            e.currentTarget.style.borderColor = theme.borderStrong;
                           },
                           onClick: () => {
                             if (window.__dsh_layout_selectPanel) {
@@ -21048,7 +20884,7 @@ ${script}` }
                         const canvasEngine = typeof window !== "undefined" && window.localStorage && window.localStorage.getItem("WINETOKEN_CANVAS_ENGINE") || "reactflow";
                         return canvasEngine === "legacy" || !ReactFlowWorkspace ? LegacyCanvasWorkspace : ReactFlowWorkspace;
                       })(), {
-                        theme: theme2,
+                        theme,
                         isVip,
                         isSvip,
                         isSuper,
@@ -21069,67 +20905,16 @@ ${script}` }
                       h("div", {
                         style: {
                           padding: "20px 22px",
-                          background: theme2.bgSidebar,
-                          borderRight: `1px solid ${theme2.borderSubtle}`,
+                          background: theme.bgSidebar,
+                          borderRight: `1px solid ${theme.borderSubtle}`,
                           overflowY: "auto",
                           display: "flex",
                           flexDirection: "column",
                           gap: "18px"
                         }
                       }, [
-                        // 1. 基底模型选择 (价格根据 VIP 身份自适应)
+                        // 1. 基底模型选择
                         h("div", {}, [
-                          h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } }, [
-                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme2.textSecondary } }, "\u57FA\u5E95\u6A21\u578B"),
-                            h("div", { style: { display: "flex", alignItems: "center", gap: "5px" } }, [
-                              mode === "image" ? effectiveSinglePrice === 0 ? h("span", { style: { fontSize: "11px", color: "#22c55e", fontWeight: "500" } }, "\u9650\u514D\u76F4\u51FA") : effectiveSinglePrice != null ? [
-                                isVip ? h("span", {
-                                  style: {
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "3px",
-                                    fontSize: "11px",
-                                    color: "#22c55e",
-                                    fontWeight: "600"
-                                  }
-                                }, [
-                                  h(Icon, { name: "crown", size: 12 }),
-                                  h("span", {}, `${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"} \xA5${formatCNY(effectiveSinglePrice)}/\u5F20`)
-                                ]) : h("span", { style: { fontSize: "11px", color: theme2.textSecondary } }, `\xA5${formatCNY(effectiveSinglePrice)}/\u5F20`),
-                                isVip && currentModelObj.vipPrice != null && currentModelObj.price > currentModelObj.vipPrice && h("span", {
-                                  style: {
-                                    fontSize: "10px",
-                                    color: theme2.textMuted,
-                                    textDecoration: "line-through"
-                                  }
-                                }, `\u539F\xA5${formatCNY(currentModelObj.price)}`)
-                              ] : h("span", { style: { fontSize: "11px", color: theme2.textSecondary } }, isVip && currentModelObj.vipPriceText ? currentModelObj.vipPriceText : currentModelObj.priceText || "") : (
-                                // 视频模式下：动态按当前所选秒数计算展示 (SVIP/Super 9折，VIP 95折)
-                                [
-                                  isVip ? h("span", {
-                                    style: {
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: "3px",
-                                      fontSize: "11px",
-                                      color: "#22c55e",
-                                      fontWeight: "600"
-                                    }
-                                  }, [
-                                    h(Icon, { name: "crown", size: 12 }),
-                                    h("span", {}, `${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"} \xA5${formatCNY(estCost)}/${duration}\u79D2 (\xA5${formatCNY(effectiveSecPrice)}/\u79D2)`)
-                                  ]) : h("span", { style: { fontSize: "11px", color: theme2.textSecondary } }, `\xA5${formatCNY(estCost)}/${duration}\u79D2 (\xA5${formatCNY(effectiveSecPrice)}/\u79D2)`),
-                                  isVip && currentModelObj.pricePerSecond && currentModelObj.pricePerSecond > effectiveSecPrice && h("span", {
-                                    style: {
-                                      fontSize: "10px",
-                                      color: theme2.textMuted,
-                                      textDecoration: "line-through"
-                                    }
-                                  }, `\u539F\xA5${formatCNY(currentModelObj.pricePerSecond * duration)}`)
-                                ]
-                              )
-                            ])
-                          ]),
                           h("div", {
                             style: {
                               display: "flex",
@@ -21139,40 +20924,23 @@ ${script}` }
                             }
                           }, currentModels.map((m) => {
                             const isSelected = selectedModel === m.id;
-                            let priceDisplay = "";
-                            let isItemFree = false;
-                            if (mode === "image") {
-                              const effP = getModelEffectivePrice(m);
-                              isItemFree = effP === 0 || m.tag && m.tag.includes("\u9650\u514D");
-                              if (effP != null) {
-                                if (effP === 0) priceDisplay = "\u9650\u514D \xA50.00";
-                                else if (isVip && m.vipPrice != null) priceDisplay = `${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"} \xA5${formatCNY(effP)}/\u5F20`;
-                                else priceDisplay = `\xA5${formatCNY(effP)}/\u5F20`;
-                              } else {
-                                priceDisplay = isVip && m.vipPriceText ? m.vipPriceText : m.priceText;
-                              }
-                            } else {
-                              const secP = isVip ? isSvip && m.vipPricePerSecond != null ? m.vipPricePerSecond : Number(((m.pricePerSecond || 0.15) * discountRatio).toFixed(3)) : m.pricePerSecond || 0.15;
-                              isItemFree = secP === 0 || m.tag && m.tag.includes("\u9650\u514D");
-                              priceDisplay = isItemFree ? "\u9650\u514D \xA50.00" : isVip ? `${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"} \xA5${formatCNY(secP)}/\u79D2` : `\xA5${formatCNY(secP)}/\u79D2`;
-                            }
                             return h("div", {
                               key: m.id,
                               onClick: () => setSelectedModel(m.id),
                               style: {
                                 padding: "9px 12px",
                                 borderRadius: "8px",
-                                border: isSelected ? theme2.isDark ? "1.5px solid #38bdf8" : "1.5px solid #0284c7" : `1px solid ${theme2.borderSubtle}`,
-                                backgroundColor: isSelected ? theme2.isDark ? "rgba(56, 189, 248, 0.10)" : "rgba(2, 132, 199, 0.06)" : theme2.bgInput,
+                                border: isSelected ? theme.isDark ? "1.5px solid #38bdf8" : "1.5px solid #0284c7" : `1px solid ${theme.borderSubtle}`,
+                                backgroundColor: isSelected ? theme.isDark ? "rgba(56, 189, 248, 0.10)" : "rgba(2, 132, 199, 0.06)" : theme.bgInput,
                                 cursor: "pointer",
                                 display: "flex",
                                 flexDirection: "column",
                                 gap: "4px",
                                 transition: "all 0.15s ease",
-                                boxShadow: isSelected ? theme2.isDark ? "0 0 10px rgba(56, 189, 248, 0.12)" : "0 2px 8px rgba(2, 132, 199, 0.08)" : "none"
+                                boxShadow: isSelected ? theme.isDark ? "0 0 10px rgba(56, 189, 248, 0.12)" : "0 2px 8px rgba(2, 132, 199, 0.08)" : "none"
                               }
                             }, [
-                              // 首行：左侧完整全称 + Tag徽章；右侧生效价格
+                              // 首行：完整全称 + Tag徽章
                               h("div", {
                                 style: {
                                   display: "flex",
@@ -21194,7 +20962,7 @@ ${script}` }
                                     style: {
                                       fontSize: "12px",
                                       fontWeight: isSelected ? "700" : "600",
-                                      color: isSelected ? theme2.isDark ? "#38bdf8" : "#0284c7" : theme2.textPrimary,
+                                      color: isSelected ? theme.isDark ? "#38bdf8" : "#0284c7" : theme.textPrimary,
                                       whiteSpace: "nowrap"
                                     }
                                   }, m.name),
@@ -21204,35 +20972,18 @@ ${script}` }
                                       fontWeight: 500,
                                       padding: "1.5px 5.5px",
                                       borderRadius: "4px",
-                                      backgroundColor: isSelected ? "rgba(6, 182, 212, 0.2)" : theme2.isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
-                                      color: isSelected ? "#06b6d4" : theme2.textMuted,
+                                      backgroundColor: isSelected ? "rgba(6, 182, 212, 0.2)" : theme.isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
+                                      color: isSelected ? "#06b6d4" : theme.textMuted,
                                       flexShrink: 0
                                     }
                                   }, m.tag)
-                                ]),
-                                h("div", {
-                                  style: {
-                                    flexShrink: 0,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "4px"
-                                  }
-                                }, [
-                                  h("span", {
-                                    style: {
-                                      fontSize: "11px",
-                                      fontWeight: "600",
-                                      color: isSelected ? theme2.isDark ? "#38bdf8" : "#0284c7" : isItemFree ? "#22c55e" : isVip ? theme2.isDark ? "#38bdf8" : "#0284c7" : theme2.textPrimary,
-                                      fontFamily: "monospace"
-                                    }
-                                  }, priceDisplay)
                                 ])
                               ]),
                               // 次行：模型特性说明 (清晰呈现模型特点，杜绝盲选)
                               m.desc && h("div", {
                                 style: {
                                   fontSize: "10.5px",
-                                  color: isSelected ? theme2.isDark ? "#cbd5e1" : "#475569" : theme2.textMuted,
+                                  color: isSelected ? theme.isDark ? "#cbd5e1" : "#475569" : theme.textMuted,
                                   lineHeight: "1.35",
                                   overflow: "hidden",
                                   textOverflow: "ellipsis",
@@ -21248,17 +20999,17 @@ ${script}` }
                             h("div", { style: { display: "flex", alignItems: "center", gap: "5px" } }, [
                               h(
                                 "label",
-                                { style: { fontSize: "12px", fontWeight: "500", color: theme2.textSecondary } },
+                                { style: { fontSize: "12px", fontWeight: "500", color: theme.textSecondary } },
                                 mode === "image" ? `\u53C2\u8003\u56FE\u5E93 (${referenceSlots.length}/5)` : isVideoMultiRefActive ? `${isH3StudioModel ? "\u5168\u80FD\u53C2\u8003\u56FE\u5E93" : "\u53C2\u8003\u56FE\u5E93"} (${referenceSlots.length}/${maxRefSlots})` : videoCaps.supportsLastFrame ? "\u89C6\u9891\u753B\u9762\u5E27 (\u9996\u5E27/\u5C3E\u5E27)" : "\u89C6\u9891\u753B\u9762\u5E27 (\u9996\u5E27)"
                               ),
-                              (mode === "image" || isVideoMultiRefActive) && referenceSlots.length > 0 && h("span", { style: { fontSize: "10.5px", color: theme2.textMuted } }, "\u53EF\u62D6\u62FD\u81F3\u8F93\u5165\u6846")
+                              (mode === "image" || isVideoMultiRefActive) && referenceSlots.length > 0 && h("span", { style: { fontSize: "10.5px", color: theme.textMuted } }, "\u53EF\u62D6\u62FD\u81F3\u8F93\u5165\u6846")
                             ]),
                             h(
                               "span",
                               {
                                 style: {
                                   fontSize: "11px",
-                                  color: mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme2.textMuted : lastFrame && !firstFrame ? "#f59e0b" : firstFrame ? "#22c55e" : theme2.textMuted : referenceSlots.length > 5 ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme2.textMuted
+                                  color: mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme.textMuted : lastFrame && !firstFrame ? "#f59e0b" : firstFrame ? "#22c55e" : theme.textMuted : referenceSlots.length > 5 ? "#f59e0b" : referenceSlots.length > 0 ? "#22c55e" : theme.textMuted
                                 }
                               },
                               mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > maxRefSlots ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D ${maxRefSlots} \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE` : isH3StudioModel ? "\u9700\u81F3\u5C11 1 \u5F20\u53C2\u8003\u56FE" : `\u53EF\u9009 \xB7 \u6700\u591A ${maxRefSlots} \u5F20` : firstFrame ? lastFrame ? "\u9996\u5C3E\u5E27\u9A71\u52A8 \xB7 \u6A21\u578B\u660E\u786E\u8BC6\u522B\u5F00\u573A/\u7ED3\u675F\u753B\u9762" : "\u9996\u5E27\u9A71\u52A8 \xB7 \u6A21\u578B\u660E\u786E\u8BC6\u522B\u5F00\u573A\u753B\u9762" : lastFrame ? "\u4EC5\u5C3E\u5E27 \xB7 \u987B\u8865\u9996\u5E27" : "\u53EF\u9009" : referenceSlots.length > 5 ? `\u5DF2\u4F20 ${referenceSlots.length} \u5F20 (\u4EC5\u524D 5 \u5F20\u751F\u6548)` : referenceSlots.length > 0 ? `\u5DF2\u542F\u7528 ${referenceSlots.length} \u5F20\u57AB\u56FE` : "\u53EF\u9009"
@@ -21272,8 +21023,8 @@ ${script}` }
                               gap: "4px",
                               padding: "3px",
                               borderRadius: "7px",
-                              background: theme2.chipNormalBg,
-                              border: `1px solid ${theme2.borderSubtle}`,
+                              background: theme.chipNormalBg,
+                              border: `1px solid ${theme.borderSubtle}`,
                               marginBottom: "8px"
                             }
                           }, [
@@ -21292,9 +21043,9 @@ ${script}` }
                                 fontSize: "11.5px",
                                 fontWeight: active ? "600" : "400",
                                 cursor: "pointer",
-                                background: active ? theme2.chipActiveBg : "transparent",
-                                color: active ? theme2.chipActiveText : theme2.textMuted,
-                                boxShadow: active ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                                background: active ? theme.chipActiveBg : "transparent",
+                                color: active ? theme.chipActiveText : theme.textMuted,
+                                boxShadow: active ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                                 transition: "all 0.15s ease"
                               }
                             }, opt.label);
@@ -21331,9 +21082,9 @@ ${script}` }
                               style: {
                                 fontSize: "10.5px",
                                 lineHeight: "1.45",
-                                color: theme2.textSecondary,
-                                background: theme2.chipNormalBg,
-                                border: `1px solid ${theme2.borderSubtle}`,
+                                color: theme.textSecondary,
+                                background: theme.chipNormalBg,
+                                border: `1px solid ${theme.borderSubtle}`,
                                 borderRadius: "6px",
                                 padding: "6px 8px",
                                 marginBottom: "8px"
@@ -21356,7 +21107,7 @@ ${script}` }
                             !videoCaps.supportsMultiRef && h("div", {
                               style: {
                                 fontSize: "10.5px",
-                                color: theme2.textMuted,
+                                color: theme.textMuted,
                                 lineHeight: "1.45",
                                 padding: "2px 2px 0"
                               }
@@ -21372,7 +21123,7 @@ ${script}` }
                               style: {
                                 fontSize: "10.5px",
                                 color: "#f59e0b",
-                                background: theme2.isDark ? "rgba(245,158,11,0.1)" : "rgba(245,158,11,0.08)",
+                                background: theme.isDark ? "rgba(245,158,11,0.1)" : "rgba(245,158,11,0.08)",
                                 border: "1px solid rgba(245,158,11,0.35)",
                                 borderRadius: "6px",
                                 padding: "5px 8px",
@@ -21389,8 +21140,8 @@ ${script}` }
                                   display: "flex",
                                   alignItems: "center",
                                   gap: "8px",
-                                  background: theme2.bgInput,
-                                  border: `1px ${isOverflowSlot ? "dashed #f59e0b" : `solid ${theme2.borderStrong}`}`,
+                                  background: theme.bgInput,
+                                  border: `1px ${isOverflowSlot ? "dashed #f59e0b" : `solid ${theme.borderStrong}`}`,
                                   borderRadius: "7px",
                                   padding: "6px 8px",
                                   position: "relative",
@@ -21420,7 +21171,7 @@ ${script}` }
                                       height: "38px",
                                       objectFit: "cover",
                                       borderRadius: "5px",
-                                      border: `1px solid ${theme2.borderSubtle}`,
+                                      border: `1px solid ${theme.borderSubtle}`,
                                       display: "block"
                                     }
                                   }),
@@ -21465,9 +21216,9 @@ ${script}` }
                                       width: "100%",
                                       padding: "2px 5px",
                                       borderRadius: "4px",
-                                      background: theme2.bgSidebar,
-                                      border: `1px solid ${theme2.textPrimary}`,
-                                      color: theme2.textPrimary,
+                                      background: theme.bgSidebar,
+                                      border: `1px solid ${theme.textPrimary}`,
+                                      color: theme.textPrimary,
                                       fontSize: "11.5px",
                                       outline: "none",
                                       boxSizing: "border-box"
@@ -21480,7 +21231,7 @@ ${script}` }
                                     },
                                     style: {
                                       fontSize: "12px",
-                                      color: theme2.textPrimary,
+                                      color: theme.textPrimary,
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
                                       whiteSpace: "nowrap",
@@ -21495,7 +21246,7 @@ ${script}` }
                                   ]),
                                   h(
                                     "div",
-                                    { style: { fontSize: "10.5px", color: isOverflowSlot ? "#f59e0b" : theme2.textMuted, marginTop: "2px" } },
+                                    { style: { fontSize: "10.5px", color: isOverflowSlot ? "#f59e0b" : theme.textMuted, marginTop: "2px" } },
                                     isOverflowSlot ? `${slot.size} \xB7 \u4EC5\u524D ${maxRefSlots} \u5F20\u751F\u6548` : slot.size
                                   )
                                 ]),
@@ -21511,9 +21262,9 @@ ${script}` }
                                       height: "15px",
                                       padding: 0,
                                       borderRadius: "3px",
-                                      background: theme2.chipNormalBg,
-                                      border: `1px solid ${theme2.borderSubtle}`,
-                                      color: arrIdx === 0 ? theme2.textMuted : theme2.textSecondary,
+                                      background: theme.chipNormalBg,
+                                      border: `1px solid ${theme.borderSubtle}`,
+                                      color: arrIdx === 0 ? theme.textMuted : theme.textSecondary,
                                       opacity: arrIdx === 0 ? 0.35 : 1,
                                       cursor: arrIdx === 0 ? "not-allowed" : "pointer",
                                       display: "flex",
@@ -21531,9 +21282,9 @@ ${script}` }
                                       height: "15px",
                                       padding: 0,
                                       borderRadius: "3px",
-                                      background: theme2.chipNormalBg,
-                                      border: `1px solid ${theme2.borderSubtle}`,
-                                      color: arrIdx === referenceSlots.length - 1 ? theme2.textMuted : theme2.textSecondary,
+                                      background: theme.chipNormalBg,
+                                      border: `1px solid ${theme.borderSubtle}`,
+                                      color: arrIdx === referenceSlots.length - 1 ? theme.textMuted : theme.textSecondary,
                                       opacity: arrIdx === referenceSlots.length - 1 ? 0.35 : 1,
                                       cursor: arrIdx === referenceSlots.length - 1 ? "not-allowed" : "pointer",
                                       display: "flex",
@@ -21550,9 +21301,9 @@ ${script}` }
                                   style: {
                                     padding: "3px 7px",
                                     borderRadius: "4px",
-                                    background: theme2.chipNormalBg,
-                                    border: `1px solid ${theme2.borderSubtle}`,
-                                    color: theme2.textSecondary,
+                                    background: theme.chipNormalBg,
+                                    border: `1px solid ${theme.borderSubtle}`,
+                                    color: theme.textSecondary,
                                     fontSize: "11px",
                                     cursor: "pointer",
                                     display: "flex",
@@ -21577,7 +21328,7 @@ ${script}` }
                                   style: {
                                     background: "transparent",
                                     border: "none",
-                                    color: theme2.textMuted,
+                                    color: theme.textMuted,
                                     cursor: "pointer",
                                     padding: "4px",
                                     borderRadius: "4px",
@@ -21590,7 +21341,7 @@ ${script}` }
                                     e.currentTarget.style.color = "#ef4444";
                                   },
                                   onMouseLeave: (e) => {
-                                    e.currentTarget.style.color = theme2.textMuted;
+                                    e.currentTarget.style.color = theme.textMuted;
                                   }
                                 }, h(Icon, { name: "close", size: 13 }))
                               ]);
@@ -21602,9 +21353,9 @@ ${script}` }
                               style: {
                                 padding: "6px 10px",
                                 borderRadius: "6px",
-                                border: `1px dashed ${theme2.borderStrong}`,
+                                border: `1px dashed ${theme.borderStrong}`,
                                 background: "transparent",
-                                color: theme2.textSecondary,
+                                color: theme.textSecondary,
                                 fontSize: "11.5px",
                                 cursor: "pointer",
                                 display: "flex",
@@ -21614,12 +21365,12 @@ ${script}` }
                                 transition: "all 0.15s ease"
                               },
                               onMouseEnter: (e) => {
-                                e.currentTarget.style.borderColor = theme2.textPrimary;
-                                e.currentTarget.style.color = theme2.textPrimary;
+                                e.currentTarget.style.borderColor = theme.textPrimary;
+                                e.currentTarget.style.color = theme.textPrimary;
                               },
                               onMouseLeave: (e) => {
-                                e.currentTarget.style.borderColor = theme2.borderStrong;
-                                e.currentTarget.style.color = theme2.textSecondary;
+                                e.currentTarget.style.borderColor = theme.borderStrong;
+                                e.currentTarget.style.color = theme.textSecondary;
                               }
                             }, [
                               h(Icon, { name: "plus", size: 12 }),
@@ -21633,8 +21384,8 @@ ${script}` }
                             },
                             onDrop: handleDropFile,
                             style: {
-                              border: `1px dashed ${theme2.borderStrong}`,
-                              background: theme2.chipNormalBg,
+                              border: `1px dashed ${theme.borderStrong}`,
+                              background: theme.chipNormalBg,
                               borderRadius: "7px",
                               padding: "12px 14px",
                               textAlign: "center",
@@ -21646,17 +21397,17 @@ ${script}` }
                               transition: "all 0.15s ease"
                             },
                             onMouseEnter: (e) => {
-                              e.currentTarget.style.borderColor = theme2.textPrimary;
+                              e.currentTarget.style.borderColor = theme.textPrimary;
                             },
                             onMouseLeave: (e) => {
-                              e.currentTarget.style.borderColor = theme2.borderStrong;
+                              e.currentTarget.style.borderColor = theme.borderStrong;
                             }
                           }, [
-                            h(Icon, { name: "upload", size: 16, style: { color: theme2.textSecondary } }),
-                            h("span", { style: { fontSize: "11.5px", color: theme2.textSecondary } }, `\u70B9\u51FB\u6216\u62D6\u62FD\u4E0A\u4F20\u53C2\u8003\u56FE (\u6700\u591A${maxRefSlots}\u5F20)`),
+                            h(Icon, { name: "upload", size: 16, style: { color: theme.textSecondary } }),
+                            h("span", { style: { fontSize: "11.5px", color: theme.textSecondary } }, `\u70B9\u51FB\u6216\u62D6\u62FD\u4E0A\u4F20\u53C2\u8003\u56FE (\u6700\u591A${maxRefSlots}\u5F20)`),
                             h(
                               "span",
-                              { style: { fontSize: "10.5px", color: theme2.textMuted } },
+                              { style: { fontSize: "10.5px", color: theme.textMuted } },
                               mode === "video" ? "\u652F\u6301\u591A\u89D2\u8272/\u573A\u666F\u534F\u540C\u53C2\u8003\u3001\u4E0A\u4E0B\u8C03\u5E8F\u3001\u62D6\u62FD\u8FDB\u63D0\u793A\u8BCD" : "\u652F\u6301\u591A\u89D2\u8272\u4EBA\u7269\u4E0E\u573A\u666F\u57AB\u56FE\u3001\u62D6\u62FD\u6307\u4EE3"
                             )
                           ])
@@ -21664,13 +21415,13 @@ ${script}` }
                         // 3. 画面提示词 Prompt 与灵感标签 (支持光标拖拽参考图放置)
                         h("div", {}, [
                           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } }, [
-                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme2.textSecondary } }, "\u753B\u9762\u63CF\u8FF0 (Prompt)"),
+                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme.textSecondary } }, "\u753B\u9762\u63CF\u8FF0 (Prompt)"),
                             (mode === "image" || isVideoMultiRefActive) && h("button", {
                               type: "button",
                               style: {
                                 background: "transparent",
                                 border: "none",
-                                color: theme2.textSecondary,
+                                color: theme.textSecondary,
                                 fontSize: "11px",
                                 cursor: "pointer",
                                 display: "flex",
@@ -21679,10 +21430,10 @@ ${script}` }
                                 padding: "0"
                               },
                               onMouseEnter: (e) => {
-                                e.currentTarget.style.color = theme2.textPrimary;
+                                e.currentTarget.style.color = theme.textPrimary;
                               },
                               onMouseLeave: (e) => {
-                                e.currentTarget.style.color = theme2.textSecondary;
+                                e.currentTarget.style.color = theme.textSecondary;
                               },
                               onClick: () => setPrompt("\u4E2D\u666F \u534E\u661F\u5B66\u6821 @[\u56FE3:\u573A\u666F]\uFF0Cljw @[\u56FE1:\u4EBA\u7269] \u5E26\u7740\u6C34\u7403\u8DD1\u5411 710 @[\u56FE2:\u4EBA\u7269]\uFF0C\u64CD\u573A\u9633\u5149\u660E\u5A9A\u5B09\u620F\u6253\u95F9\uFF0C\u54C8\u82CF\u771F\u5B9E\u81EA\u7136\u5149\u5F71\u6444\u5F71")
                             }, [
@@ -21733,9 +21484,9 @@ ${script}` }
                               width: "100%",
                               padding: "10px 12px",
                               borderRadius: "7px",
-                              background: theme2.bgInput,
-                              border: `1px solid ${theme2.borderStrong}`,
-                              color: theme2.textPrimary,
+                              background: theme.bgInput,
+                              border: `1px solid ${theme.borderStrong}`,
+                              color: theme.textPrimary,
                               fontSize: "12.5px",
                               lineHeight: "1.5",
                               resize: "none",
@@ -21743,10 +21494,10 @@ ${script}` }
                               outline: "none"
                             },
                             onFocus: (e) => {
-                              e.target.style.borderColor = theme2.textPrimary;
+                              e.target.style.borderColor = theme.textPrimary;
                             },
                             onBlur: (e) => {
-                              e.target.style.borderColor = theme2.borderStrong;
+                              e.target.style.borderColor = theme.borderStrong;
                             }
                           }),
                           (() => {
@@ -21762,7 +21513,7 @@ ${script}` }
                                 fontSize: "11px",
                                 lineHeight: "1.4",
                                 color: "#f59e0b",
-                                background: theme2.isDark ? "rgba(245,158,11,0.1)" : "rgba(245,158,11,0.08)",
+                                background: theme.isDark ? "rgba(245,158,11,0.1)" : "rgba(245,158,11,0.08)",
                                 border: "1px solid rgba(245,158,11,0.35)",
                                 borderRadius: "5px",
                                 padding: "5px 8px"
@@ -21784,28 +21535,28 @@ ${script}` }
                             style: {
                               padding: "3px 8px",
                               borderRadius: "12px",
-                              border: `1px solid ${theme2.borderSubtle}`,
-                              background: theme2.chipNormalBg,
-                              color: theme2.textSecondary,
+                              border: `1px solid ${theme.borderSubtle}`,
+                              background: theme.chipNormalBg,
+                              color: theme.textSecondary,
                               fontSize: "11px",
                               cursor: "pointer",
                               transition: "all 0.15s ease"
                             },
                             onMouseEnter: (e) => {
-                              e.currentTarget.style.color = theme2.textPrimary;
-                              e.currentTarget.style.borderColor = theme2.borderStrong;
+                              e.currentTarget.style.color = theme.textPrimary;
+                              e.currentTarget.style.borderColor = theme.borderStrong;
                             },
                             onMouseLeave: (e) => {
-                              e.currentTarget.style.color = theme2.textSecondary;
-                              e.currentTarget.style.borderColor = theme2.borderSubtle;
+                              e.currentTarget.style.color = theme.textSecondary;
+                              e.currentTarget.style.borderColor = theme.borderSubtle;
                             }
                           }, "+ " + chip.label)))
                         ]),
                         // 4. 当前模型专属支持的分辨率规格 (独立配置)
                         availableResolutions.length > 0 && h("div", {}, [
                           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } }, [
-                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme2.textSecondary } }, "\u8F93\u51FA\u5206\u8FA8\u7387"),
-                            h("span", { style: { fontSize: "11px", color: theme2.textMuted } }, size)
+                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme.textSecondary } }, "\u8F93\u51FA\u5206\u8FA8\u7387"),
+                            h("span", { style: { fontSize: "11px", color: theme.textMuted } }, size)
                           ]),
                           h("div", {
                             style: {
@@ -21822,16 +21573,16 @@ ${script}` }
                               style: {
                                 padding: "7px 4px",
                                 borderRadius: "7px",
-                                border: `1px solid ${active ? theme2.isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)" : theme2.borderSubtle}`,
-                                background: active ? theme2.chipActiveBg : theme2.chipNormalBg,
-                                color: active ? theme2.chipActiveText : theme2.textMuted,
+                                border: `1px solid ${active ? theme.isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)" : theme.borderSubtle}`,
+                                background: active ? theme.chipActiveBg : theme.chipNormalBg,
+                                color: active ? theme.chipActiveText : theme.textMuted,
                                 fontSize: "11px",
                                 cursor: "pointer",
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
                                 gap: "4px",
-                                boxShadow: active ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                                boxShadow: active ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                                 transition: "all 0.15s ease"
                               }
                             }, [
@@ -21842,14 +21593,14 @@ ${script}` }
                         ]),
                         // 5. 规格数量 / 视频时长控制
                         mode === "image" ? h("div", {}, [
-                          h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme2.textSecondary, display: "block", marginBottom: "8px" } }, "\u751F\u6210\u6570\u91CF"),
+                          h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme.textSecondary, display: "block", marginBottom: "8px" } }, "\u751F\u6210\u6570\u91CF"),
                           h("div", {
                             style: {
                               display: "flex",
-                              background: theme2.chipNormalBg,
+                              background: theme.chipNormalBg,
                               borderRadius: "7px",
                               padding: "3px",
-                              border: `1px solid ${theme2.borderSubtle}`
+                              border: `1px solid ${theme.borderSubtle}`
                             }
                           }, [1, 2].map((n) => {
                             const active = count === n;
@@ -21862,28 +21613,27 @@ ${script}` }
                                 padding: "6px",
                                 borderRadius: "5px",
                                 border: "none",
-                                background: active ? theme2.chipActiveBg : "transparent",
-                                color: active ? theme2.chipActiveText : theme2.textMuted,
+                                background: active ? theme.chipActiveBg : "transparent",
+                                color: active ? theme.chipActiveText : theme.textMuted,
                                 fontWeight: active ? "600" : "400",
                                 fontSize: "12px",
                                 cursor: "pointer",
-                                boxShadow: active ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                                boxShadow: active ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                                 transition: "all 0.15s ease"
                               }
                             }, `${n} \u5F20`);
                           }))
                         ]) : h("div", {}, [
                           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } }, [
-                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme2.textSecondary } }, "\u751F\u6210\u65F6\u957F (\u79D2\u6570)"),
-                            h("span", { style: { fontSize: "11px", color: "#22c55e", fontWeight: "500" } }, `${duration} \u79D2 \xB7 \u9884\u4F30 \xA5${formatCNY(estCost)}`)
+                            h("label", { style: { fontSize: "12px", fontWeight: "500", color: theme.textSecondary } }, "\u751F\u6210\u65F6\u957F (\u79D2\u6570)")
                           ]),
                           h("div", {
                             style: {
                               display: "flex",
-                              background: theme2.chipNormalBg,
+                              background: theme.chipNormalBg,
                               borderRadius: "7px",
                               padding: "3px",
-                              border: `1px solid ${theme2.borderSubtle}`,
+                              border: `1px solid ${theme.borderSubtle}`,
                               gap: "4px"
                             }
                           }, (currentModelObj.durations || [{ val: 5, label: "5 \u79D2", tag: "\u6807\u914D" }]).map((d) => {
@@ -21897,8 +21647,8 @@ ${script}` }
                                 padding: "6px 4px",
                                 borderRadius: "5px",
                                 border: "none",
-                                background: active ? theme2.chipActiveBg : "transparent",
-                                color: active ? theme2.chipActiveText : theme2.textMuted,
+                                background: active ? theme.chipActiveBg : "transparent",
+                                color: active ? theme.chipActiveText : theme.textMuted,
                                 fontWeight: active ? "600" : "400",
                                 fontSize: "12px",
                                 cursor: "pointer",
@@ -21906,12 +21656,12 @@ ${script}` }
                                 flexDirection: "column",
                                 alignItems: "center",
                                 gap: "2px",
-                                boxShadow: active ? theme2.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                                boxShadow: active ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.4)" : "0 1px 3px rgba(0,0,0,0.1)" : "none",
                                 transition: "all 0.15s ease"
                               }
                             }, [
                               h("span", { style: { fontWeight: active ? "600" : "500" } }, d.label),
-                              d.tag && h("span", { style: { fontSize: "9.5px", color: active ? theme2.chipActiveText : theme2.textMuted, opacity: active ? 1 : 0.7 } }, d.tag)
+                              d.tag && h("span", { style: { fontSize: "9.5px", color: active ? theme.chipActiveText : theme.textMuted, opacity: active ? 1 : 0.7 } }, d.tag)
                             ]);
                           }))
                         ]),
@@ -21926,12 +21676,12 @@ ${script}` }
                               padding: "11px 16px",
                               borderRadius: "7px",
                               border: "none",
-                              background: isGenerating ? theme2.btnDisabledBg : theme2.btnPrimaryBg,
-                              color: isGenerating ? theme2.btnDisabledText : theme2.btnPrimaryText,
+                              background: isGenerating ? theme.btnDisabledBg : theme.btnPrimaryBg,
+                              color: isGenerating ? theme.btnDisabledText : theme.btnPrimaryText,
                               fontSize: "13px",
                               fontWeight: "600",
                               cursor: isGenerating ? "not-allowed" : "pointer",
-                              boxShadow: isGenerating ? "none" : theme2.isDark ? "0 2px 8px rgba(0,0,0,0.3)" : "0 2px 8px rgba(0,0,0,0.15)",
+                              boxShadow: isGenerating ? "none" : theme.isDark ? "0 2px 8px rgba(0,0,0,0.3)" : "0 2px 8px rgba(0,0,0,0.15)",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
@@ -21956,7 +21706,7 @@ ${script}` }
                             h(
                               "span",
                               {},
-                              mode === "image" ? referenceSlots.length > 0 ? `\u7ACB\u5373\u57AB\u56FE\u751F\u6210 \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : `\u7ACB\u5373\u751F\u6210 \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : isVideoMultiRefActive && referenceSlots.length > 0 ? `\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891 (${Math.min(referenceSlots.length, maxRefSlots)}\u56FE / ${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : !isVideoMultiRefActive && firstFrame ? `\u63D0\u4EA4${lastFrame ? "\u9996\u5C3E\u5E27" : "\u9996\u5E27"}\u751F\u89C6\u9891 (${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}` : `\u63D0\u4EA4\u6587\u751F\u89C6\u9891 (${duration}\u79D2) \xB7 \u9884\u4F30\u6D88\u8017 \xA5${formatCNY(estCost)}${isVip ? ` (${isSuper ? "SUPER" : isSvip ? "SVIP" : "VIP"}\u4F18\u5148\u6263\u5957\u9910)` : ""}`
+                              mode === "image" ? referenceSlots.length > 0 ? "\u7ACB\u5373\u57AB\u56FE\u751F\u6210" : "\u7ACB\u5373\u751F\u6210" : isVideoMultiRefActive && referenceSlots.length > 0 ? `\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891 (${Math.min(referenceSlots.length, maxRefSlots)}\u56FE / ${duration}\u79D2)` : !isVideoMultiRefActive && firstFrame ? `\u63D0\u4EA4${lastFrame ? "\u9996\u5C3E\u5E27" : "\u9996\u5E27"}\u751F\u89C6\u9891 (${duration}\u79D2)` : `\u63D0\u4EA4\u6587\u751F\u89C6\u9891 (${duration}\u79D2)`
                             )
                           ])
                         ])
@@ -21967,7 +21717,7 @@ ${script}` }
                           padding: "24px",
                           display: "flex",
                           flexDirection: "column",
-                          background: theme2.bgStage,
+                          background: theme.bgStage,
                           overflowY: "auto",
                           gap: "20px"
                         }
@@ -21977,9 +21727,9 @@ ${script}` }
                           style: {
                             flex: 1,
                             minHeight: "400px",
-                            background: theme2.bgCard,
+                            background: theme.bgCard,
                             borderRadius: "10px",
-                            border: `1px solid ${theme2.borderSubtle}`,
+                            border: `1px solid ${theme.borderSubtle}`,
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -22022,8 +21772,8 @@ ${script}` }
                                   maxWidth: "100%",
                                   maxHeight: "100%",
                                   borderRadius: "8px",
-                                  boxShadow: theme2.isDark ? "0 12px 32px rgba(0, 0, 0, 0.65)" : "0 12px 32px rgba(0, 0, 0, 0.12)",
-                                  border: `1px solid ${theme2.borderSubtle}`
+                                  boxShadow: theme.isDark ? "0 12px 32px rgba(0, 0, 0, 0.65)" : "0 12px 32px rgba(0, 0, 0, 0.12)",
+                                  border: `1px solid ${theme.borderSubtle}`
                                 }
                               }) : h("img", {
                                 src: activeImage.url,
@@ -22033,8 +21783,8 @@ ${script}` }
                                   maxHeight: "100%",
                                   objectFit: "contain",
                                   borderRadius: "8px",
-                                  boxShadow: theme2.isDark ? "0 12px 32px rgba(0, 0, 0, 0.65)" : "0 12px 32px rgba(0, 0, 0, 0.12)",
-                                  border: `1px solid ${theme2.borderSubtle}`,
+                                  boxShadow: theme.isDark ? "0 12px 32px rgba(0, 0, 0, 0.65)" : "0 12px 32px rgba(0, 0, 0, 0.12)",
+                                  border: `1px solid ${theme.borderSubtle}`,
                                   imageRendering: "-webkit-optimize-contrast"
                                 }
                               })
@@ -22049,11 +21799,11 @@ ${script}` }
                                 justifyContent: "center",
                                 flexWrap: "wrap",
                                 gap: "8px",
-                                background: theme2.floatingBarBg,
+                                background: theme.floatingBarBg,
                                 padding: "6px 12px",
                                 borderRadius: "8px",
-                                border: `1px solid ${theme2.floatingBarBorder}`,
-                                boxShadow: theme2.isDark ? "0 8px 20px rgba(0,0,0,0.5)" : "0 8px 20px rgba(0,0,0,0.1)",
+                                border: `1px solid ${theme.floatingBarBorder}`,
+                                boxShadow: theme.isDark ? "0 8px 20px rgba(0,0,0,0.5)" : "0 8px 20px rgba(0,0,0,0.1)",
                                 zIndex: 2,
                                 position: "relative"
                               }
@@ -22066,9 +21816,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.btnPrimaryBg,
+                                  background: theme.btnPrimaryBg,
                                   border: "none",
-                                  color: theme2.btnPrimaryText,
+                                  color: theme.btnPrimaryText,
                                   fontSize: "12px",
                                   fontWeight: "600",
                                   cursor: "pointer",
@@ -22089,9 +21839,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: savingId === (activeImage.id || activeImage.url) ? "wait" : "pointer",
                                   display: "flex",
@@ -22113,9 +21863,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 10px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textSecondary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textSecondary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22131,7 +21881,7 @@ ${script}` }
                                 style: {
                                   position: "absolute",
                                   top: "-36px",
-                                  background: theme2.isDark ? "#1f2937" : "#111827",
+                                  background: theme.isDark ? "#1f2937" : "#111827",
                                   color: "#ffffff",
                                   padding: "4px 10px",
                                   borderRadius: "6px",
@@ -22147,9 +21897,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22170,9 +21920,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22235,9 +21985,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22271,9 +22021,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22317,9 +22067,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22343,9 +22093,9 @@ ${script}` }
                                 style: {
                                   padding: "5px 12px",
                                   borderRadius: "5px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderStrong}`,
-                                  color: theme2.textPrimary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderStrong}`,
+                                  color: theme.textPrimary,
                                   fontSize: "12px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22360,7 +22110,7 @@ ${script}` }
                           ]) : h("div", {
                             style: {
                               textAlign: "center",
-                              color: theme2.textMuted,
+                              color: theme.textMuted,
                               display: "flex",
                               flexDirection: "column",
                               alignItems: "center",
@@ -22374,23 +22124,23 @@ ${script}` }
                                 width: "64px",
                                 height: "64px",
                                 borderRadius: "16px",
-                                background: theme2.emptyBoxBg,
-                                border: `1px solid ${theme2.emptyBoxBorder}`,
+                                background: theme.emptyBoxBg,
+                                border: `1px solid ${theme.emptyBoxBorder}`,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
-                                color: theme2.textMuted
+                                color: theme.textMuted
                               }
                             }, h(Icon, { name: isGenerating ? "spinner" : "imageEmpty", size: 28, style: isGenerating ? { animation: "spin 1s linear infinite" } : {} })),
                             h("div", {}, [
                               h(
                                 "h4",
-                                { style: { margin: "0 0 6px 0", fontSize: "14px", fontWeight: "600", color: theme2.textPrimary } },
+                                { style: { margin: "0 0 6px 0", fontSize: "14px", fontWeight: "600", color: theme.textPrimary } },
                                 isGenerating ? "AI \u6B63\u5728\u5168\u529B\u6E32\u67D3" : "\u521B\u4F5C\u5C31\u7EEA (Ready)"
                               ),
                               h(
                                 "p",
-                                { style: { margin: "0", fontSize: "12px", color: theme2.textMuted, lineHeight: "1.5" } },
+                                { style: { margin: "0", fontSize: "12px", color: theme.textMuted, lineHeight: "1.5" } },
                                 isGenerating ? statusMsg || "\u8BF7\u7A0D\u5019\u7247\u523B\uFF0C\u6B63\u5728\u751F\u6210\u9AD8\u5206\u8FA8\u7387\u7EC6\u8282..." : mode === "video" ? isVideoMultiRefActive ? referenceSlots.length > 0 ? `\u5DF2\u9009\u62E9 ${Math.min(referenceSlots.length, maxRefSlots)} \u5F20\u53C2\u8003\u56FE\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3` : `\u5728\u5DE6\u4FA7\u4E0A\u4F20 1~${maxRefSlots} \u5F20\u53C2\u8003\u56FE\u5E76\u914D\u7F6E\u53C2\u6570\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u5168\u80FD\u53C2\u8003\u89C6\u9891\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C` : firstFrame ? lastFrame ? "\u5DF2\u8BBE\u7F6E\u9996\u5C3E\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u9996\u5C3E\u5E27\u751F\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3" : "\u5DF2\u8BBE\u7F6E\u9996\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u9996\u5E27\u751F\u89C6\u9891\u300D\u5373\u53EF\u5F00\u59CB\u6E32\u67D3" : lastFrame ? "\u4EC5\u8BBE\u7F6E\u5C3E\u5E27\uFF0C\u5C3E\u5E27\u987B\u642D\u914D\u9996\u5E27\uFF1A\u8BF7\u5148\u4E0A\u4F20\u9996\u5E27\u753B\u9762" : "\u5728\u5DE6\u4FA7\u914D\u7F6E\u6A21\u578B\u6216\u4E0A\u4F20\u9996\u5E27\u753B\u9762\uFF0C\u70B9\u51FB\u300C\u63D0\u4EA4\u6587\u751F\u89C6\u9891\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C" : referenceSlots.length > 0 ? `\u5DF2\u9009\u62E9 ${referenceSlots.length} \u5F20\u53C2\u8003\u56FE\uFF0C\u70B9\u51FB\u300C\u7ACB\u5373\u57AB\u56FE\u751F\u6210\u300D\u5373\u53EF\u5F00\u59CB` : "\u5728\u5DE6\u4FA7\u914D\u7F6E\u6A21\u578B\u6216\u4E0A\u4F20\u53C2\u8003\u5E95\u56FE\uFF0C\u70B9\u51FB\u300C\u7ACB\u5373\u751F\u6210\u300D\u5373\u53EF\u5728\u6B64\u5448\u73B0\u6210\u679C"
                               )
                             ])
@@ -22399,21 +22149,21 @@ ${script}` }
                         // 底部历史创作展台 (自适应)
                         history.length > 0 && h("div", {
                           style: {
-                            background: theme2.bgCard,
+                            background: theme.bgCard,
                             borderRadius: "10px",
-                            border: `1px solid ${theme2.borderSubtle}`,
+                            border: `1px solid ${theme.borderSubtle}`,
                             padding: "14px 16px"
                           }
                         }, [
                           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" } }, [
                             h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, [
-                              h("span", { style: { fontSize: "12px", color: theme2.textPrimary, fontWeight: "600" } }, "\u521B\u4F5C\u5386\u53F2"),
+                              h("span", { style: { fontSize: "12px", color: theme.textPrimary, fontWeight: "600" } }, "\u521B\u4F5C\u5386\u53F2"),
                               h("span", {
                                 style: {
                                   fontSize: "11px",
-                                  background: theme2.chipNormalBg,
-                                  border: `1px solid ${theme2.borderSubtle}`,
-                                  color: theme2.textSecondary,
+                                  background: theme.chipNormalBg,
+                                  border: `1px solid ${theme.borderSubtle}`,
+                                  color: theme.textSecondary,
                                   padding: "1px 6px",
                                   borderRadius: "10px"
                                 }
@@ -22421,7 +22171,7 @@ ${script}` }
                               history.some(isIncompleteVideoItem) && h("span", {
                                 style: {
                                   fontSize: "10px",
-                                  color: theme2.textMuted,
+                                  color: theme.textMuted,
                                   marginLeft: "2px"
                                 }
                               }, "\u542B\u672A\u5B8C\u6210\u4EFB\u52A1\uFF0C\u6253\u5F00\u5C06\u81EA\u52A8\u7EED\u67E5")
@@ -22432,7 +22182,7 @@ ${script}` }
                                 style: {
                                   background: "transparent",
                                   border: "none",
-                                  color: theme2.textMuted,
+                                  color: theme.textMuted,
                                   fontSize: "11px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22449,7 +22199,7 @@ ${script}` }
                                 style: {
                                   background: "transparent",
                                   border: "none",
-                                  color: theme2.textMuted,
+                                  color: theme.textMuted,
                                   fontSize: "11px",
                                   cursor: "pointer",
                                   display: "flex",
@@ -22460,7 +22210,7 @@ ${script}` }
                                   e.currentTarget.style.color = "#ef4444";
                                 },
                                 onMouseLeave: (e) => {
-                                  e.currentTarget.style.color = theme2.textMuted;
+                                  e.currentTarget.style.color = theme.textMuted;
                                 },
                                 onClick: () => {
                                   if (confirm("\u786E\u8BA4\u6E05\u7A7A\u672C\u5730\u521B\u4F5C\u5386\u53F2\uFF1F")) {
@@ -22499,8 +22249,8 @@ ${script}` }
                                 borderRadius: "6px",
                                 overflow: "hidden",
                                 cursor: "pointer",
-                                border: isSelected ? `2px solid ${theme2.imgSelectedBorder}` : `1px solid ${theme2.imgBorder}`,
-                                boxShadow: isSelected ? theme2.isDark ? "0 0 10px rgba(255,255,255,0.2)" : "0 0 10px rgba(0,0,0,0.15)" : "none",
+                                border: isSelected ? `2px solid ${theme.imgSelectedBorder}` : `1px solid ${theme.imgBorder}`,
+                                boxShadow: isSelected ? theme.isDark ? "0 0 10px rgba(255,255,255,0.2)" : "0 0 10px rgba(0,0,0,0.15)" : "none",
                                 transition: "all 0.15s ease",
                                 position: "relative"
                               }
@@ -22509,12 +22259,12 @@ ${script}` }
                                 style: {
                                   width: "100%",
                                   height: "100%",
-                                  background: theme2.isDark ? "#111827" : "#f3f4f6",
+                                  background: theme.isDark ? "#111827" : "#f3f4f6",
                                   display: "flex",
                                   flexDirection: "column",
                                   alignItems: "center",
                                   justifyContent: "center",
-                                  color: theme2.textSecondary
+                                  color: theme.textSecondary
                                 }
                               }, [
                                 h(Icon, { name: "video", size: 22 }),
@@ -22570,7 +22320,7 @@ ${script}` }
                   ]);
                 }
                 function WineTokenPill() {
-                  const theme2 = useTheme();
+                  const theme = useTheme();
                   const [state, setState] = React.useState({ ...billingState });
                   const [showPopover, setShowPopover] = React.useState(false);
                   const [updateStatus, setUpdateStatus] = React.useState(null);
@@ -22681,6 +22431,9 @@ ${script}` }
                     return () => listeners.delete(listener);
                   }, []);
                   React.useEffect(() => {
+                    convergeHostKey();
+                  }, []);
+                  React.useEffect(() => {
                     const currentKey = WineTokenCredentialBridge.readKey();
                     if (!currentKey) {
                       let hasSeen = false;
@@ -22703,7 +22456,7 @@ ${script}` }
                   let progressBar = null;
                   if (state.hasSubscription) {
                     const pct = state.subUsedPercent;
-                    const barColor = pct >= 90 ? "#ef4444" : pct >= 75 ? "#f59e0b" : theme2.isDark ? "#ffffff" : "#111827";
+                    const barColor = pct >= 90 ? "#ef4444" : pct >= 75 ? "#f59e0b" : theme.isDark ? "#ffffff" : "#111827";
                     progressBar = h("span", {
                       style: {
                         display: "inline-flex",
@@ -22718,7 +22471,7 @@ ${script}` }
                           width: "32px",
                           height: "4px",
                           borderRadius: "2px",
-                          background: theme2.isDark ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.1)",
+                          background: theme.isDark ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.1)",
                           display: "inline-block",
                           overflow: "hidden",
                           verticalAlign: "middle"
@@ -22792,7 +22545,7 @@ ${script}` }
                           alignItems: "center",
                           gap: "4px",
                           fontWeight: "500",
-                          color: theme2.isDark ? "#38bdf8" : "#0284c7"
+                          color: theme.isDark ? "#38bdf8" : "#0284c7"
                         }
                       }, [
                         h(Icon, { name: "keyIcon", size: 12 }),
@@ -22838,9 +22591,9 @@ ${script}` }
                     }, h("div", {
                       style: {
                         width: "min(460px, 100%)",
-                        background: theme2.bgCard,
-                        color: theme2.textPrimary,
-                        border: `1px solid ${theme2.borderSubtle}`,
+                        background: theme.bgCard,
+                        color: theme.textPrimary,
+                        border: `1px solid ${theme.borderSubtle}`,
                         borderRadius: "14px",
                         padding: "20px 22px",
                         boxShadow: "0 24px 70px rgba(0,0,0,0.45)",
@@ -22854,14 +22607,14 @@ ${script}` }
                       ),
                       h(
                         "div",
-                        { style: { fontSize: "11px", color: theme2.textMuted, marginBottom: "12px" } },
+                        { style: { fontSize: "11px", color: theme.textMuted, marginBottom: "12px" } },
                         `\u5F53\u524D\u7248\u672C v${updateStatus.currentVersion}`
                       ),
                       h("div", {
                         style: {
                           fontSize: "12px",
                           lineHeight: 1.7,
-                          color: theme2.textSecondary,
+                          color: theme.textSecondary,
                           maxHeight: "180px",
                           overflowY: "auto",
                           marginBottom: "14px"
@@ -22889,9 +22642,9 @@ ${script}` }
                           style: {
                             cursor: "pointer",
                             fontSize: "12px",
-                            color: theme2.textMuted,
+                            color: theme.textMuted,
                             background: "transparent",
-                            border: `1px solid ${theme2.borderSubtle}`,
+                            border: `1px solid ${theme.borderSubtle}`,
                             borderRadius: "6px",
                             padding: "6px 12px"
                           },
@@ -22902,7 +22655,7 @@ ${script}` }
                           style: {
                             cursor: "pointer",
                             fontSize: "11px",
-                            color: theme2.textMuted,
+                            color: theme.textMuted,
                             background: "transparent",
                             border: "none",
                             padding: "6px 4px"
@@ -22912,7 +22665,7 @@ ${script}` }
                       ]),
                       h(
                         "div",
-                        { style: { fontSize: "10px", color: theme2.textMuted, marginTop: "12px", opacity: 0.8 } },
+                        { style: { fontSize: "10px", color: theme.textMuted, marginTop: "12px", opacity: 0.8 } },
                         "\u5B89\u88C5\u524D\u5EFA\u8BAE\u5148\u4FDD\u5B58\u753B\u5E03\uFF1B\u66F4\u65B0\u5B8C\u6210\u540E\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002"
                       )
                     ]))
@@ -23429,12 +23182,19 @@ ${script}` }
                           id: "winetoken-balance",
                           order: 2
                         }, WineTokenPill);
+                        yield () => {
+                          try {
+                            const set = window.__WINETOKEN_SLOTS_REGISTERED__;
+                            if (set) delete set["conversation.composer.dock::winetoken-balance"];
+                          } catch (_) {
+                          }
+                        };
                       });
                       safeSlotInject("sidebar.panellist", () => {
-                        if (!claimSlot("sidebar.panellist", "winetoken-studio")) return;
+                        if (!claimSlot("sidebar.panellist", CANVAS_VIEW_KEY)) return;
                         return ctx.slots.register({
                           name: "sidebar.panellist",
-                          id: "winetoken-studio",
+                          id: CANVAS_VIEW_KEY,
                           order: 20,
                           label: () => "\u521B\u4F5C\u5DE5\u574A"
                         }, StudioNavIcon);
@@ -23626,7 +23386,6 @@ ${script}` }
   var canvasNodes = require_canvas_nodes();
   var canvasExport = require_canvas_export();
   var canvasPrompts = require_canvas_prompts();
-  var canvasPricing = require_canvas_pricing();
   var updateClient = require_update_client();
   var canvasVideo = require_canvas_video();
   var canvasStorage = require_canvas_storage();
@@ -23641,7 +23400,6 @@ ${script}` }
     "./canvas-nodes.js": canvasNodes,
     "./canvas-export.js": canvasExport,
     "./canvas-prompts.js": canvasPrompts,
-    "./canvas-pricing.js": canvasPricing,
     "./update-client.js": updateClient,
     "./canvas-video.js": canvasVideo,
     "./canvas-storage.js": canvasStorage,

@@ -214,7 +214,7 @@ test('T1 inject 声明存在性：两树 package.json 含 conversation + api-rem
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkgPath = path.join(root, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    assert.equal(pkg.version, '2.5.56', `${root}: 版本必须是 2.5.55`);
+    assert.equal(pkg.version, '2.5.58', `${root}: 版本必须是 2.5.58`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.ok(Array.isArray(inject), `${root}: dsh.client.inject 必须是数组`);
     assert.ok(inject.includes('@deepseek-ai/dsh-client-ui-conversation'), `${root}: 必须保留 conversation`);
@@ -336,7 +336,7 @@ test('T7 防重复注册：双 apply 下各 id 各只注册 1 次（含无 slots
   const { settings } = makeSettings({ apiKey: KEY_OLD });
   const expected = [
     'conversation.composer.dock::winetoken-balance',
-    'sidebar.panellist::winetoken-studio',
+    'sidebar.panellist::winetoken-canvas',
     'main::winetoken-studio',
     'main::winetoken-canvas'
   ];

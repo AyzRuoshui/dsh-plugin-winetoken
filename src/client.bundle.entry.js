@@ -2,7 +2,7 @@
 /**
  * v2.5.19 全量打包入口（esbuild bundle 源，不直接发布）。
  *
- * 目标：把 12 个兄弟模块 + canvas-reactflow + xyflow 全部内联进单个自包含
+ * 目标：把 11 个兄弟模块 + canvas-reactflow + xyflow 全部内联进单个自包含
  * dist/client.js，运行时相对 require 归零。做法：
  *   1. 先 require 全部兄弟模块（esbuild 构建期内联，产物中无相对 require 残留）；
  *   2. 构造 globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ 表，键沿用原 './canvas-*.js'
@@ -22,7 +22,6 @@ const canvasMinimap = require('./canvas-minimap.js');
 const canvasNodes = require('./canvas-nodes.js');
 const canvasExport = require('./canvas-export.js');
 const canvasPrompts = require('./canvas-prompts.js');
-const canvasPricing = require('./canvas-pricing.js');
 const updateClient = require('./update-client.js');
 const canvasVideo = require('./canvas-video.js');
 const canvasStorage = require('./canvas-storage.js');
@@ -42,7 +41,6 @@ globalThis.__WINETOKEN_BUNDLED_SIBLINGS__ = {
   './canvas-nodes.js': canvasNodes,
   './canvas-export.js': canvasExport,
   './canvas-prompts.js': canvasPrompts,
-  './canvas-pricing.js': canvasPricing,
   './update-client.js': updateClient,
   './canvas-video.js': canvasVideo,
   './canvas-storage.js': canvasStorage,

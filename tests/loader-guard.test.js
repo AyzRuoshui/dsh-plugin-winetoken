@@ -19,7 +19,7 @@ const EXPECTED_SIBLINGS = [
   './canvas-storage.js', './canvas-job-queue.js', './canvas-math.js',
   './canvas-history.js', './canvas-project-store.js', './canvas-minimap.js',
   './canvas-nodes.js', './canvas-export.js', './canvas-assets.js',
-  './canvas-video.js', './canvas-prompts.js', './canvas-pricing.js'
+  './canvas-video.js', './canvas-prompts.js'
 ];
 
 function makeStatefulTestReact() {
@@ -130,7 +130,7 @@ function loadReactFlowInVm({ bundled, hasGlobalRequire = false, globalRequire = 
 }
 
 // 用例 1：仅 seed require + 打包表（无 window.require）时兄弟全命中，视频判定可用。
-test('LoaderGuard - 仅 seed require + 打包表时 12 兄弟全命中且视频可用', () => {
+test('LoaderGuard - 仅 seed require + 打包表时 11 兄弟全命中且视频可用', () => {
   const bundled = makeBundledTable();
   const hostReq = makeHostRequire({ seedValues: { react: makeStatefulTestReact() } });
   const { exports } = loadClientInVm({ bundled, factoryRequire: hostReq });

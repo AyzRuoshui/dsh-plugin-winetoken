@@ -17,12 +17,6 @@ const {
 } = require('../src/canvas-prompts.js');
 
 const {
-  calculateImagePrice,
-  calculateVideoPrice,
-  formatPriceBadge
-} = require('../src/canvas-pricing.js');
-
-const {
   listNodes,
   buildGenerationContext
 } = require('../src/canvas-nodes.js');
@@ -105,78 +99,6 @@ test('LibTV Tags - S3 画布彩色标签规格 (七色标签无 Emoji)', () => {
     assert.match(t.color, /^#[0-9a-fA-F]{6}$/);
     assert.doesNotMatch(t.label, /[\uD83C-\uDBFF\uDC00-\uDFFF]/);
   });
-});
-
-test('CanvasPricing - 生图明码标价：限免、原价、VIP 折扣、多张计价', () => {
-  const freeModel = { id: 'sensenova-u1.5-lite', price: 0, tag: '限免4K' };
-  const paidModel = { id: 'gpt-image-2.6-flare', price: 0.30, vipPrice: 0.27, tag: '超快极速' };
-  const noVipFieldModel = { id: 'custom-model', price: 1.00 };
-
-  // 限免模型
-  const rFree = calculateImagePrice(freeModel);
-  assert.equal(rFree.isFree, true);
-  assert.equal(rFree.totalPrice, 0);
-  assert.equal(rFree.priceText, '限免 ¥0.00');
-  assert.equal(formatPriceBadge(rFree.priceText), '[限免 ¥0.00]');
-
-  // 普通用户原价
-  const rPaid = calculateImagePrice(paidModel, { count: 2 });
-  assert.equal(rPaid.isFree, false);
-  assert.equal(rPaid.unitPrice, 0.30);
-  assert.equal(rPaid.totalPrice, 0.60);
-  assert.equal(rPaid.priceText, '¥0.60');
-  assert.equal(formatPriceBadge(rPaid.priceText), '[¥0.60]');
-
-  // SVIP / SUPER 用户享受 vipPrice (0.27，9 折价)
-  const rSvip = calculateImagePrice(paidModel, { count: 1, isSvip: true });
-  assert.equal(rSvip.unitPrice, 0.27);
-  assert.equal(rSvip.totalPrice, 0.27);
-
-  // VIP 用户无 vipPrice 时享受 95 折 (1.00 * 0.95 = 0.95)
-  const rVip = calculateImagePrice(noVipFieldModel, { count: 1, isVip: true });
-  assert.equal(rVip.unitPrice, 0.95);
-  assert.equal(rVip.totalPrice, 0.95);
-
-  // VIP 用户有 vipPrice（9 折价）时仍按 95 折算，不能拿 9 折价显示 (0.30 * 0.95 -> 0.28)
-  const rVipWithField = calculateImagePrice(paidModel, { count: 1, isVip: true });
-  assert.equal(rVipWithField.unitPrice, 0.28);
-  assert.equal(rVipWithField.totalPrice, 0.28);
-
-  // 脏输入/无价格模型：返回空，绝不臆造数字
-  const rMissing = calculateImagePrice({ id: 'unknown-model' });
-  assert.equal(rMissing.priceText, '');
-  assert.equal(rMissing.totalPrice, null);
-  assert.equal(calculateImagePrice(null).available, false);
-});
-
-test('CanvasPricing - 视频明码标价：时长联动、单秒单价、VIP 费率', () => {
-  const videoModel = {
-    id: 'MiniMax-H3',
-    pricePerSecond: 0.15,
-    vipPricePerSecond: 0.135,
-    tag: '电影感'
-  };
-
-  // 普通用户 5 秒基准: 5 * 0.15 = 0.75
-  const rNormal = calculateVideoPrice(videoModel, { duration: 5 });
-  assert.equal(rNormal.isFree, false);
-  assert.equal(rNormal.totalPrice, 0.75);
-  assert.equal(rNormal.priceText, '¥0.75');
-  assert.equal(formatPriceBadge(rNormal.priceText), '[¥0.75]');
-
-  // VIP 10 秒: 95 折，单价 (0.15*0.95).toFixed(3)=0.142，10 秒 1.42（vipPricePerSecond 0.135 是 9 折价，VIP 不能用）
-  const rVip = calculateVideoPrice(videoModel, { duration: 10, isVip: true });
-  assert.equal(rVip.totalPrice, 1.42);
-  assert.equal(rVip.priceText, '¥1.42');
-
-  // SVIP 10 秒: 9 折 10 * 0.135 = 1.35
-  const rSvip = calculateVideoPrice(videoModel, { duration: 10, isSvip: true });
-  assert.equal(rSvip.totalPrice, 1.35);
-  assert.equal(rSvip.priceText, '¥1.35');
-
-  // 脏模型返回空
-  assert.equal(calculateVideoPrice(null).available, false);
-  assert.equal(calculateVideoPrice({}).priceText, '');
 });
 
 test('CanvasNodes - 连线驱动生成输入：视频节点汇入多图自动成为「全能参考」', () => {

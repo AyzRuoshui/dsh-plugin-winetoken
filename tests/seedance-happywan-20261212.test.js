@@ -9,7 +9,6 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { calculateVideoPrice } = require('../src/canvas-pricing.js');
 const { isNonChatModel } = require('../src/parser.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -70,27 +69,11 @@ test('S2 模型介绍与服务端 manifest / New API models 表一致', () => {
   }
 });
 
-test('S3 happywan 按分辨率计价，VIP 95 折 / SVIP 9 折，时长上限 45 秒', () => {
-  const model = {
-    id: 'happywan', costPerSec: 0.40, vipCostPerSec: 0.36,
-    costPerSecByResolution: { '480p': 0.25, '720p': 0.40, '1080p': 0.70 },
-    vipCostPerSecByResolution: { '480p': 0.225, '720p': 0.36, '1080p': 0.63 }
-  };
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '854x480' }).totalPrice, 2.50);
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '1280x720' }).totalPrice, 4.00);
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '1920x1080' }).totalPrice, 7.00);
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '720p', isVip: true }).totalPrice, 3.80);
-  assert.equal(calculateVideoPrice(model, { duration: 10, resolution: '720p', isSvip: true }).totalPrice, 3.60);
-  assert.equal(calculateVideoPrice(model, { duration: 45, resolution: '480p' }).totalPrice, 11.25);
-  assert.equal(calculateVideoPrice({ id: 'seedance-2.5', costPerSec: 0.45, vipCostPerSec: 0.405 },
-                                   { duration: 10 }).totalPrice, 4.50);
-});
-
 test('S4 双树关键文件逐字节一致', () => {
   const sibling = path.join(ROOT, '..',
     path.basename(ROOT) === 'dsh-winetoken' ? 'dsh-winetoken-public' : 'dsh-winetoken');
   if (!fs.existsSync(sibling)) return;
-  for (const rel of ['src/client.js', 'src/canvas-pricing.js', 'src/canvas-reactflow.js',
+  for (const rel of ['src/client.js', 'src/canvas-reactflow.js',
                      'src/tool.js', 'src/parser.js', 'tests/seedance-happywan-20261212.test.js']) {
     const a = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, rel))).digest('hex');
     const bPath = path.join(sibling, rel);

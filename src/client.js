@@ -178,7 +178,6 @@
     './canvas-nodes.js',
     './canvas-export.js',
     './canvas-prompts.js',
-    './canvas-pricing.js',
     './update-client.js',
     './canvas-video.js',
     './canvas-storage.js',
@@ -198,7 +197,6 @@
     './canvas-assets.js': null,
     './canvas-video.js': null,
     './canvas-prompts.js': null,
-    './canvas-pricing.js': null,
     './update-client.js': null
   };
   let WT_SIBLING_ERRORS = new Map();
@@ -229,7 +227,6 @@
   let CanvasVideoUtils = null;
   let canvasVideoLoadError = null;
   let CanvasPromptUtils = null;
-  let CanvasPricingUtils = null;
   let UpdateClient = null;
 
   let canvasStorageDriver = null;
@@ -309,7 +306,6 @@
     CanvasVideoUtils = videoLoadRes.mod || null;
     canvasVideoLoadError = videoLoadRes.error || null;
     CanvasPromptUtils = WT_SIBLING_REGISTRY['./canvas-prompts.js'] || null;
-    CanvasPricingUtils = WT_SIBLING_REGISTRY['./canvas-pricing.js'] || null;
     UpdateClient = WT_SIBLING_REGISTRY['./update-client.js'] || null;
 
     if (canvasVideoLoadError && typeof console !== 'undefined' && typeof console.error === 'function') {
@@ -566,6 +562,29 @@
     return WineTokenCredentialBridge.readKey();
   }
 
+  // v2.5.57 Key 态收敛：宿主桥 readHostKey 读到字面 Key 时镜像到 localStorage，
+  // 使 getKey()/GUI（胶囊、账户中心、画布握手、工坊生图）与宿主 settings 一致。
+  // 只读宿主已有 Key 做本地缓存，不伪造、不写入新 Key；镜像后触发账单刷新使 UI 收敛。
+  // 在 UI 挂载时惰性触发，不在 apply 阶段读 settings（保持 apply 不 describe 的基线）。
+  function convergeHostKey() {
+    try {
+      const bridge = (typeof window !== 'undefined' && window) ? window.__winetoken_provider_config_bridge : null;
+      if (bridge && typeof bridge.readHostKey === 'function') {
+        Promise.resolve(bridge.readHostKey()).then((host) => {
+          try {
+            if (host && host.status === 'ok' && host.found && host.apiKey) {
+              const mirrored = String(host.apiKey).trim();
+              if (mirrored) {
+                try { if (typeof localStorage !== 'undefined') localStorage.setItem('WINETOKEN_API_KEY', mirrored); } catch (_) {}
+                try { updateBilling(); } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
   function formatCNY(val) {
     const n = Number(val);
     if (isNaN(n)) return '0.00';
@@ -630,8 +649,8 @@
       id: 'gpt-image-2.6-flare',
       name: 'GPT-Image 2.6 Flare',
       tag: '超快极速',
-      price: 0.20,
-      vipPrice: 0.18,
+      price: 0.10,
+      vipPrice: 0.09,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -642,8 +661,8 @@
       id: 'gpt-image-2.6-sunburst',
       name: 'GPT-Image 2.6 Sunburst',
       tag: '细腻逼真',
-      price: 0.30,
-      vipPrice: 0.27,
+      price: 0.15,
+      vipPrice: 0.135,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -810,8 +829,6 @@
       priceText: '原¥0.40/秒起',
       vipPriceText: '会员 ¥0.36/秒起',
       unit: '秒',
-      costPerSecByResolution: { '480p': 0.25, '720p': 0.40, '1080p': 0.70 },
-      vipCostPerSecByResolution: { '480p': 0.225, '720p': 0.36, '1080p': 0.63 },
       durations: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45].map(v => ({ val: v, label: `${v} 秒`, tag: v <= 10 ? '标配' : (v <= 25 ? '长片' : '旗舰') })),
       desc: '全能画质视频生成模型，面向多规格成片与动态内容批量生产场景。支持 4 至 45 秒时长与 480p、720p、1080p 三档画质，具备首尾帧驱动、参考图控制与音效开关，运动自然、细节完整，适配从社媒短片到宣传片的多种画幅与清晰度需求；适合分镜预演、广告短视频、产品展示与创意概念验证，输出可直接用于后期剪辑与包装。可在同一工作流内按交付规格灵活切换档位。',
       resolutions: [
@@ -851,8 +868,8 @@
       id: raw.id,
       name: displayName,
       tag: raw.badge || raw.tag || '推荐',
-      price: raw.cost != null ? Number(raw.cost) : (raw.price != null ? Number(raw.price) : 0),
-      vipPrice: raw.vipCost != null ? Number(raw.vipCost) : (raw.vipPrice != null ? Number(raw.vipPrice) : 0),
+      price: raw.price != null ? Number(raw.price) : 0,
+      vipPrice: raw.vipPrice != null ? Number(raw.vipPrice) : 0,
       // enabled 由服务端按分组下发；undefined 视为可用（兼容旧 manifest / 静态兜底）
       enabled: raw.enabled !== false,
       singleNOnly: raw.singleNOnly !== undefined ? Boolean(raw.singleNOnly) : (raw.single_n_only !== undefined ? Boolean(raw.single_n_only) : false),
@@ -895,8 +912,8 @@
         return d;
       });
     }
-    const costSec = raw.costPerSec != null ? Number(raw.costPerSec) : (raw.pricePerSecond != null ? Number(raw.pricePerSecond) : 0);
-    const vipCostSec = raw.vipCostPerSec != null ? Number(raw.vipCostPerSec) : (raw.vipPricePerSecond != null ? Number(raw.vipPricePerSecond) : 0);
+    const costSec = raw.pricePerSecond != null ? Number(raw.pricePerSecond) : 0;
+    const vipCostSec = raw.vipPricePerSecond != null ? Number(raw.vipPricePerSecond) : 0;
     // 仅清洗历史脏后缀 "(海螺视频)"，名称本身以服务端 manifest 为准
     let displayName = (raw.name || raw.id).replace(/[\(（]海螺视频[\)）]/g, '').trim();
     return {
@@ -909,8 +926,6 @@
       priceText: raw.priceText || (costSec === 0 ? '限免 ¥0.00/秒' : `原¥${costSec.toFixed(2)}/秒`),
       vipPriceText: raw.vipPriceText || (vipCostSec === 0 ? '限免 ¥0.00/秒' : `VIP ¥${vipCostSec.toFixed(2)}/秒`),
       unit: '秒',
-      costPerSecByResolution: (raw.costPerSecByResolution && typeof raw.costPerSecByResolution === 'object') ? { ...raw.costPerSecByResolution } : null,
-      vipCostPerSecByResolution: (raw.vipCostPerSecByResolution && typeof raw.vipCostPerSecByResolution === 'object') ? { ...raw.vipCostPerSecByResolution } : null,
       durations: durations.length > 0 ? durations : [{ val: 5, label: '5 秒', tag: '标配' }],
       desc: raw.desc || '',
       resolutions: resolutions.length > 0 ? resolutions : [
@@ -2564,6 +2579,7 @@ $owner.Dispose()
 
         // 2. 站内画布内嵌视图（默认）。postMessage 握手注入 Key，不把 Key 写进 URL。
         function HostedCanvasPage() {
+          const theme = useTheme();
           const [nonce, setNonce] = React.useState('');
           const [status, setStatus] = React.useState('loading'); // loading | ready | failed
           const [message, setMessage] = React.useState('');
@@ -2574,6 +2590,8 @@ $owner.Dispose()
           const injectedRef = React.useRef(false);
 
           React.useEffect(() => {
+            // v2.5.57 Key 态收敛：画布挂载时确保宿主 Key 已镜像到 localStorage，握手 wt:config 用得到。
+            convergeHostKey();
             if (isLegacyStudio()) return undefined;
             const n = newCanvasNonce();
             setNonce(n);
@@ -6972,7 +6990,7 @@ $owner.Dispose()
 
               h('div', { style: { width: '1px', height: '16px', backgroundColor: theme.borderSubtle, margin: '0 4px', flexShrink: 0 } }),
 
-              // 漫剧画布自主生图模型选择器 (同步 Manifest 动态矩阵与实时生效会员价格)
+              // 漫剧画布自主生图模型选择器 (同步 Manifest 动态矩阵)
               h('div', {
                 style: {
                   display: 'flex',
@@ -6991,7 +7009,7 @@ $owner.Dispose()
                 h('select', {
                   value: canvasModel,
                   onChange: (e) => setCanvasModel(e.target.value),
-                  title: '选择漫剧分镜生成模型与生效费率',
+                  title: '选择漫剧分镜生成模型',
                   style: {
                     background: 'transparent',
                     border: 'none',
@@ -7005,24 +7023,8 @@ $owner.Dispose()
                     paddingRight: '6px'
                   }
                 }, availableImageModels.map(m => {
-                  const isFree = m.price === 0 || (m.tag && m.tag.includes('限免'));
-                  let priceText = '';
-                  if (isFree) {
-                    priceText = '限免 ¥0.00';
-                  } else if (isSvip && m.vipPrice != null) {
-                    priceText = `${isSuper ? 'SUPER' : 'SVIP'} ¥${formatCNY(m.vipPrice)}/张`;
-                  } else if (isVip) {
-                    const vipP = m.price != null ? Number((m.price * 0.95).toFixed(2)) : (m.vipPrice != null ? m.vipPrice : null);
-                    priceText = vipP != null ? `VIP ¥${formatCNY(vipP)}/张` : (m.vipPriceText || '');
-                  } else if (m.price != null) {
-                    priceText = `¥${formatCNY(m.price)}/张`;
-                  } else {
-                    priceText = m.priceText || '';
-                  }
-
                   const tagPart = m.tag ? ` [${m.tag}]` : '';
-                  const pricePart = priceText ? ` — ${priceText}` : '';
-                  const fullLabel = `${m.name}${tagPart}${pricePart}`;
+                  const fullLabel = `${m.name}${tagPart}`;
 
                   return h('option', {
                     key: m.id,
@@ -8129,24 +8131,6 @@ $owner.Dispose()
                   catch (_) { displaySrc = ''; }
                 }
 
-                // 计价数据 (明码标价，来自真实 Manifest，不许编造)
-                let priceBadge = '';
-                if (item.type === 'image') {
-                  const chosenImgModel = (itemData.params?.model) || canvasModel || WineTokenManifestManager.getFreeImageModel() || 'sensenova-u1.6-lite';
-                  const modelObj = availableImageModels.find(m => m.id === chosenImgModel) || { id: chosenImgModel };
-                  const pInfo = CanvasPricingUtils
-                    ? CanvasPricingUtils.calculateImagePrice(modelObj, { count: itemData.params?.count || 1, isVip, isSvip, isSuper })
-                    : { priceText: '' };
-                  priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : '';
-                } else if (item.type === 'video') {
-                  const chosenVidModel = (itemData.params?.model) || (availableVideoModels[0]?.id) || 'MiniMax-H3';
-                  const modelObj = availableVideoModels.find(m => m.id === chosenVidModel) || { id: chosenVidModel };
-                  const pInfo = CanvasPricingUtils
-                    ? CanvasPricingUtils.calculateVideoPrice(modelObj, { duration: itemData.params?.duration || 5, resolution: itemData.params?.resolution, isVip, isSvip, isSuper })
-                    : { priceText: '' };
-                  priceBadge = CanvasPricingUtils ? CanvasPricingUtils.formatPriceBadge(pInfo.priceText) : '';
-                }
-
                 return h('div', {
                   key: item.id,
                   'data-node-id': item.id,
@@ -8344,9 +8328,7 @@ $owner.Dispose()
                           color: theme.textPrimary, fontSize: '10.5px', borderRadius: '4px', padding: '2px 4px', outline: 'none', cursor: 'pointer'
                         }
                       }, availableImageModels.map(m => {
-                        const isFree = m.price === 0 || (m.tag && m.tag.includes('限免'));
-                        const pTxt = isFree ? '限免' : (m.price != null ? `¥${m.price}` : '');
-                        return h('option', { key: m.id, value: m.id }, `${m.name} ${m.tag ? '[' + m.tag + ']' : ''} ${pTxt ? '(' + pTxt + ')' : ''}`);
+                        return h('option', { key: m.id, value: m.id }, `${m.name} ${m.tag ? '[' + m.tag + ']' : ''}`);
                       })),
                       h('button', {
                         type: 'button',
@@ -8483,13 +8465,13 @@ $owner.Dispose()
                         type: 'button',
                         disabled: itemData.generating,
                         onClick: () => handleGenerateItem(item.id),
-                        title: `按当前节点参数及上游连线输入生成 ${priceBadge}`,
+                        title: '按当前节点参数及上游连线输入生成',
                         style: {
                           backgroundColor: itemData.generating ? theme.borderSubtle : '#06b6d4',
                           border: 'none', borderRadius: '5px', color: '#ffffff',
                           fontSize: '11px', fontWeight: 600, padding: '4px 10px', cursor: itemData.generating ? 'not-allowed' : 'pointer'
                         }
-                      }, itemData.generating ? '生成中...' : (displaySrc ? `重跑 ${priceBadge}` : `生成 ${priceBadge}`))
+                      }, itemData.generating ? '生成中...' : (displaySrc ? '重跑' : '生成'))
                     ])
                   ] : (item.type === 'video' ? (() => {
                     const chosenNodeModel = itemData.params?.model || (availableVideoModels[0]?.id) || 'MiniMax-H3';
@@ -8755,14 +8737,14 @@ $owner.Dispose()
                           type: 'button',
                           disabled: ['submitting', 'polling'].includes(itemData.videoState?.status),
                           onClick: () => handleGenerateVideoItem(item.id),
-                          title: `按当前参数生成视频 ${priceBadge}`,
+                          title: '按当前参数生成视频',
                           style: {
                             backgroundColor: ['submitting', 'polling'].includes(itemData.videoState?.status) ? theme.borderSubtle : '#06b6d4',
                             border: 'none', borderRadius: '5px', color: '#ffffff',
                             fontSize: '11px', fontWeight: 600, padding: '4px 10px',
                             cursor: ['submitting', 'polling'].includes(itemData.videoState?.status) ? 'not-allowed' : 'pointer'
                           }
-                        }, ['submitting', 'polling'].includes(itemData.videoState?.status) ? '渲染中...' : (displaySrc ? `重跑视频 ${priceBadge}` : `生成视频 ${priceBadge}`))
+                        }, ['submitting', 'polling'].includes(itemData.videoState?.status) ? '渲染中...' : (displaySrc ? '重跑视频' : '生成视频'))
                       ])
                     ];
                   })() : [
@@ -9236,7 +9218,6 @@ $owner.Dispose()
               canvasHistoryManager,
               canvasAssetsDriver,
               assetLibraryStore,
-              CanvasPricingUtils,
               CanvasNodeUtils,
               CanvasPromptUtils,
               CanvasVideoUtils,
@@ -10499,63 +10480,8 @@ $owner.Dispose()
                   gap: '18px'
                 }
               }, [
-                // 1. 基底模型选择 (价格根据 VIP 身份自适应)
+                // 1. 基底模型选择
                 h('div', {}, [
-                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' } }, [
-                    h('label', { style: { fontSize: '12px', fontWeight: '500', color: theme.textSecondary } }, '基底模型'),
-                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px' } }, [
-                      mode === 'image' ? (
-                        effectiveSinglePrice === 0 ? h('span', { style: { fontSize: '11px', color: '#22c55e', fontWeight: '500' } }, '限免直出') : (
-                          effectiveSinglePrice != null ? [
-                            isVip ? h('span', {
-                              style: {
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                fontSize: '11px',
-                                color: '#22c55e',
-                                fontWeight: '600'
-                              }
-                            }, [
-                              h(Icon, { name: 'crown', size: 12 }),
-                              h('span', {}, `${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')} ¥${formatCNY(effectiveSinglePrice)}/张`)
-                            ]) : h('span', { style: { fontSize: '11px', color: theme.textSecondary } }, `¥${formatCNY(effectiveSinglePrice)}/张`),
-                            isVip && currentModelObj.vipPrice != null && currentModelObj.price > currentModelObj.vipPrice && h('span', {
-                              style: {
-                                fontSize: '10px',
-                                color: theme.textMuted,
-                                textDecoration: 'line-through'
-                              }
-                            }, `原¥${formatCNY(currentModelObj.price)}`)
-                          ] : h('span', { style: { fontSize: '11px', color: theme.textSecondary } }, (isVip && currentModelObj.vipPriceText) ? currentModelObj.vipPriceText : (currentModelObj.priceText || ''))
-                        )
-                      ) : (
-                        // 视频模式下：动态按当前所选秒数计算展示 (SVIP/Super 9折，VIP 95折)
-                        [
-                          isVip ? h('span', {
-                            style: {
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                              fontSize: '11px',
-                              color: '#22c55e',
-                              fontWeight: '600'
-                            }
-                          }, [
-                            h(Icon, { name: 'crown', size: 12 }),
-                            h('span', {}, `${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')} ¥${formatCNY(estCost)}/${duration}秒 (¥${formatCNY(effectiveSecPrice)}/秒)`)
-                          ]) : h('span', { style: { fontSize: '11px', color: theme.textSecondary } }, `¥${formatCNY(estCost)}/${duration}秒 (¥${formatCNY(effectiveSecPrice)}/秒)`),
-                          isVip && currentModelObj.pricePerSecond && (currentModelObj.pricePerSecond > effectiveSecPrice) && h('span', {
-                            style: {
-                              fontSize: '10px',
-                              color: theme.textMuted,
-                              textDecoration: 'line-through'
-                            }
-                          }, `原¥${formatCNY(currentModelObj.pricePerSecond * duration)}`)
-                        ]
-                      )
-                    ])
-                  ]),
                   h('div', {
                     style: {
                       display: 'flex',
@@ -10565,29 +10491,6 @@ $owner.Dispose()
                     }
                   }, currentModels.map(m => {
                     const isSelected = selectedModel === m.id;
-                    let priceDisplay = '';
-                    let isItemFree = false;
-                    if (mode === 'image') {
-                      const effP = getModelEffectivePrice(m);
-                      isItemFree = effP === 0 || (m.tag && m.tag.includes('限免'));
-                      if (effP != null) {
-                        if (effP === 0) priceDisplay = '限免 ¥0.00';
-                        else if (isVip && m.vipPrice != null) priceDisplay = `${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')} ¥${formatCNY(effP)}/张`;
-                        else priceDisplay = `¥${formatCNY(effP)}/张`;
-                      } else {
-                        priceDisplay = (isVip && m.vipPriceText) ? m.vipPriceText : m.priceText;
-                      }
-                    } else {
-                      const secP = isVip
-                        ? (isSvip && m.vipPricePerSecond != null
-                            ? m.vipPricePerSecond
-                            : Number(((m.pricePerSecond || 0.15) * discountRatio).toFixed(3)))
-                        : (m.pricePerSecond || 0.15);
-                      isItemFree = secP === 0 || (m.tag && m.tag.includes('限免'));
-                      priceDisplay = isItemFree
-                        ? '限免 ¥0.00'
-                        : (isVip ? `${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')} ¥${formatCNY(secP)}/秒` : `¥${formatCNY(secP)}/秒`);
-                    }
 
                     return h('div', {
                       key: m.id,
@@ -10611,7 +10514,7 @@ $owner.Dispose()
                           : 'none'
                       }
                     }, [
-                      // 首行：左侧完整全称 + Tag徽章；右侧生效价格
+                      // 首行：完整全称 + Tag徽章
                       h('div', {
                         style: {
                           display: 'flex',
@@ -10650,25 +10553,6 @@ $owner.Dispose()
                               flexShrink: 0
                             }
                           }, m.tag)
-                        ]),
-                        h('div', {
-                          style: {
-                            flexShrink: 0,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }
-                        }, [
-                          h('span', {
-                            style: {
-                              fontSize: '11px',
-                              fontWeight: '600',
-                              color: isSelected
-                                ? (theme.isDark ? '#38bdf8' : '#0284c7')
-                                : (isItemFree ? '#22c55e' : (isVip ? (theme.isDark ? '#38bdf8' : '#0284c7') : theme.textPrimary)),
-                              fontFamily: 'monospace'
-                            }
-                          }, priceDisplay)
                         ])
                       ]),
                       // 次行：模型特性说明 (清晰呈现模型特点，杜绝盲选)
@@ -11319,8 +11203,7 @@ $owner.Dispose()
                   }))
                 ]) : h('div', {}, [
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' } }, [
-                    h('label', { style: { fontSize: '12px', fontWeight: '500', color: theme.textSecondary } }, '生成时长 (秒数)'),
-                    h('span', { style: { fontSize: '11px', color: '#22c55e', fontWeight: '500' } }, `${duration} 秒 · 预估 ¥${formatCNY(estCost)}`)
+                    h('label', { style: { fontSize: '12px', fontWeight: '500', color: theme.textSecondary } }, '生成时长 (秒数)')
                   ]),
                   h('div', {
                     style: {
@@ -11401,13 +11284,13 @@ $owner.Dispose()
                     h(Icon, { name: 'sparkles', size: 14 }),
                     h('span', {}, mode === 'image'
                       ? (referenceSlots.length > 0
-                          ? `立即垫图生成 · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`
-                          : `立即生成 · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`)
+                          ? '立即垫图生成'
+                          : '立即生成')
                       : (isVideoMultiRefActive && referenceSlots.length > 0
-                          ? `提交全能参考视频 (${Math.min(referenceSlots.length, maxRefSlots)}图 / ${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`
+                          ? `提交全能参考视频 (${Math.min(referenceSlots.length, maxRefSlots)}图 / ${duration}秒)`
                           : (!isVideoMultiRefActive && firstFrame
-                              ? `提交${lastFrame ? '首尾帧' : '首帧'}生视频 (${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`
-                              : `提交文生视频 (${duration}秒) · 预估消耗 ¥${formatCNY(estCost)}${isVip ? ` (${isSuper ? 'SUPER' : (isSvip ? 'SVIP' : 'VIP')}优先扣套餐)` : ''}`))
+                              ? `提交${lastFrame ? '首尾帧' : '首帧'}生视频 (${duration}秒)`
+                              : `提交文生视频 (${duration}秒)`))
                     )
                   ])
                 ])
@@ -12157,6 +12040,12 @@ $owner.Dispose()
             const listener = (b) => setState(b);
             listeners.add(listener);
             return () => listeners.delete(listener);
+          }, []);
+
+          // v2.5.57 Key 态收敛：挂载时读宿主桥，字面 Key 镜像到 localStorage 并刷新账单，
+          // 使胶囊/账户中心与宿主 settings 一致（惰性触发，不在 apply 阶段读 settings）。
+          React.useEffect(() => {
+            convergeHostKey();
           }, []);
 
           // 冷启动新用户友好引导：未配置 Key 时延时 800ms 平滑弹出配置卡片 (单会话防打扰)
@@ -12920,6 +12809,8 @@ $owner.Dispose()
               };
 
               // 1. 状态栏余额与账户中心
+              // v2.5.57：会话级插槽随对话入口卸载/重挂，注册 disposer 时清掉 claim，
+              // 保证新会话/重挂后胶囊重新注册（避免 claimSlot 永久占位导致默认缺失）。
               safeSlotInject('conversation.composer.dock', function* () {
                 if (!claimSlot('conversation.composer.dock', 'winetoken-balance')) return;
                 yield ctx.slots.register({
@@ -12927,14 +12818,22 @@ $owner.Dispose()
                   id: 'winetoken-balance',
                   order: 2
                 }, WineTokenPill);
+                yield () => {
+                  try {
+                    const set = window.__WINETOKEN_SLOTS_REGISTERED__;
+                    if (set) delete set['conversation.composer.dock::winetoken-balance'];
+                  } catch (_) {}
+                };
               });
 
               // 2. 方案 A：左侧导航栏项 (紧跟在自动化任务 order: 10 的下方)
+              // v2.5.57：0.3.0 契约——sidebar.panellist 条目的 id 对应 main keyed 槽的 key；
+              // 默认打开画布，故 id 用 CANVAS_VIEW_KEY（点「创作工坊」选中画布面板）。
               safeSlotInject('sidebar.panellist', () => {
-                if (!claimSlot('sidebar.panellist', 'winetoken-studio')) return;
+                if (!claimSlot('sidebar.panellist', CANVAS_VIEW_KEY)) return;
                 return ctx.slots.register({
                   name: 'sidebar.panellist',
-                  id: 'winetoken-studio',
+                  id: CANVAS_VIEW_KEY,
                   order: 20,
                   label: () => '创作工坊'
                 }, StudioNavIcon);

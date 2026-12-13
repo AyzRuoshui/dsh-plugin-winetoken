@@ -19,7 +19,6 @@ const outerRequire = typeof require === 'function' ? require : null;
 // 依赖按需解析兜底（v2.5.18 第三部分：改为 let，hydrateSiblingModules 可刷新）
 const RF_SIBLING_ORDER = [
   './canvas-nodes.js',
-  './canvas-pricing.js',
   './canvas-prompts.js',
   './canvas-video.js',
   './canvas-export.js',
@@ -123,7 +122,6 @@ let React = reactLoadRes.mod || (typeof window !== 'undefined' && window ? windo
 let h = React && typeof React.createElement === 'function' ? React.createElement : null;
 
 let CanvasNodeUtils = loadSiblingModule('./canvas-nodes.js').mod || null;
-let CanvasPricingUtils = loadSiblingModule('./canvas-pricing.js').mod || null;
 let CanvasPromptUtils = loadSiblingModule('./canvas-prompts.js').mod || null;
 let CanvasVideoUtils = null;
 let canvasVideoLoadError = null;
@@ -206,7 +204,6 @@ function hydrateSiblingModules(factoryRequire) {
     ensureNodeActionContext();
   }
   CanvasNodeUtils = localLoad('./canvas-nodes.js') || CanvasNodeUtils;
-  CanvasPricingUtils = localLoad('./canvas-pricing.js') || CanvasPricingUtils;
   CanvasPromptUtils = localLoad('./canvas-prompts.js') || CanvasPromptUtils;
   CanvasExportUtils = localLoad('./canvas-export.js') || CanvasExportUtils;
   const xyflow = localLoad('./vendor/xyflow.factory.cjs');
@@ -245,8 +242,8 @@ const MAX_IMAGE_REF_IMAGES = 5;
 
 const DEFAULT_IMAGE_MODELS_FALLBACK = [
   { id: 'sensenova-u1.6-lite', name: 'SenseNova U1.6 Lite', tag: '限免', price: 0, vipPrice: 0, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.20, vipPrice: 0.18, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.30, vipPrice: 0.27, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.10, vipPrice: 0.09, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.15, vipPrice: 0.135, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.45, singleNOnly: true, qualities: ['1K'] },
   { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
 ];
@@ -767,28 +764,6 @@ function PanelNode({ id, data, selected }) {
   const { availableModels, chosenModel, modelOptions } = resolveImageNodeModelState(actions, params.model || data.model);
   const { rawRefs, totalRefs, effectiveCount, refCheck, referenceBadge, refBadgeColor, refBadgeBg } = computeImageReferenceMeta(actions, id, chosenModel);
 
-  // 价格徽章计算 (先调 calculateImagePrice 得到价格字符串，再交 formatPriceBadge)
-  const modelObj = availableModels.find((m) => m && m.id === chosenModel) || { id: chosenModel };
-  let priceText = '';
-  if (actions.CanvasPricingUtils && typeof actions.CanvasPricingUtils.calculateImagePrice === 'function') {
-    try {
-      const pInfo = actions.CanvasPricingUtils.calculateImagePrice(modelObj, {
-        count: Number(params.count) || 1,
-        isVip: actions.isVip,
-        isSvip: actions.isSvip,
-        isSuper: actions.isSuper
-      });
-      if (pInfo && pInfo.priceText) {
-        priceText = typeof actions.CanvasPricingUtils.formatPriceBadge === 'function'
-          ? actions.CanvasPricingUtils.formatPriceBadge(pInfo.priceText)
-          : pInfo.priceText;
-      }
-    } catch (_) {}
-  }
-  if (!priceText && (modelObj.price === 0 || (typeof modelObj.tag === 'string' && modelObj.tag.includes('限免')))) {
-    priceText = '限免';
-  }
-
   return h('div', {
     style: {
       width: 280,
@@ -848,17 +823,6 @@ function PanelNode({ id, data, selected }) {
             fontWeight: 600
           }
         }, shotLabel),
-        priceText && h('span', {
-          key: 'price-badge',
-          style: {
-            fontSize: 10,
-            padding: '2px 5px',
-            borderRadius: 4,
-            background: isDark ? 'rgba(16,185,129,0.15)' : 'rgba(16,185,129,0.1)',
-            color: '#10b981',
-            fontWeight: 600
-          }
-        }, priceText),
         h('span', {
           key: 'ref-badge',
           style: {
@@ -2126,7 +2090,6 @@ function createReactFlowWorkspace(deps = {}) {
   const historyMgr = deps.canvasHistoryManager;
   const promptUtils = deps.CanvasPromptUtils || CanvasPromptUtils;
   const nodeUtils = deps.CanvasNodeUtils || CanvasNodeUtils;
-  const pricingUtils = deps.CanvasPricingUtils || CanvasPricingUtils;
   const videoUtils = deps.CanvasVideoUtils !== undefined ? deps.CanvasVideoUtils : CanvasVideoUtils;
   const exportUtils = deps.CanvasExportUtils || CanvasExportUtils;
   const jobQueue = deps.CanvasJobQueueSingleton || deps.canvasJobQueue || null;
@@ -2877,7 +2840,6 @@ function createReactFlowWorkspace(deps = {}) {
       isSuper,
       canvasAssetsDriver: assetsDriver,
       canvasModel: defaultImageModel,
-      CanvasPricingUtils: pricingUtils,
       CanvasVideoUtils: videoUtils,
       availableImageModels: liveImageModels,
       availableVideoModels: liveVideoModels,
@@ -2889,7 +2851,7 @@ function createReactFlowWorkspace(deps = {}) {
       generateNode,
       cancelVideoNode,
       genContextMap
-    }), [theme, isVip, isSvip, isSuper, assetsDriver, defaultImageModel, pricingUtils, videoUtils, liveImageModels, liveVideoModels, updateNodeData, deleteNode, generateNode, cancelVideoNode, genContextMap]);
+    }), [theme, isVip, isSvip, isSuper, assetsDriver, defaultImageModel, videoUtils, liveImageModels, liveVideoModels, updateNodeData, deleteNode, generateNode, cancelVideoNode, genContextMap]);
 
     // 若 React Flow 未加载成功，降级保护提示
     if (!xyFlow || !xyFlow.ReactFlow) {

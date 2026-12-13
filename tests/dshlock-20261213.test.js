@@ -270,7 +270,7 @@ test('N5 持续锁超时失败后队列槽释放，下一次写入仍成功（�
 test('N6 双树 2.5.56、dist SHA 一致、0 裸/相对 require、基线不动', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.5.56', `${root}: 版本必须是 2.5.55`);
+    assert.equal(pkg.version, '2.5.58', `${root}: 版本必须是 2.5.58`);
     const client = fs.readFileSync(path.join(root, 'src', 'client.js'), 'utf8');
     assert.ok(client.includes('const isWriterLockTimeout'), `${root}: 必须有锁超时判定`);
     assert.ok(client.includes('async setBaseURL(url)'), `${root}: 必须有真实落地通道`);
