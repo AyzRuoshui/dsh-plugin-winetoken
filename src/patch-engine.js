@@ -1100,8 +1100,8 @@ function getBaselineModels() {
     { id: 'claude-opus-5-5', name: 'Claude 5.5 Opus', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', contextWindow: 1048576, maxTokens: 393216, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', contextWindow: 1048576, maxTokens: 393216, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    // 512K 官方；384K 输出见第三方核对稿；档位为宿主侧映射（官方仅公开思考开/关）
-    { id: 'openpangu-2.1-pro', name: 'openPangu-2.1-Pro', desc: '华为 openPangu 系列高阶推理模型，面向智能体开发、AI 编码与高并发推理场景。官方规格 512K 上下文，支持函数调用、前缀续写、前缀缓存与思维链，深度思考可开关；基于十余万条专项数据强化技能触发、工具选择与任务规划，在深度研究、鸿蒙操控、ArkTS 开发与昇腾算子生成上表现更稳。适合智能体主循环、长上下文文档分析、鸿蒙与昇腾生态代码生成及高吞吐在线服务。', contextWindow: 524288, maxTokens: 393216, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
+    // 512K 官方；64K 输出按宿主压缩阈值修正（524288-65536-65536）；档位为宿主侧映射（官方仅公开思考开/关）
+    { id: 'openpangu-2.1-pro', name: 'openPangu-2.1-Pro', desc: '华为 openPangu 系列高阶推理模型，面向智能体开发、AI 编码与高并发推理场景。官方规格 512K 上下文，支持函数调用、前缀续写、前缀缓存与思维链，深度思考可开关；基于十余万条专项数据强化技能触发、工具选择与任务规划，在深度研究、鸿蒙操控、ArkTS 开发与昇腾算子生成上表现更稳。适合智能体主循环、长上下文文档分析、鸿蒙与昇腾生态代码生成及高吞吐在线服务。', contextWindow: 524288, maxTokens: 65536, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'glm-5.4', name: 'GLM-5.4', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.3', name: 'glm-5.3', contextWindow: 1048576, maxTokens: 131072, input: ['text'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },

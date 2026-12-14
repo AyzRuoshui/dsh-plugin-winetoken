@@ -52,7 +52,7 @@
             name: openPangu-2.1-Pro
             desc: "华为 openPangu 系列高阶推理模型，面向智能体开发、AI 编码与高并发推理场景。官方规格 512K 上下文，支持函数调用、前缀续写、前缀缓存与思维链，深度思考可开关；基于十余万条专项数据强化技能触发、工具选择与任务规划，在深度研究、鸿蒙操控、ArkTS 开发与昇腾算子生成上表现更稳。适合智能体主循环、长上下文文档分析、鸿蒙与昇腾生态代码生成及高吞吐在线服务。"
             contextWindow: 524288
-            maxTokens: 393216
+            maxTokens: 65536
             input:
               - text
             reasoningEfforts:

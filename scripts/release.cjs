@@ -1,12 +1,12 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.58 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
+ * v2.5.59 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  *
- * v2.5.58 变更：画布计价引擎随旧工坊一并下线——
- * 删除画布计价引擎 canvas-pricing（双树），移除 cost/vipCost 族字段读取与旧工坊计价相关死代码，
- * 服务端 Manifest 同步移除生图/生视频 cost 族价格字段；旧版工坊回退开关保留。
+ * v2.5.59 变更：openpangu-2.1-pro 输出 384K→64K——
+ * 插件基线三处（src/parser.js 精确规格库 / src/patch-engine.js 内存兜底 / cordis.patch.yml 宿主清单）
+ * 双树同步，服务端 Manifest 同步；根因宿主压缩阈值 524288-393216-65536 仅余 65536，会话 68K 死循环压缩。
  */
 const fs = require('fs');
 const path = require('path');
@@ -106,14 +106,13 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - 画布计价引擎下线：canvas-pricing 删除 + cost 族字段清理`;
+  const releaseTitle = `Release ${version} - openpangu-2.1-pro 输出 384K→64K 压缩阈值修复`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **画布计价引擎下线（随旧工坊一并删除）**：创作工坊已由站内无限画布替换，旧画布计价引擎 canvas-pricing.js 计价无用，双树（基线/公开）整体删除该模块，并同步移除其全部消费点（画布价格徽章计算与渲染、sibling 注册表/打包表条目、manifest 归一化的 cost/vipCost 族字段读取）
-- **旧工坊计价相关死代码清理**：旧版画布（LegacyCanvasWorkspace）与创作工坊主工作台（StudioPage）内的价格徽标、模型下拉价格标签与预估消耗展示全部下线；旧版工坊回退开关本身保留，切回旧版工坊仍可正常生图/生视频，仅不再展示价格
-- **服务端 Manifest 价格字段清理**：生图模型 cost/vipCost、生视频模型 costPerSec/vipCostPerSec/costPerSecByResolution/vipCostPerSecByResolution 及自动生图默认价字段随计价引擎一并移除，实际扣费以服务端计费为准
-- **价格链路保留**：余额预检（BILLING-03）与钱包/套餐账务展示不受影响；模型选择仍按 Manifest 动态矩阵
-- **模型基线覆盖**：openpangu-2.1-pro 等在架对话推理模型规格与介绍随基线同步，服务端 Manifest 热更新为准
+- **openpangu-2.1-pro 输出 384K→64K**：原 384K 输出登记使宿主压缩阈值仅余 524288-393216-65536=65536，会话 68K 即触发死循环压缩；改为 64K 输出后压缩阈值回到 458752，长会话不再被误压缩
+- **插件基线三处双树同步**：`src/parser.js` 精确规格库 / `src/patch-engine.js` 内存兜底 / `cordis.patch.yml` 宿主清单，`dsh-winetoken` 与 `dsh-winetoken-public` 双树一致
+- **服务端 Manifest 同步**：`wbhub/subscription.py` 的 openpangu-2.1-pro maxTokens 同步为 64K
+- **相邻基线无误伤**：DeepSeek V4 Pro / V4.1 Flash 的 384K 输出保持不动
 - **视频生成历史可找回**：提交即记录任务号、超时保留现场、续查回填结果，轮询上限 900s 防卡死
 - 兼容性止血：engines.dsh 维持 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列自动安装；0.3.0 全量适配中，暂勿升级宿主
 - 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS

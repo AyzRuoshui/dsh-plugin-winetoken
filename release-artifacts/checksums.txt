@@ -1,1 +1,1 @@
-c53ad1701e9810f564efa647cefc67e0ed7c939303c010f6519e853b59d7afdc  dsh-plugin-winetoken-v2.5.57.tar.gz
+5b93e1b382037c4552721639dcb46d632172222b6046560e27a62b68224a6c6c  dsh-plugin-winetoken-v2.5.58.tar.gz

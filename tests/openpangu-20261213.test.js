@@ -15,7 +15,7 @@ test('PG N1 内存兜底基线含模型且规格可查', () => {
   assert.ok(m, '基线必须含 openpangu-2.1-pro');
   assert.equal(m.name, 'openPangu-2.1-Pro');
   assert.equal(m.contextWindow, 524288, '512K 上下文（华为云 MaaS 官方）');
-  assert.equal(m.maxTokens, 393216, '384K 输出（第三方核对稿，非官方发布稿）');
+  assert.equal(m.maxTokens, 65536, '64K 输出（宿主压缩阈值修正：524288-65536-65536）');
   assert.deepEqual(m.input, ['text']);
   assert.deepEqual(m.reasoningEfforts, { low: 'low', medium: 'medium', high: 'high' });
 });
@@ -26,7 +26,7 @@ test('PG N2 parser 按精确规格表解析，不落通用回退', () => {
   const n = parsed[0];
   assert.equal(n.name, 'openPangu-2.1-Pro');
   assert.equal(n.contextWindow, 524288);
-  assert.equal(n.maxTokens, 393216);
+  assert.equal(n.maxTokens, 65536);
   assert.deepEqual(n.input, ['text']);
   assert.deepEqual(n.reasoningEfforts, { low: 'low', medium: 'medium', high: 'high' });
 });
@@ -36,7 +36,7 @@ test('PG N3 cordis.patch.yml 宿主清单登记一致', () => {
   assert.ok(yml.includes('id: openpangu-2.1-pro'), 'patch 基线必须含该模型');
   assert.ok(yml.includes('name: openPangu-2.1-Pro'));
   assert.ok(yml.includes('contextWindow: 524288'));
-  assert.ok(yml.includes('maxTokens: 393216'));
+  assert.ok(yml.includes('maxTokens: 65536'));
 });
 
 test('PG N4 三处基线源码均含该 id', () => {
@@ -46,9 +46,9 @@ test('PG N4 三处基线源码均含该 id', () => {
   }
 });
 
-test('PG N5 版本 pin 为 2.5.58 且发布正文保留 ghproxy 加速地址', () => {
+test('PG N5 版本 pin 为 2.5.59 且发布正文保留 ghproxy 加速地址', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.5.58');
+  assert.equal(pkg.version, '2.5.59');
   const release = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'release.cjs'), 'utf8');
   assert.ok(release.includes('ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/'));
   assert.ok(release.includes('openpangu-2.1-pro'));

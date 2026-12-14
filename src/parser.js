@@ -71,11 +71,12 @@ const EXACT_MODEL_SPECS = {
   },
 
   // 华为 openPangu（官方 512K 上下文 / 函数调用 / 前缀续写 / 前缀缓存 / CoT / 思考可开关；
-  // 最大输出 384K 取自第三方选型核对稿，官方发布稿未单列；视觉与命名思考档位官方未公开，不臆测）
+  // 最大输出 64K：宿主压缩阈值修正（524288-65536-65536），避免会话 68K 触发死循环压缩；
+  // 视觉与命名思考档位官方未公开，不臆测）
   'openpangu-2.1-pro': {
     name: 'openPangu-2.1-Pro',
     contextWindow: 524288, // 512K 上下文（华为云 MaaS 官方）
-    maxTokens: 393216,     // 384K 最大输出（第三方核对稿，非官方发布稿）
+    maxTokens: 65536,     // 64K 最大输出（宿主压缩阈值修正，留足会话余量）
     input: ['text'],
     isReasoning: true,
     reasoningEfforts: {
