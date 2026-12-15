@@ -283,8 +283,8 @@ const EXACT_MODEL_SPECS = {
   },
 
   // 商汤日日新 SenseNova
-  'sensenova-6.8-flash': {
-    name: 'SenseNova 6.8 Flash',
+  'sensenova-6.9-flash': {
+    name: 'SenseNova 6.9 Flash',
     contextWindow: 262144, // 262K 上下文
     maxTokens: 65536,      // 64K 最大输出
     input: ['text', 'image'],

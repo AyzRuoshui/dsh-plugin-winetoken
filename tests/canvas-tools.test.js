@@ -1,7 +1,7 @@
 // -*- coding: utf-8 -*-
 /**
  * DSH 原生画布工具注册契约测试
- * 用 mock toolsService 真实调用 registerWineTokenTools，验证 5 个工具的注册形态、
+ * 用 mock toolsService 真实调用 registerWineTokenTools，验证 6 个工具的注册形态、
  * 权限分级、参数约束与 execute 边界 (尤其 generate 绝不宿主直发付费请求)。
  * 不访问网络、不修改源码目录、不启动真实宿主。
  */
@@ -28,13 +28,13 @@ function register() {
   return svc;
 }
 
-test('CanvasTools - 注册 5 个原生工具且名称不重复', () => {
+test('CanvasTools - 注册 6 个原生工具且名称不重复', () => {
   const { tools } = register();
   const names = tools.map(t => t.name);
-  assert.equal(tools.length, 5);
-  assert.equal(new Set(names).size, 5);
+  assert.equal(tools.length, 6);
+  assert.equal(new Set(names).size, 6);
   for (const n of [
-    'winetoken_generate_image', 'winetoken_generate_video',
+    'winetoken_generate_image', 'winetoken_generate_video', 'winetoken_get_video_task',
     'winetoken_canvas_get_storyboard', 'winetoken_canvas_add_panel',
     'winetoken_canvas_generate'
   ]) {
@@ -50,6 +50,8 @@ test('CanvasTools - 权限分级: 只读 safe / 写入与付费 sensitive', () =
   assert.equal(byName['winetoken_canvas_generate'].permission, 'sensitive');
   assert.equal(byName['winetoken_generate_image'].permission, 'sensitive');
   assert.equal(byName['winetoken_generate_video'].permission, 'sensitive');
+  assert.equal(byName['winetoken_get_video_task'].permission, 'safe');
+  assert.equal(byName['winetoken_get_video_task'].isConcurrencySafe(), true);
   assert.equal(byName['winetoken_canvas_get_storyboard'].isConcurrencySafe(), true);
   assert.equal(byName['winetoken_canvas_generate'].isConcurrencySafe(), false);
 });
@@ -145,7 +147,7 @@ test('CanvasTools - 延迟注入模式 (ctx.inject) 同样完成注册', () => {
   };
   assert.doesNotThrow(() => registerWineTokenTools(ctx));
   assert.deepEqual(injected, ['tools']);
-  assert.equal(tools.length, 5);
+  assert.equal(tools.length, 6);
 });
 
 test('CanvasTools - 画布工具 render 回调对成功/失败均返回可渲染文本', () => {

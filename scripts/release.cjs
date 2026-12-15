@@ -1,12 +1,12 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.59 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
+ * v2.5.60 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  *
- * v2.5.59 变更：openpangu-2.1-pro 输出 384K→64K——
- * 插件基线三处（src/parser.js 精确规格库 / src/patch-engine.js 内存兜底 / cordis.patch.yml 宿主清单）
- * 双树同步，服务端 Manifest 同步；根因宿主压缩阈值 524288-393216-65536 仅余 65536，会话 68K 死循环压缩。
+ * v2.5.60 变更：视频取片修复——轮询窗口 900s（≥10 分钟）；生成等待超时结构化返回
+ * task_id+pending，新增只读续查工具 winetoken_get_video_task 按任务号取成片（不扣费）；
+ * 工坊历史双源合并落盘记录并回填成片链接；状态识别覆盖 FAILURE/嵌套 SUCCESS/result_url。
  */
 const fs = require('fs');
 const path = require('path');
@@ -106,14 +106,13 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - openpangu-2.1-pro 输出 384K→64K 压缩阈值修复`;
+  const releaseTitle = `Release ${version} - 视频取片修复：900s 轮询 + 超时续查工具 + 历史回填成片`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **openpangu-2.1-pro 输出 384K→64K**：原 384K 输出登记使宿主压缩阈值仅余 524288-393216-65536=65536，会话 68K 即触发死循环压缩；改为 64K 输出后压缩阈值回到 458752，长会话不再被误压缩
-- **插件基线三处双树同步**：`src/parser.js` 精确规格库 / `src/patch-engine.js` 内存兜底 / `cordis.patch.yml` 宿主清单，`dsh-winetoken` 与 `dsh-winetoken-public` 双树一致
-- **服务端 Manifest 同步**：`wbhub/subscription.py` 的 openpangu-2.1-pro maxTokens 同步为 64K
-- **相邻基线无误伤**：DeepSeek V4 Pro / V4.1 Flash 的 384K 输出保持不动
-- **视频生成历史可找回**：提交即记录任务号、超时保留现场、续查回填结果，轮询上限 900s 防卡死
+- **视频取片修复（速报）**：服务端已渲染完成的长视频（15 秒档约 5 分钟）不再因等待超时被误报失败——轮询窗口 900 秒（≥10 分钟）；窗口耗尽改返回带任务号的 pending 结果，模型可用新增只读工具 \`winetoken_get_video_task\` 按任务号续查取片（不扣费、不重发），成功直接展示成片
+- **创作工坊历史可找回**：提交即记录任务号、超时保留现场不删记录、续查把成片链接回填同一条历史；本地与磁盘双源合并，已回填成片不再被旧「生成中」覆盖
+- **响应形态识别补全**：SUCCESS/FAILURE 大写、嵌套 data、result_url/content.url 等形态统一归一，失败终态立即上报不再空转到窗口耗尽
+- **openpangu-2.1-pro 输出 64K 保持**：v2.5.59 的 384K→64K 压缩阈值修复继续生效（阈值 458752），DeepSeek V4 Pro / V4.1 Flash 的 384K 基线不动
 - 兼容性止血：engines.dsh 维持 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列自动安装；0.3.0 全量适配中，暂勿升级宿主
 - 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS
 

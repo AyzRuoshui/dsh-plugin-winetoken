@@ -42,7 +42,7 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     'mimo-v2.6-flash',
     'mimo-v2.6-pro',
     'minimax-m3.1-flash',
-    'sensenova-6.8-flash',
+    'sensenova-6.9-flash',
     'minimax-m4',
     'qwen-3.8-flash',
     'muse-ember-1.1',

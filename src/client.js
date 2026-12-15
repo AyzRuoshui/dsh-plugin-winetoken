@@ -885,8 +885,8 @@
 
   function normalizeVideoModel(raw) {
     if (!raw) return null;
-    // 强制剔除非真实视频生成模型的误配项 (如商汤日日新 4K 动效 / sensenova-6.8-flash)
-    if (raw.id === 'sensenova-6.8-flash' || (raw.name && raw.name.includes('商汤日日新 4K 动效'))) {
+    // 强制剔除非真实视频生成模型的误配项 (如商汤日日新 4K 动效 / sensenova-6.8-flash / sensenova-6.9-flash)
+    if (raw.id === 'sensenova-6.8-flash' || raw.id === 'sensenova-6.9-flash' || (raw.name && raw.name.includes('商汤日日新 4K 动效'))) {
       return null;
     }
     const isHoriz = (s) => s.startsWith('1280') || s.startsWith('1920') || s.startsWith('2560');
@@ -2071,12 +2071,72 @@ $owner.Dispose()
 
   // ===== 2026-12-13 视频任务历史可找回：提交即记生成中、超时不删、打开历史续查回填 =====
   // 渲染进程以 localStorage 为权威存储（磁盘写入沿用既有 try/catch 双写，宿主可用时同步落盘）。
+  // 2026-12-15：聊天工具（Node 侧）只写磁盘历史，渲染侧读取必须双源合并——否则工坊历史看不到
+  // 聊天生成中的任务、已回填的成片链接还会被本地旧「生成中」记录覆盖，表现为「历史不记成片」。
+  function studioHistoryMergeScore(item) {
+    if (!item || typeof item !== 'object') return -1;
+    let score = 0;
+    if (item.url) score += 2;
+    if (item.status === 'succeeded') score += 2;
+    else if (item.status === 'failed' || item.status === 'cancelled') score += 1;
+    return score;
+  }
+
+  function studioHistoryMergeKey(item) {
+    const tid = item && (item.taskId || item.task_id);
+    if (tid) return `task:${tid}`;
+    return `id:${(item && (item.id || item.url)) || ''}`;
+  }
+
+  // 双源合并：同一条视频在本地与磁盘各一份时保留信息更全/已终结的一方，字段互补不丢失。
+  function mergeStudioHistoryLists(localList, diskList) {
+    const map = new Map();
+    let orphanSeq = 0;
+    const absorb = (item) => {
+      if (!item || typeof item !== 'object') return;
+      let key = studioHistoryMergeKey(item);
+      if (!key || key === 'id:') key = `orphan:${orphanSeq++}`;
+      const prev = map.get(key);
+      if (!prev) { map.set(key, { ...item }); return; }
+      const win = studioHistoryMergeScore(item) >= studioHistoryMergeScore(prev) ? item : prev;
+      const lose = win === item ? prev : item;
+      const merged = { ...lose, ...win };
+      if (!merged.url && lose.url) merged.url = lose.url;
+      if (!merged.status || merged.status === 'generating') merged.status = win.status || lose.status || merged.status;
+      map.set(key, merged);
+    };
+    (Array.isArray(diskList) ? diskList : []).forEach(absorb);
+    (Array.isArray(localList) ? localList : []).forEach(absorb);
+    return Array.from(map.values()).sort((a, b) => {
+      const ta = typeof a.createdAt === 'number' ? a.createdAt : (Date.parse(a.createdAt || '') || 0);
+      const tb = typeof b.createdAt === 'number' ? b.createdAt : (Date.parse(b.createdAt || '') || 0);
+      return tb - ta;
+    });
+  }
+
+  function loadDiskStudioHistoryList() {
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const os = require('os');
+      const file = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_studio_history.json');
+      if (fs.existsSync(file)) {
+        const diskList = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (Array.isArray(diskList)) return diskList;
+      }
+    } catch (_) {}
+    return [];
+  }
+
   function loadStudioHistoryList() {
+    let localList = [];
     try {
       const saved = localStorage.getItem('WINETOKEN_STUDIO_HISTORY');
       const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (_) { return []; }
+      localList = Array.isArray(parsed) ? parsed : [];
+    } catch (_) { localList = []; }
+    const diskList = loadDiskStudioHistoryList();
+    return diskList.length ? mergeStudioHistoryLists(localList, diskList) : localList;
   }
 
   function persistStudioHistoryList(list) {
@@ -9307,25 +9367,13 @@ $owner.Dispose()
               const saved = localStorage.getItem('WINETOKEN_STUDIO_HISTORY');
               if (saved) localList = JSON.parse(saved);
             } catch (_) {}
+            if (!Array.isArray(localList)) localList = [];
 
-            // 双向持久化：同步读取 ~/.dsh/storages/winetoken_studio_history.json
-            try {
-              const fs = require('fs');
-              const path = require('path');
-              const os = require('os');
-              const file = path.join(os.homedir(), '.dsh', 'storages', 'winetoken_studio_history.json');
-              if (fs.existsSync(file)) {
-                const diskList = JSON.parse(fs.readFileSync(file, 'utf8'));
-                if (Array.isArray(diskList) && diskList.length > 0) {
-                  const map = new Map();
-                  diskList.forEach(item => map.set(item.id || item.url, item));
-                  localList.forEach(item => map.set(item.id || item.url, item));
-                  return Array.from(map.values()).sort((a, b) => ((b.createdAt || 0) - (a.createdAt || 0))).slice(0, 60);
-                }
-              }
-            } catch (_) {}
-
-            return localList;
+            // 双向持久化：合并磁盘历史记录（聊天工具落盘的生成中/已成片任务在此找回；
+            // 已回填成片链接不被本地旧「生成中」记录覆盖）
+            const diskList = loadDiskStudioHistoryList();
+            const merged = diskList.length ? mergeStudioHistoryLists(localList, diskList) : localList;
+            return merged.slice(0, 60);
           });
 
           // 打开历史时对未完成视频任务自动续查服务端并回填成片（超时记录不丢，可找回）
@@ -9347,9 +9395,13 @@ $owner.Dispose()
                 const res = await fetch(endpoints.pollUrl(tid), { headers });
                 if (!res.ok) continue;
                 const data = await res.json();
-                const st = String((data.status || data.state || data.task_status || '').toLowerCase());
-                if (st === 'succeeded' || st === 'success' || st === 'completed') {
-                  let url = data.url || (data.data && data.data[0] && data.data[0].url) || (data.output && data.output.url);
+                const st = (CanvasVideoUtils && typeof CanvasVideoUtils.extractPollStatus === 'function')
+                  ? CanvasVideoUtils.extractPollStatus(data)
+                  : String((data.status || data.state || data.task_status || '').toLowerCase());
+                if (st === 'succeeded') {
+                  let url = (CanvasVideoUtils && typeof CanvasVideoUtils.extractPollUrl === 'function')
+                    ? CanvasVideoUtils.extractPollUrl(data)
+                    : (data.url || (data.data && data.data[0] && data.data[0].url) || (data.output && data.output.url));
                   if (!url && typeof endpoints.contentUrl === 'function') {
                     const contentRes = await fetch(endpoints.contentUrl(tid), { headers });
                     if (contentRes.ok) {
@@ -9366,7 +9418,7 @@ $owner.Dispose()
                     const idx = findHistoryIndexByTaskId(next, tid);
                     if (idx >= 0) { next[idx] = { ...next[idx], url, status: 'succeeded', error: '' }; changed = true; }
                   }
-                } else if (st === 'failed' || st === 'error' || st === 'cancelled') {
+                } else if (st === 'failed' || st === 'cancelled') {
                   const idx = findHistoryIndexByTaskId(next, tid);
                   if (idx >= 0) { next[idx] = { ...next[idx], status: 'failed', error: '服务端已判失败' }; changed = true; }
                 }
@@ -10015,9 +10067,13 @@ $owner.Dispose()
                       });
                       if (!pollRes.ok) continue;
                       const pollData = await pollRes.json();
-                      const status = (pollData.status || pollData.state || '').toLowerCase();
-                      if (status === 'succeeded' || status === 'success' || status === 'completed') {
-                        finalVideoUrl = pollData.url || (pollData.data && pollData.data[0] && pollData.data[0].url) || (pollData.output && pollData.output.url);
+                      const status = (CanvasVideoUtils && typeof CanvasVideoUtils.extractPollStatus === 'function')
+                        ? CanvasVideoUtils.extractPollStatus(pollData)
+                        : String((pollData.status || pollData.state || '').toLowerCase());
+                      if (status === 'succeeded') {
+                        finalVideoUrl = (CanvasVideoUtils && typeof CanvasVideoUtils.extractPollUrl === 'function')
+                          ? CanvasVideoUtils.extractPollUrl(pollData)
+                          : (pollData.url || (pollData.data && pollData.data[0] && pollData.data[0].url) || (pollData.output && pollData.output.url));
                         if (!finalVideoUrl && endpoints.contentUrl) {
                           // 站点轮询响应不回传成片 URL: 带鉴权到内容端点取流, 转 data URL 供内嵌播放与历史保存
                           const contentRes = await fetch(endpoints.contentUrl(taskId), {
@@ -10035,7 +10091,7 @@ $owner.Dispose()
                         }
                         if (finalVideoUrl) break;
                       }
-                      if (status === 'failed' || status === 'error') {
+                      if (status === 'failed' || status === 'cancelled') {
                         const errMsg = extractApiErrorMessage({ parsed: pollData, fallback: '视频渲染失败' });
                         const pollErr = new Error(errMsg);
                         pollErr.isTerminalPollFailure = true;
@@ -10053,7 +10109,7 @@ $owner.Dispose()
                 if (!finalVideoUrl) {
                   // 超时只把状态改为 timeout，生成中记录保留：打开历史会自动续查回填
                   if (taskId) patchVideoTaskHistory(taskId, { status: 'timeout', error: '900 秒内服务端未终结' });
-                  throw new Error(`视频生成已提交（任务号 ${taskId || '未返回'}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款`);
+                  throw new Error(`视频生成已提交（任务号 ${taskId || '未返回'}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，也可在聊天里用 winetoken_get_video_task 按任务号 ${taskId || '续查最新未完成任务'} 续查取片（只读、不扣费），请勿重复提交；若服务端最终判失败将原路退款`);
                 }
 
                 let videoItem;

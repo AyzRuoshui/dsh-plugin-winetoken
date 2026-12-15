@@ -10,11 +10,14 @@ const { homedir } = require('os');
 const {
   addHistoryItem,
   upsertHistoryItem,
-  updateHistoryItemByTaskId
+  updateHistoryItemByTaskId,
+  getLatestIncompleteVideoHistory,
+  findVideoHistoryByTaskId,
+  mergeVideoHistoryRecheck
 } = require('./history.js');
 const { buildPendingVideoItem } = require('./video-history.js');
 const { resolveApiKey, getResolvedBaseUrl } = require('./credentials.js');
-const { resolveVideoEndpoints, extractApiErrorMessage, readResponseErrorMessage } = require('./canvas-video.js');
+const { resolveVideoEndpoints, extractApiErrorMessage, readResponseErrorMessage, extractPollStatus, extractPollUrl } = require('./canvas-video.js');
 // Phase A 双版本兼容层：特性探测 + 付费铁律双保险（0.2.x 行为不变）
 const {
   detectHostMode,
@@ -277,9 +280,77 @@ async function requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_
 }
 
 /**
+ * 查询单个视频任务的当前状态（只读，不扣费）：轮询一次并归一为
+ * succeeded（带成片 url 或 contentUrl）| failed | running | unknown。
+ * 站点响应不带直链时带鉴权到内容端点取流转 data URL（与生成工具同口径）。
+ */
+async function fetchVideoTaskStatus(baseUrl, apiKey, { taskId, model = 'MiniMax-H3', fetchFn = (typeof fetch !== 'undefined' ? fetch : null) } = {}) {
+  const tid = String(taskId || '').trim();
+  if (!tid) return { taskId: '', status: 'unknown', url: '', contentUrl: '', error: '缺少任务号', rawStatus: '' };
+  if (!fetchFn) throw new Error('全局 fetch 未就绪');
+  const endpoints = resolveVideoEndpoints(baseUrl, model || 'MiniMax-H3');
+  const contentUrl = endpoints.contentUrl(tid);
+  const res = await fetchFn(endpoints.pollUrl(tid), {
+    headers: { 'Authorization': `Bearer ${apiKey}` }
+  });
+  if (!res.ok) {
+    const msg = await readResponseErrorMessage(res);
+    return { taskId: tid, status: 'unknown', url: '', contentUrl, error: `查询任务失败: ${msg}`, rawStatus: '' };
+  }
+  const data = await res.json();
+  const norm = extractPollStatus(data);
+  const rawStatus = String((data && (data.status || data.state)) || '').toLowerCase();
+  if (norm === 'succeeded') {
+    const directUrl = extractPollUrl(data);
+    if (directUrl) return { taskId: tid, status: 'succeeded', url: directUrl, contentUrl, error: '', rawStatus };
+    try {
+      const contentRes = await fetchFn(contentUrl, {
+        headers: { 'Authorization': `Bearer ${apiKey}` }
+      });
+      if (contentRes.ok) {
+        const buf = Buffer.from(await contentRes.arrayBuffer());
+        if (buf.length > 0) {
+          return { taskId: tid, status: 'succeeded', url: `data:video/mp4;base64,${buf.toString('base64')}`, contentUrl, error: '', rawStatus };
+        }
+      }
+    } catch (_) {}
+    return { taskId: tid, status: 'succeeded', url: '', contentUrl, error: '', rawStatus };
+  }
+  if (norm === 'failed' || norm === 'cancelled') {
+    const errMsg = extractApiErrorMessage({ parsed: data, fallback: '视频渲染失败' });
+    return { taskId: tid, status: 'failed', url: '', contentUrl, error: errMsg, rawStatus };
+  }
+  return {
+    taskId: tid,
+    status: norm === 'running' ? 'running' : 'unknown',
+    url: extractPollUrl(data),
+    contentUrl,
+    error: '',
+    rawStatus
+  };
+}
+
+/**
+ * 续查视频任务：可在总等待窗口内短轮询（默认 0 = 只查一次）。
+ * 窗口由调用方钳制（≤120s），避免单次工具调用长时间阻塞；未终结就原样返回 running，
+ * 由模型在后续回合再查——生成超时不再等于取片失败。
+ */
+async function queryVideoTask(baseUrl, apiKey, { taskId, model = 'MiniMax-H3', fetchFn = (typeof fetch !== 'undefined' ? fetch : null), waitSeconds = 0, pollIntervalMs = 5000 } = {}) {
+  const waitMs = Number.isFinite(Number(waitSeconds)) && Number(waitSeconds) > 0 ? Number(waitSeconds) * 1000 : 0;
+  const gap = Number.isFinite(Number(pollIntervalMs)) && Number(pollIntervalMs) >= 0 ? Number(pollIntervalMs) : 5000;
+  const deadline = Date.now() + waitMs;
+  let last = await fetchVideoTaskStatus(baseUrl, apiKey, { taskId, model, fetchFn });
+  while ((last.status === 'running' || last.status === 'unknown') && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, Math.min(gap, Math.max(0, deadline - Date.now()))));
+    last = await fetchVideoTaskStatus(baseUrl, apiKey, { taskId, model, fetchFn });
+  }
+  return last;
+}
+
+/**
  * 视频生成请求与异步轮询任务
  */
-async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, fetchFn = (typeof fetch !== 'undefined' ? fetch : null) }, hooks = {}) {
+async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, fetchFn = (typeof fetch !== 'undefined' ? fetch : null), pollIntervalMs = 3000, maxPollAttempts = 300 }, hooks = {}) {
   if (!fetchFn) throw new Error('全局 fetch 未就绪');
   const chosenModel = model || 'MiniMax-H3';
   const isKlingVideo = /kling/i.test(chosenModel);
@@ -413,10 +484,12 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     try { hooks.onSubmitted(taskId, { model, prompt, duration, size }); } catch (_) {}
   }
 
-  // 轮询最多 300 次，每次间隔 3 秒 (共最长 900 秒；H3 实测 296s 才 SUCCESS，300s 太短)
+  // 轮询最多 300 次，每次间隔 3 秒 (共最长 900 秒 ≥ 10 分钟；H3 实测 296s 才 SUCCESS，300s 太短)
   const pollUrl = endpoints.pollUrl(taskId);
-  for (let attempt = 0; attempt < 300; attempt++) {
-    await new Promise(r => setTimeout(r, 3000));
+  const pollCap = Number.isFinite(maxPollAttempts) && maxPollAttempts > 0 ? Math.floor(maxPollAttempts) : 300;
+  const pollGap = Number.isFinite(pollIntervalMs) && pollIntervalMs >= 0 ? pollIntervalMs : 3000;
+  for (let attempt = 0; attempt < pollCap; attempt++) {
+    await new Promise(r => setTimeout(r, pollGap));
     try {
       const pollRes = await fetchFn(pollUrl, {
         headers: { 'Authorization': `Bearer ${apiKey}` }
@@ -424,9 +497,9 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
       if (!pollRes.ok) continue;
 
       const pollData = await pollRes.json();
-      const status = (pollData.status || pollData.state || '').toLowerCase();
-      if (status === 'succeeded' || status === 'success' || status === 'completed') {
-        const directUrl = pollData.url || (pollData.data && pollData.data[0] && pollData.data[0].url) || (pollData.output && pollData.output.url);
+      const status = extractPollStatus(pollData);
+      if (status === 'succeeded') {
+        const directUrl = extractPollUrl(pollData);
         if (directUrl) return directUrl;
         // 站点轮询响应不回传成片 URL: 带鉴权到内容端点取流, 转 data URL 返回
         if (typeof endpoints.contentUrl === 'function') {
@@ -439,7 +512,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
           }
         }
       }
-      if (status === 'failed' || status === 'error') {
+      if (status === 'failed' || status === 'cancelled') {
         const errMsg = extractApiErrorMessage({ parsed: pollData, fallback: '视频渲染失败' });
         const pollErr = new Error(errMsg);
         pollErr.isTerminalPollFailure = true;
@@ -450,7 +523,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     }
   }
 
-  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款。注意: 这是等待超时而非模型不可用，必须原样向用户报告并等待指示，严禁擅自改用其他模型重新生成。`);
+  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，也可用 winetoken_get_video_task 按任务号 ${taskId} 续查取片（只读查询、不扣费），请勿重复提交；若服务端最终判失败将原路退款。注意: 这是等待超时而非模型不可用、更不是生成失败，必须原样向用户报告任务号并用 winetoken_get_video_task 续查，严禁擅自改用其他模型重新生成。`);
 }
 
 /**
@@ -485,6 +558,7 @@ function registerWineTokenTools(ctx) {
 ### 3. 直接调用的唯一例外
 - 仅当用户在**最初的提问中明确且强烈地发出了免确认出图指令**（例如：“立刻帮我画一张赛博朋克猫咪壁纸，无需向我确认，马上出图”），你才可直接调用。即使在此例外下，**也必须坚守单轮仅调 1 次、单次仅出 1 张的铁律**！
 - **画布生成工具 (winetoken_canvas_generate)**：仅把任务排入本地 WAL 队列，真实扣费由画布前端执行；同样必须遵守「单轮仅 1 次、先征询授权再调用」。切勿连续入队多个任务。
+- **视频等待超时 ≠ 失败**：winetoken_generate_video 返回等待超时时结果里带 task_id 与 pending=true，任务仍在服务端渲染。用 winetoken_get_video_task 按任务号续查取片（只读、不扣费，可反复调用直至终态），成功即向用户展示；严禁迷惑于超时就重新提交生成或换模型。
 - **画布写入工具 (winetoken_canvas_add_panel)**：不扣费但会修改用户工程文件，仍须用户明确同意后才能调用。
 - **画布读取工具 (winetoken_canvas_get_storyboard)**：只读、零费用，可随时调用以感知画布内容。
 
@@ -504,7 +578,7 @@ function registerWineTokenTools(ctx) {
   const registerHandler = (toolsService) => {
     if (!toolsService || typeof toolsService.register !== 'function') return;
 
-    // 单个工具注册失败不应拖垮其余 4 个工具（0.3.0 注册表校验更严）。
+    // 单个工具注册失败不应拖垮其余工具（0.3.0 注册表校验更严）。
     const safeRegister = (tool) => {
       try {
         const dispose = toolsService.register(tool);
@@ -672,7 +746,7 @@ function registerWineTokenTools(ctx) {
       name: 'winetoken_generate_video',
       label: 'WineToken 创作工坊·AI视频生成',
       category: 'creative',
-      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧/尾帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。',
+      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧/尾帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。\n\n【超时续查·必读】服务端渲染（尤其 15 秒档）可能超过单次工具调用能等的时间：本工具轮询窗口为 900 秒（≥10 分钟），耗尽仍未终结时返回 success=false 但带 task_id 与 pending=true——那不是失败，任务已提交且已记入工坊历史。此时必须改用 winetoken_get_video_task 按该任务号续查取片（只读查询、不扣费，可反复调用），成功后直接展示成片；严禁因超时重发或换模型。',
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -734,6 +808,10 @@ function registerWineTokenTools(ctx) {
           type: 'object',
           properties: {
             success: { type: 'boolean' },
+            pending: { type: 'boolean' },
+            status: { type: 'string' },
+            task_id: { type: 'string' },
+            taskId: { type: 'string' },
             type: { type: 'string' },
             model: { type: 'string' },
             duration: { type: 'number' },
@@ -842,6 +920,21 @@ function registerWineTokenTools(ctx) {
             const msg = err && err.message ? err.message : '';
             const status = /等待超时/.test(msg) ? 'timeout' : 'failed';
             try { updateHistoryItemByTaskId(submittedTaskId, { status, error: msg }); } catch (_) {}
+            if (status === 'timeout') {
+              // 等待超时不是工具故障：不计熔断，结构化返回任务号，让模型用查询工具续查取片而不是重发
+              console.error('[WineToken Tool] 视频生成等待超时（任务仍在服务端渲染）:', msg);
+              return {
+                success: false,
+                pending: true,
+                status: 'timeout',
+                task_id: submittedTaskId,
+                taskId: submittedTaskId,
+                model: model,
+                duration: duration,
+                error: msg,
+                tip: `任务仍在服务端渲染，并未失败：请用 winetoken_get_video_task 按任务号 ${submittedTaskId} 续查取片（只读、不扣费），或打开创作工坊历史自动续查；切勿重新提交生成。`
+              };
+            }
           }
           toolCircuitBreaker.recordFailure(sessionId);
           console.error('[WineToken Tool] 视频生成失败:', err.message);
@@ -849,6 +942,125 @@ function registerWineTokenTools(ctx) {
             success: false,
             error: err.message
           };
+        }
+      }
+    });
+
+    // 2.1 注册视频任务查询工具（只读续查/取片：生成等待超时后的唯一正确后续动作）
+    safeRegister({
+      name: 'winetoken_get_video_task',
+      label: 'WineToken 创作工坊·查询视频任务取成片',
+      category: 'creative',
+      description: '【只读查询·不扣费】按任务号续查一个已提交视频任务的服务端状态并取得成片：服务端渲染完成后返回成片播放控件，同时把成片链接回填到创作工坊历史（同一条记录，不新增）。当 winetoken_generate_video 返回等待超时（pending=true，带 task_id）时，必须用本工具按该任务号续查——可反复调用直至终态，仍在渲染时就如实告知用户「还在渲染、稍后我再查」，严禁因此重新提交生成或换模型。task_id 可省略：省略时自动定位工坊历史里最新一条未完成的视频任务。wait_seconds 可选（0~120，默认 0）：>0 时在本工具内短轮询等待（每次间隔 5 秒），上限 120 秒防单次调用长阻塞；未终结仍返回 running 状态，之后再查即可。失败时返回服务端失败原因与终态，同样不自动重发。本工具只发只读 GET 查询，绝不发包扣费。',
+      permission: 'safe',
+      parameters: {
+        type: 'object',
+        properties: {
+          task_id: {
+            type: 'string',
+            description: '要查询的视频任务号（winetoken_generate_video 超时返回里的 task_id）；省略时自动取工坊历史中最新一条未完成视频任务'
+          },
+          model: {
+            type: 'string',
+            description: '可选：提交该任务的模型名（决定轮询端点）；省略时按历史记录里的模型，缺失默认 MiniMax-H3'
+          },
+          wait_seconds: {
+            type: 'number',
+            description: '可选：本次最多等待秒数（0~120，默认 0 只查一次）；>0 时工具内短轮询，仍未终结返回 running，可稍后再查'
+          }
+        },
+        required: []
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            pending: { type: 'boolean' },
+            status: { type: 'string' },
+            task_id: { type: 'string' },
+            taskId: { type: 'string' },
+            type: { type: 'string' },
+            model: { type: 'string' },
+            video_url: { type: 'string' },
+            markdown: { type: 'string' },
+            tip: { type: 'string' },
+            error: { type: 'string' }
+          }
+        },
+        render: (args, value) => [{
+          type: 'text',
+          text: value.markdown || (value.error ? `视频任务查询: ${value.error}` : JSON.stringify(value))
+        }]
+      },
+      isConcurrencySafe: () => true,
+      async execute(args) {
+        const apiKey = getApiKey();
+        if (!apiKey) {
+          return {
+            success: false,
+            status: 'no_key',
+            error: '未检测到有效 API Key (已探测 WINETOKEN_API_KEY 与 ZHAIZHU_API_KEY 等别名)，请先在 WineToken 插件设置或账户设置中配置。'
+          };
+        }
+        const baseUrl = getBaseUrl();
+        let taskId = String(args.task_id || args.taskId || '').trim();
+        let record = taskId ? findVideoHistoryByTaskId(taskId) : null;
+        if (!taskId) {
+          record = getLatestIncompleteVideoHistory();
+          if (record) taskId = String(record.taskId || '').trim();
+        }
+        if (!taskId) {
+          return {
+            success: false,
+            status: 'not_found',
+            error: '没有可查的视频任务：请提供 task_id（生成超时返回里带任务号），或先用 winetoken_generate_video 生成。创作工坊历史里也没有未完成的视频任务，不臆测任务号；本查询只读、不扣费。'
+          };
+        }
+        const model = args.model || (record && record.model) || 'MiniMax-H3';
+        const waitSeconds = Math.min(120, Math.max(0, Number(args.wait_seconds) || 0));
+        try {
+          const res = await queryVideoTask(baseUrl, apiKey, { taskId, model, waitSeconds });
+          // 回填工坊历史：成功落成片链接 / 失败推进终态 / 仍在渲染保持生成中（均不删记录）
+          try {
+            if (res.status === 'succeeded' && (res.url || res.contentUrl)) {
+              mergeVideoHistoryRecheck(taskId, { url: res.url || res.contentUrl, status: 'succeeded', error: '' });
+            } else if (res.status === 'failed') {
+              updateHistoryItemByTaskId(taskId, { status: 'failed', error: res.error || '视频渲染失败' });
+            } else if (res.status === 'running') {
+              updateHistoryItemByTaskId(taskId, { status: 'generating', error: '' });
+            }
+          } catch (_) {}
+          if (res.status === 'succeeded') {
+            const playable = res.url || res.contentUrl || '';
+            return {
+              success: true,
+              type: 'video',
+              status: 'succeeded',
+              task_id: taskId,
+              taskId: taskId,
+              model: model,
+              duration: (record && record.duration) || null,
+              video_url: playable,
+              markdown: `<video src="${playable}" controls width="100%" style="max-height:480px;border-radius:8px;outline:none;background:#000;"></video>\n\n*任务 ${taskId} 已完成渲染，成片已回填创作工坊历史*`,
+              tip: '请直接向用户展示以上视频播放控件。'
+            };
+          }
+          if (res.status === 'failed') {
+            return { success: false, status: 'failed', task_id: taskId, taskId: taskId, model: model, error: res.error || '视频渲染失败' };
+          }
+          return {
+            success: false,
+            pending: true,
+            status: res.status === 'unknown' ? 'unknown' : 'running',
+            task_id: taskId,
+            taskId: taskId,
+            model: model,
+            error: res.error || '',
+            tip: `任务 ${taskId} 仍在服务端渲染：稍后再用 winetoken_get_video_task 按同一任务号续查（可带 wait_seconds 等待更久），切勿重新提交生成。`
+          };
+        } catch (err) {
+          return { success: false, status: 'error', task_id: taskId, taskId: taskId, model: model, error: err.message };
         }
       }
     });
@@ -1013,7 +1225,7 @@ function registerWineTokenTools(ctx) {
 
     // Phase A：付费铁律 section 已在 registerHandler 之外无条件注入（见函数开头）。
     // 此处不再重复注册同名 section——0.3.0 按 name 去重，重复会导致 assemble 冲突。
-    console.log('[WineToken Plugin] [OK] 成功注入 AI 绘图/视频生成/画布协作 共 5 大原生 Tools/Skill。');
+    console.log('[WineToken Plugin] [OK] 成功注入 AI 绘图/视频生成/视频任务查询/画布协作 共 6 大原生 Tools/Skill。');
   };
 
   // 延迟注入分支：systemPrompt 服务若晚于 tools 就绪，需在 inject 回调里补注入（ensurePolicy 幂等）。
@@ -1037,5 +1249,7 @@ module.exports = {
   toolCircuitBreaker,
   requestSingleImage,
   requestVideoGeneration,
+  fetchVideoTaskStatus,
+  queryVideoTask,
   resolveGrokVideoResolution
 };

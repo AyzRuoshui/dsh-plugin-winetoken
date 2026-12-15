@@ -31,7 +31,7 @@ const LIVE_CHAT_IDS = [
   'gpt-6.2-sol', 'grok-4.7', 'hy4', 'hy4-flash', 'kimi-k3', 'kimi-k3.1-pro',
   'mimo-v2.6-flash', 'mimo-v2.6-pro', 'minimax-m3.1-flash', 'minimax-m4',
   'muse-ember-1.1', 'muse-spark',
-  'qwen-3.8-flash', 'qwen4-max', 'sensenova-6.8-flash', 'step-5'
+  'qwen-3.8-flash', 'qwen4-max', 'sensenova-6.9-flash', 'step-5'
 ];
 const GENERATION_IDS = [
   'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'grok-imagine-image-2.0',

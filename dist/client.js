@@ -1621,6 +1621,7 @@
       });
       var DEFAULT_MAX_ATTEMPTS = 300;
       var DEFAULT_POLL_INTERVAL_MS = 3e3;
+      var VIDEO_POLL_TIMEOUT_MS = DEFAULT_MAX_ATTEMPTS * DEFAULT_POLL_INTERVAL_MS;
       var TERMINAL_STATUSES = Object.freeze(["succeeded", "failed", "cancelled", "timeout"]);
       var MAX_VIDEO_REF_TOTAL_BYTES = 40 * 1024 * 1024;
       var DEFAULT_IMAGE_MAX_EDGE = 2048;
@@ -1759,15 +1760,19 @@
       function nestedUrl(node) {
         if (Array.isArray(node)) {
           const first2 = node[0];
-          return isObject(first2) ? firstString(first2.url, first2.video_url) : "";
+          return isObject(first2) ? firstString(first2.url, first2.video_url, first2.result_url, first2.download_url) : "";
         }
         if (!isObject(node)) return "";
         const first = Array.isArray(node.data) ? node.data[0] : null;
         return firstString(
           node.url,
           node.video_url,
+          node.result_url,
+          node.download_url,
+          nestedUrl(node.content),
           nestedUrl(node.data),
-          isObject(first) ? first.url || first.video_url : ""
+          nestedUrl(node.output),
+          isObject(first) ? first.url || first.video_url || first.result_url || first.download_url : ""
         );
       }
       function firstString(...vals) {
@@ -1775,6 +1780,31 @@
           if (typeof v === "string" && v.trim() !== "") return v.trim();
         }
         return "";
+      }
+      function normalizePollStatus(raw) {
+        const s = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+        if (!s) return "";
+        if (s === "succeeded" || s === "success" || s === "completed" || s === "done" || s === "finished") return "succeeded";
+        if (s === "failed" || s === "failure" || s === "error") return "failed";
+        if (s === "cancelled" || s === "canceled" || s === "cancel") return "cancelled";
+        if (s === "running" || s === "in_progress" || s === "inprogress" || s === "processing" || s === "queued" || s === "queueing" || s === "submitted" || s === "not_start" || s === "pending") return "running";
+        return s;
+      }
+      function extractPollStatus(payload) {
+        if (!isObject(payload)) return "";
+        const direct = normalizePollStatus(
+          firstString(payload.status, payload.state, payload.task_status)
+        );
+        if (direct) return direct;
+        const nested = isObject(payload.data) ? payload.data : null;
+        if (nested) {
+          return normalizePollStatus(firstString(nested.status, nested.state, nested.task_status));
+        }
+        return "";
+      }
+      function extractPollUrl(payload) {
+        if (!isObject(payload)) return "";
+        return firstString(nestedUrl(payload), nestedUrl(payload.output), nestedUrl(payload.data));
       }
       var MAX_ERROR_TEXT_LEN = 200;
       function truncateErrorText(text, maxLen = MAX_ERROR_TEXT_LEN) {
@@ -1833,7 +1863,7 @@
       }
       function _timeoutMessage(taskId) {
         const id = typeof taskId === "string" ? taskId.trim() : "";
-        return id ? `\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${id}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF08\u751F\u6210\u4E2D\uFF09\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E` : "\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF0C\u4EFB\u52A1\u53F7\u672A\u8FD4\u56DE\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E";
+        return id ? `\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${id}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF08\u751F\u6210\u4E2D\uFF09\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u4E5F\u53EF\u7528 winetoken_get_video_task \u6309\u4EFB\u52A1\u53F7 ${id} \u7EED\u67E5\u53D6\u7247\uFF08\u53EA\u8BFB\u67E5\u8BE2\u3001\u4E0D\u6263\u8D39\uFF09\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E` : "\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF0C\u4EFB\u52A1\u53F7\u672A\u8FD4\u56DE\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u4E5F\u53EF\u7528 winetoken_get_video_task \u7EED\u67E5\u6700\u65B0\u672A\u5B8C\u6210\u4EFB\u52A1\uFF08\u53EA\u8BFB\u67E5\u8BE2\u3001\u4E0D\u6263\u8D39\uFF09\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E";
       }
       function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTEMPTS, contentUrl = "", taskId = "") {
         const at = Number.isFinite(attempt) && attempt > 0 ? Math.floor(attempt) : 1;
@@ -1841,17 +1871,17 @@
         if (!isObject(payload)) {
           return { status: VIDEO_STATUS.POLLING, videoUrl: "", error: "", done: false };
         }
-        const rawStatus = firstString(payload.status, payload.state, payload.task_status).toLowerCase();
-        const url = nestedUrl(payload) || nestedUrl(payload.data) || nestedUrl(payload.output);
-        if (rawStatus === "succeeded" || rawStatus === "success" || rawStatus === "completed") {
+        const rawStatus = extractPollStatus(payload);
+        const url = extractPollUrl(payload);
+        if (rawStatus === "succeeded") {
           if (url) return { status: VIDEO_STATUS.SUCCEEDED, videoUrl: url, error: "", done: true };
           const fallbackUrl = typeof contentUrl === "string" ? contentUrl.trim() : "";
           if (fallbackUrl) return { status: VIDEO_STATUS.SUCCEEDED, videoUrl: fallbackUrl, error: "", done: true };
           return { status: VIDEO_STATUS.POLLING, videoUrl: "", error: "", done: false };
         }
-        if (rawStatus === "failed" || rawStatus === "error" || rawStatus === "cancelled") {
+        if (rawStatus === "failed" || rawStatus === "cancelled") {
           const msg = extractApiErrorMessage({ parsed: payload, fallback: "\u89C6\u9891\u6E32\u67D3\u5931\u8D25" });
-          return { status: VIDEO_STATUS.FAILED, videoUrl: "", error: msg, done: true };
+          return { status: rawStatus === "cancelled" ? VIDEO_STATUS.CANCELLED : VIDEO_STATUS.FAILED, videoUrl: "", error: msg, done: true };
         }
         if (url) return { status: VIDEO_STATUS.SUCCEEDED, videoUrl: url, error: "", done: true };
         if (at >= cap) {
@@ -2239,7 +2269,7 @@
             }
             const reduced = reducePollResponse(pollData, attempt, maxAttempts, endpoints.contentUrl(parsed.taskId), parsed.taskId);
             notify({ status: reduced.status, attempt, error: reduced.error, videoUrl: reduced.videoUrl });
-            if (reduced.error && reduced.done && reduced.status === VIDEO_STATUS.FAILED) throw new Error(reduced.error);
+            if (reduced.error && reduced.done && (reduced.status === VIDEO_STATUS.FAILED || reduced.status === VIDEO_STATUS.CANCELLED)) throw new Error(reduced.error);
             if (reduced.done && reduced.status === VIDEO_STATUS.TIMEOUT) throw new Error(reduced.error);
             if (reduced.done && reduced.videoUrl) {
               videoUrl = reduced.videoUrl;
@@ -2247,7 +2277,7 @@
             }
           }
         }
-        if (!videoUrl) throw new Error("\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\u4F46\u672A\u53D6\u5F97\u7ED3\u679C\uFF0C\u7A0D\u540E\u53EF\u5728\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\u4E2D\u6838\u5BF9");
+        if (!videoUrl) throw new Error(_timeoutMessage(parsed.taskId || ""));
         let finalUrl = videoUrl;
         let assetKey = "";
         let assetWarning = "";
@@ -2286,6 +2316,10 @@
         VIDEO_STATUS,
         DEFAULT_MAX_ATTEMPTS,
         DEFAULT_POLL_INTERVAL_MS,
+        VIDEO_POLL_TIMEOUT_MS,
+        normalizePollStatus,
+        extractPollStatus,
+        extractPollUrl,
         TERMINAL_STATUSES,
         MAX_VIDEO_REF_TOTAL_BYTES,
         DEFAULT_IMAGE_MAX_EDGE,
@@ -11436,7 +11470,7 @@
         }
         function normalizeVideoModel(raw) {
           if (!raw) return null;
-          if (raw.id === "sensenova-6.8-flash" || raw.name && raw.name.includes("\u5546\u6C64\u65E5\u65E5\u65B0 4K \u52A8\u6548")) {
+          if (raw.id === "sensenova-6.8-flash" || raw.id === "sensenova-6.9-flash" || raw.name && raw.name.includes("\u5546\u6C64\u65E5\u65E5\u65B0 4K \u52A8\u6548")) {
             return null;
           }
           const isHoriz = (s) => s.startsWith("1280") || s.startsWith("1920") || s.startsWith("2560");
@@ -12529,14 +12563,71 @@ $owner.Dispose()
             time: (/* @__PURE__ */ new Date()).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
           };
         }
+        function studioHistoryMergeScore(item) {
+          if (!item || typeof item !== "object") return -1;
+          let score = 0;
+          if (item.url) score += 2;
+          if (item.status === "succeeded") score += 2;
+          else if (item.status === "failed" || item.status === "cancelled") score += 1;
+          return score;
+        }
+        function studioHistoryMergeKey(item) {
+          const tid = item && (item.taskId || item.task_id);
+          if (tid) return `task:${tid}`;
+          return `id:${item && (item.id || item.url) || ""}`;
+        }
+        function mergeStudioHistoryLists(localList, diskList) {
+          const map = /* @__PURE__ */ new Map();
+          let orphanSeq = 0;
+          const absorb = (item) => {
+            if (!item || typeof item !== "object") return;
+            let key = studioHistoryMergeKey(item);
+            if (!key || key === "id:") key = `orphan:${orphanSeq++}`;
+            const prev = map.get(key);
+            if (!prev) {
+              map.set(key, { ...item });
+              return;
+            }
+            const win = studioHistoryMergeScore(item) >= studioHistoryMergeScore(prev) ? item : prev;
+            const lose = win === item ? prev : item;
+            const merged = { ...lose, ...win };
+            if (!merged.url && lose.url) merged.url = lose.url;
+            if (!merged.status || merged.status === "generating") merged.status = win.status || lose.status || merged.status;
+            map.set(key, merged);
+          };
+          (Array.isArray(diskList) ? diskList : []).forEach(absorb);
+          (Array.isArray(localList) ? localList : []).forEach(absorb);
+          return Array.from(map.values()).sort((a, b) => {
+            const ta = typeof a.createdAt === "number" ? a.createdAt : Date.parse(a.createdAt || "") || 0;
+            const tb = typeof b.createdAt === "number" ? b.createdAt : Date.parse(b.createdAt || "") || 0;
+            return tb - ta;
+          });
+        }
+        function loadDiskStudioHistoryList() {
+          try {
+            const fs = require_node_builtin_stub();
+            const path = require_node_builtin_stub();
+            const os = require_node_builtin_stub();
+            const file = path.join(os.homedir(), ".dsh", "storages", "winetoken_studio_history.json");
+            if (fs.existsSync(file)) {
+              const diskList = JSON.parse(fs.readFileSync(file, "utf8"));
+              if (Array.isArray(diskList)) return diskList;
+            }
+          } catch (_) {
+          }
+          return [];
+        }
         function loadStudioHistoryList() {
+          let localList = [];
           try {
             const saved = localStorage.getItem("WINETOKEN_STUDIO_HISTORY");
             const parsed = saved ? JSON.parse(saved) : [];
-            return Array.isArray(parsed) ? parsed : [];
+            localList = Array.isArray(parsed) ? parsed : [];
           } catch (_) {
-            return [];
+            localList = [];
           }
+          const diskList = loadDiskStudioHistoryList();
+          return diskList.length ? mergeStudioHistoryLists(localList, diskList) : localList;
         }
         function persistStudioHistoryList(list) {
           const trimmed = (Array.isArray(list) ? list : []).slice(0, 200);
@@ -19810,23 +19901,10 @@ ${script}` }
                       if (saved) localList = JSON.parse(saved);
                     } catch (_) {
                     }
-                    try {
-                      const fs = require2("fs");
-                      const path = require2("path");
-                      const os = require2("os");
-                      const file = path.join(os.homedir(), ".dsh", "storages", "winetoken_studio_history.json");
-                      if (fs.existsSync(file)) {
-                        const diskList = JSON.parse(fs.readFileSync(file, "utf8"));
-                        if (Array.isArray(diskList) && diskList.length > 0) {
-                          const map = /* @__PURE__ */ new Map();
-                          diskList.forEach((item) => map.set(item.id || item.url, item));
-                          localList.forEach((item) => map.set(item.id || item.url, item));
-                          return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 60);
-                        }
-                      }
-                    } catch (_) {
-                    }
-                    return localList;
+                    if (!Array.isArray(localList)) localList = [];
+                    const diskList = loadDiskStudioHistoryList();
+                    const merged = diskList.length ? mergeStudioHistoryLists(localList, diskList) : localList;
+                    return merged.slice(0, 60);
                   });
                   const recheckIncompleteVideoHistory = React.useCallback(async () => {
                     const current = loadStudioHistoryList();
@@ -19844,9 +19922,9 @@ ${script}` }
                         const res = await fetch(endpoints.pollUrl(tid), { headers });
                         if (!res.ok) continue;
                         const data = await res.json();
-                        const st = String((data.status || data.state || data.task_status || "").toLowerCase());
-                        if (st === "succeeded" || st === "success" || st === "completed") {
-                          let url = data.url || data.data && data.data[0] && data.data[0].url || data.output && data.output.url;
+                        const st = CanvasVideoUtils && typeof CanvasVideoUtils.extractPollStatus === "function" ? CanvasVideoUtils.extractPollStatus(data) : String((data.status || data.state || data.task_status || "").toLowerCase());
+                        if (st === "succeeded") {
+                          let url = CanvasVideoUtils && typeof CanvasVideoUtils.extractPollUrl === "function" ? CanvasVideoUtils.extractPollUrl(data) : data.url || data.data && data.data[0] && data.data[0].url || data.output && data.output.url;
                           if (!url && typeof endpoints.contentUrl === "function") {
                             const contentRes = await fetch(endpoints.contentUrl(tid), { headers });
                             if (contentRes.ok) {
@@ -19866,7 +19944,7 @@ ${script}` }
                               changed = true;
                             }
                           }
-                        } else if (st === "failed" || st === "error" || st === "cancelled") {
+                        } else if (st === "failed" || st === "cancelled") {
                           const idx = findHistoryIndexByTaskId(next, tid);
                           if (idx >= 0) {
                             next[idx] = { ...next[idx], status: "failed", error: "\u670D\u52A1\u7AEF\u5DF2\u5224\u5931\u8D25" };
@@ -20445,9 +20523,9 @@ ${script}` }
                               });
                               if (!pollRes.ok) continue;
                               const pollData = await pollRes.json();
-                              const status = (pollData.status || pollData.state || "").toLowerCase();
-                              if (status === "succeeded" || status === "success" || status === "completed") {
-                                finalVideoUrl = pollData.url || pollData.data && pollData.data[0] && pollData.data[0].url || pollData.output && pollData.output.url;
+                              const status = CanvasVideoUtils && typeof CanvasVideoUtils.extractPollStatus === "function" ? CanvasVideoUtils.extractPollStatus(pollData) : String((pollData.status || pollData.state || "").toLowerCase());
+                              if (status === "succeeded") {
+                                finalVideoUrl = CanvasVideoUtils && typeof CanvasVideoUtils.extractPollUrl === "function" ? CanvasVideoUtils.extractPollUrl(pollData) : pollData.url || pollData.data && pollData.data[0] && pollData.data[0].url || pollData.output && pollData.output.url;
                                 if (!finalVideoUrl && endpoints.contentUrl) {
                                   const contentRes = await fetch(endpoints.contentUrl(taskId), {
                                     headers: { "Authorization": `Bearer ${key}` }
@@ -20464,7 +20542,7 @@ ${script}` }
                                 }
                                 if (finalVideoUrl) break;
                               }
-                              if (status === "failed" || status === "error") {
+                              if (status === "failed" || status === "cancelled") {
                                 const errMsg = extractApiErrorMessage({ parsed: pollData, fallback: "\u89C6\u9891\u6E32\u67D3\u5931\u8D25" });
                                 const pollErr = new Error(errMsg);
                                 pollErr.isTerminalPollFailure = true;
@@ -20479,7 +20557,7 @@ ${script}` }
                         }
                         if (!finalVideoUrl) {
                           if (taskId) patchVideoTaskHistory(taskId, { status: "timeout", error: "900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3" });
-                          throw new Error(`\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${taskId || "\u672A\u8FD4\u56DE"}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF08\u751F\u6210\u4E2D\uFF09\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E`);
+                          throw new Error(`\u89C6\u9891\u751F\u6210\u5DF2\u63D0\u4EA4\uFF08\u4EFB\u52A1\u53F7 ${taskId || "\u672A\u8FD4\u56DE"}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\uFF08900 \u79D2\u5185\u670D\u52A1\u7AEF\u672A\u7EC8\u7ED3\uFF09\uFF1B\u4EFB\u52A1\u5DF2\u8BB0\u5165\u521B\u4F5C\u5DE5\u574A\u5386\u53F2\uFF08\u751F\u6210\u4E2D\uFF09\uFF0C\u6253\u5F00\u5386\u53F2\u5C06\u81EA\u52A8\u7EED\u67E5\u670D\u52A1\u7AEF\u5E76\u56DE\u586B\u6210\u7247\uFF0C\u4E5F\u53EF\u5728\u804A\u5929\u91CC\u7528 winetoken_get_video_task \u6309\u4EFB\u52A1\u53F7 ${taskId || "\u7EED\u67E5\u6700\u65B0\u672A\u5B8C\u6210\u4EFB\u52A1"} \u7EED\u67E5\u53D6\u7247\uFF08\u53EA\u8BFB\u3001\u4E0D\u6263\u8D39\uFF09\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\uFF1B\u82E5\u670D\u52A1\u7AEF\u6700\u7EC8\u5224\u5931\u8D25\u5C06\u539F\u8DEF\u9000\u6B3E`);
                         }
                         let videoItem;
                         if (taskId) {

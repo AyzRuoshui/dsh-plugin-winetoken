@@ -19,6 +19,9 @@ const VIDEO_STATUS = Object.freeze({
 
 const DEFAULT_MAX_ATTEMPTS = 300;      // 3 秒 × 300 = 900 秒（H3 实测 296s 才 SUCCESS，300s 上限太短）
 const DEFAULT_POLL_INTERVAL_MS = 3000;
+// 轮询窗口总时长（毫秒）：900s ≥ 10 分钟，覆盖 15 秒档 H3 约 5 分钟渲染（含排队抖动）；
+// 窗口耗尽也只标记 timeout 不删历史，后续可用 winetoken_get_video_task 按任务号续查取片。
+const VIDEO_POLL_TIMEOUT_MS = DEFAULT_MAX_ATTEMPTS * DEFAULT_POLL_INTERVAL_MS;
 // 2026-12-13: 插件轮询提到 3s × 300 = 900s；提交成功即落历史（生成中/带任务号），
 // 超时只标记 timeout 不删记录，打开历史自动续查回填成片（见 _timeoutMessage）。
 const TERMINAL_STATUSES = Object.freeze(['succeeded', 'failed', 'cancelled', 'timeout']);
@@ -160,14 +163,16 @@ function parseSubmitResponse(payload) {
 function nestedUrl(node) {
   if (Array.isArray(node)) {
     const first = node[0];
-    return isObject(first) ? firstString(first.url, first.video_url) : '';
+    return isObject(first) ? firstString(first.url, first.video_url, first.result_url, first.download_url) : '';
   }
   if (!isObject(node)) return '';
   const first = Array.isArray(node.data) ? node.data[0] : null;
   return firstString(
-    node.url, node.video_url,
+    node.url, node.video_url, node.result_url, node.download_url,
+    nestedUrl(node.content),
     nestedUrl(node.data),
-    isObject(first) ? (first.url || first.video_url) : ''
+    nestedUrl(node.output),
+    isObject(first) ? (first.url || first.video_url || first.result_url || first.download_url) : ''
   );
 }
 
@@ -176,6 +181,46 @@ function firstString(...vals) {
     if (typeof v === 'string' && v.trim() !== '') return v.trim();
   }
   return '';
+}
+
+/**
+ * 轮询状态归一：把各站返回的原始状态词收敛为
+ * succeeded | failed | cancelled | running | ''（未知/缺失）。
+ * 覆盖 SUCCESS/FAILURE 大写形态、succeeded/completed、in_progress/queued 等别名，
+ * 避免 FAILURE 被旧白名单漏检而空转到轮询窗口耗尽。
+ */
+function normalizePollStatus(raw) {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!s) return '';
+  if (s === 'succeeded' || s === 'success' || s === 'completed' || s === 'done' || s === 'finished') return 'succeeded';
+  if (s === 'failed' || s === 'failure' || s === 'error') return 'failed';
+  if (s === 'cancelled' || s === 'canceled' || s === 'cancel') return 'cancelled';
+  if (s === 'running' || s === 'in_progress' || s === 'inprogress' || s === 'processing'
+    || s === 'queued' || s === 'queueing' || s === 'submitted' || s === 'not_start' || s === 'pending') return 'running';
+  return s;
+}
+
+/**
+ * 从一次轮询响应中提取归一状态：依次看顶层 status/state/task_status，
+ * 再看嵌套 data.status/data.state（部分站点为 {code, data:{status}} 包裹形态）。
+ */
+function extractPollStatus(payload) {
+  if (!isObject(payload)) return '';
+  const direct = normalizePollStatus(
+    firstString(payload.status, payload.state, payload.task_status)
+  );
+  if (direct) return direct;
+  const nested = isObject(payload.data) ? payload.data : null;
+  if (nested) {
+    return normalizePollStatus(firstString(nested.status, nested.state, nested.task_status));
+  }
+  return '';
+}
+
+/** 从一次轮询响应中提取成片直链（url/video_url/result_url/download_url/content.url/data[0].url/output.url）。 */
+function extractPollUrl(payload) {
+  if (!isObject(payload)) return '';
+  return firstString(nestedUrl(payload), nestedUrl(payload.output), nestedUrl(payload.data));
 }
 
 const MAX_ERROR_TEXT_LEN = 200;
@@ -254,8 +299,8 @@ async function readResponseErrorMessage(res, fallback = '') {
 function _timeoutMessage(taskId) {
   const id = typeof taskId === 'string' ? taskId.trim() : '';
   return id
-    ? `视频生成已提交（任务号 ${id}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款`
-    : '视频生成已提交但等待超时（900 秒内服务端未终结，任务号未返回）；任务已记入创作工坊历史，打开历史将自动续查服务端并回填成片，请勿重复提交；若服务端最终判失败将原路退款';
+    ? `视频生成已提交（任务号 ${id}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，也可用 winetoken_get_video_task 按任务号 ${id} 续查取片（只读查询、不扣费），请勿重复提交；若服务端最终判失败将原路退款`
+    : '视频生成已提交但等待超时（900 秒内服务端未终结，任务号未返回）；任务已记入创作工坊历史，打开历史将自动续查服务端并回填成片，也可用 winetoken_get_video_task 续查最新未完成任务（只读查询、不扣费），请勿重复提交；若服务端最终判失败将原路退款';
 }
 
 /**
@@ -268,10 +313,10 @@ function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTE
   if (!isObject(payload)) {
     return { status: VIDEO_STATUS.POLLING, videoUrl: '', error: '', done: false };
   }
-  const rawStatus = firstString(payload.status, payload.state, payload.task_status).toLowerCase();
-  const url = nestedUrl(payload) || nestedUrl(payload.data) || nestedUrl(payload.output);
+  const rawStatus = extractPollStatus(payload);
+  const url = extractPollUrl(payload);
 
-  if (rawStatus === 'succeeded' || rawStatus === 'success' || rawStatus === 'completed') {
+  if (rawStatus === 'succeeded') {
     if (url) return { status: VIDEO_STATUS.SUCCEEDED, videoUrl: url, error: '', done: true };
     // 站点轮询响应不带成片 URL: 成片在协议的内容端点, 以其为地址收口 (取流需鉴权, 由调用方负责)
     const fallbackUrl = typeof contentUrl === 'string' ? contentUrl.trim() : '';
@@ -279,9 +324,9 @@ function reducePollResponse(payload, attempt = 1, maxAttempts = DEFAULT_MAX_ATTE
     // 声称成功但没给 URL: 继续轮询，不误判完成
     return { status: VIDEO_STATUS.POLLING, videoUrl: '', error: '', done: false };
   }
-  if (rawStatus === 'failed' || rawStatus === 'error' || rawStatus === 'cancelled') {
+  if (rawStatus === 'failed' || rawStatus === 'cancelled') {
     const msg = extractApiErrorMessage({ parsed: payload, fallback: '视频渲染失败' });
-    return { status: VIDEO_STATUS.FAILED, videoUrl: '', error: msg, done: true };
+    return { status: rawStatus === 'cancelled' ? VIDEO_STATUS.CANCELLED : VIDEO_STATUS.FAILED, videoUrl: '', error: msg, done: true };
   }
   // 直接返回 URL (无 status 字段的兼容形态)
   if (url) return { status: VIDEO_STATUS.SUCCEEDED, videoUrl: url, error: '', done: true };
@@ -724,7 +769,7 @@ async function executeVideoNodeTask({
       }
       const reduced = reducePollResponse(pollData, attempt, maxAttempts, endpoints.contentUrl(parsed.taskId), parsed.taskId);
       notify({ status: reduced.status, attempt, error: reduced.error, videoUrl: reduced.videoUrl });
-      if (reduced.error && reduced.done && reduced.status === VIDEO_STATUS.FAILED) throw new Error(reduced.error);
+      if (reduced.error && reduced.done && (reduced.status === VIDEO_STATUS.FAILED || reduced.status === VIDEO_STATUS.CANCELLED)) throw new Error(reduced.error);
       if (reduced.done && reduced.status === VIDEO_STATUS.TIMEOUT) throw new Error(reduced.error);
       if (reduced.done && reduced.videoUrl) {
         videoUrl = reduced.videoUrl;
@@ -732,7 +777,7 @@ async function executeVideoNodeTask({
       }
     }
   }
-  if (!videoUrl) throw new Error('视频生成已提交但未取得结果，稍后可在创作工坊历史中核对');
+  if (!videoUrl) throw new Error(_timeoutMessage(parsed.taskId || ''));
 
   let finalUrl = videoUrl;
   let assetKey = '';
@@ -774,6 +819,10 @@ module.exports = {
   VIDEO_STATUS,
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_POLL_INTERVAL_MS,
+  VIDEO_POLL_TIMEOUT_MS,
+  normalizePollStatus,
+  extractPollStatus,
+  extractPollUrl,
   TERMINAL_STATUSES,
   MAX_VIDEO_REF_TOTAL_BYTES,
   DEFAULT_IMAGE_MAX_EDGE,

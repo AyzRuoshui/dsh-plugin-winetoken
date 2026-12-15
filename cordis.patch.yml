@@ -236,8 +236,8 @@
               medium: medium
               high: high
               max: max
-          - id: sensenova-6.8-flash
-            name: SenseNova 6.8 Flash
+          - id: sensenova-6.9-flash
+            name: SenseNova 6.9 Flash
             contextWindow: 262144
             maxTokens: 65536
             input:

@@ -115,6 +115,18 @@ function mergeVideoHistoryRecheck(taskId, result) {
   return trimmed.find((x) => x && x.taskId === tid) || null;
 }
 
+/** 按 taskId 读回历史记录（续查工具据此取 model 等提交上下文，未命中返回 null）。 */
+function findVideoHistoryByTaskId(taskId) {
+  const tid = videoHistory.normalizeTaskId(taskId);
+  if (!tid) return null;
+  return videoHistory.findVideoByTaskId(getHistoryList(), tid);
+}
+
+/** 最新一条未完成视频任务（生成超时后无任务号续查时的定位入口，未命中返回 null）。 */
+function getLatestIncompleteVideoHistory() {
+  return videoHistory.findLatestIncompleteVideo(getHistoryList());
+}
+
 module.exports = {
   HISTORY_FILE,
   getHistoryList,
@@ -122,5 +134,7 @@ module.exports = {
   upsertHistoryItem,
   updateHistoryItemByTaskId,
   getIncompleteVideoHistory,
+  getLatestIncompleteVideoHistory,
+  findVideoHistoryByTaskId,
   mergeVideoHistoryRecheck
 };

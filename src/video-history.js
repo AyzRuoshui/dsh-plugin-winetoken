@@ -94,6 +94,22 @@ function mergeVideoRecheck(list, taskId, result) {
   return markVideoTask(list, tid, patch);
 }
 
+/** 按 taskId 查找视频任务记录（未命中返回 null）。 */
+function findVideoByTaskId(list, taskId) {
+  const tid = normalizeTaskId(taskId);
+  if (!tid || !Array.isArray(list)) return null;
+  return list.find((x) => x && normalizeTaskId(x.taskId) === tid) || null;
+}
+
+/**
+ * 找最新一条未完成视频任务（列表按提交时间倒序：头插在最前，故首个未完成项即最新）。
+ * 供续查工具在未带任务号时定位「刚超时、还没取到片」的那一条。
+ */
+function findLatestIncompleteVideo(list) {
+  if (!Array.isArray(list)) return null;
+  return list.find(isIncompleteVideoItem) || null;
+}
+
 module.exports = {
   INCOMPLETE_VIDEO_STATUSES,
   normalizeTaskId,
@@ -101,5 +117,7 @@ module.exports = {
   buildPendingVideoItem,
   upsertVideoTask,
   markVideoTask,
-  mergeVideoRecheck
+  mergeVideoRecheck,
+  findVideoByTaskId,
+  findLatestIncompleteVideo
 };

@@ -99,7 +99,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'mimo-v2.6-flash': 'MiMo V2.6 Flash',
     'mimo-v2.6-pro': 'MiMo V2.6 Pro',
     'minimax-m3.1-flash': 'MiniMax M3.1 Flash',
-    'sensenova-6.8-flash': 'SenseNova 6.8 Flash',
+    'sensenova-6.9-flash': 'SenseNova 6.9 Flash',
     'step-5': 'Step 5',
     'qwen4-max': 'Qwen4 Max',
     'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
