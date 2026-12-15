@@ -13157,9 +13157,12 @@ $owner.Dispose()
                   const [status, setStatus] = React.useState("loading");
                   const [message, setMessage] = React.useState("");
                   const [reloadSeq, setReloadSeq] = React.useState(0);
+                  const [loadSecs, setLoadSecs] = React.useState(0);
+                  const [slowHint, setSlowHint] = React.useState(false);
                   const iframeRef = React.useRef(null);
                   const handshakeTimer = React.useRef(null);
                   const loadTimer = React.useRef(null);
+                  const tickTimer = React.useRef(null);
                   const injectedRef = React.useRef(false);
                   React.useEffect(() => {
                     convergeHostKey();
@@ -13168,6 +13171,8 @@ $owner.Dispose()
                     setNonce(n);
                     setStatus("loading");
                     setMessage("");
+                    setLoadSecs(0);
+                    setSlowHint(false);
                     injectedRef.current = false;
                     const onMessage = (event) => {
                       try {
@@ -13184,6 +13189,8 @@ $owner.Dispose()
                         }, HOSTED_CANVAS_ORIGIN);
                         injectedRef.current = true;
                         setStatus("ready");
+                        setSlowHint(false);
+                        setMessage("");
                       } catch (_) {
                       }
                     };
@@ -13205,20 +13212,24 @@ $owner.Dispose()
                         setStatus("ready");
                         setMessage("\u753B\u5E03\u672A\u54CD\u5E94\u5B89\u5168\u63E1\u624B\uFF0C\u5DF2\u7528 URL \u53C2\u6570\u5BFC\u5165\u914D\u7F6E\uFF1A\u5BC6\u94A5\u4F1A\u51FA\u73B0\u5728\u5730\u5740\u680F/\u8BBF\u95EE\u65E5\u5FD7\u4E2D\uFF0C\u5EFA\u8BAE\u7528\u5B8C\u540E\u8F6E\u6362\u5BC6\u94A5\u3002");
                       } else {
-                        setStatus("failed");
-                        setMessage("\u753B\u5E03\u672A\u54CD\u5E94\u5B89\u5168\u6CE8\u5165\u63E1\u624B\u3002\u8BF7\u5728\u4E0B\u65B9\u5F00\u542F URL \u53C2\u6570\u5BFC\u5165\uFF08\u6709\u5BC6\u94A5\u6CC4\u9732\u98CE\u9669\uFF09\u6216\u7528\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00\u3002");
+                        setSlowHint(true);
+                        setMessage("\u753B\u5E03\u54CD\u5E94\u8F83\u6162\uFF0C\u4ECD\u5728\u52A0\u8F7D\u4E2D\uFF0C\u53EF\u7EE7\u7EED\u7B49\u5F85\uFF1B\u5982\u957F\u65F6\u95F4\u65E0\u54CD\u5E94\uFF0C\u53EF\u70B9\u51FB\u91CD\u8BD5\u3001\u4F7F\u7528\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00\uFF0C\u6216\u5207\u6362\u65E7\u7248\u5DE5\u574A\u3002");
                       }
-                    }, 4e3);
+                    }, 2e4);
                     loadTimer.current = setTimeout(() => {
                       if (injectedRef.current) return;
                       if (typeof document !== "undefined" && !document.getElementById("__wt_canvas_frame__")) return;
-                      setStatus("failed");
-                      setMessage("\u753B\u5E03\u52A0\u8F7D\u8D85\u65F6\u6216\u7F51\u7EDC\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u8BD5\u3002");
-                    }, 12e3);
+                      setSlowHint(true);
+                      setMessage("\u753B\u5E03\u52A0\u8F7D\u65F6\u95F4\u8F83\u957F\uFF0C\u53EF\u80FD\u662F\u7F51\u7EDC\u8F83\u6162\u3002\u9875\u9762\u4ECD\u5728\u52A0\u8F7D\u4E2D\uFF0C\u4E0D\u4F1A\u4E2D\u65AD\uFF1B\u4E5F\u53EF\u76F4\u63A5\u5207\u6362\u65E7\u7248\u5DE5\u574A\u7EE7\u7EED\u521B\u4F5C\u3002");
+                    }, 3e4);
+                    tickTimer.current = setInterval(() => {
+                      if (!injectedRef.current) setLoadSecs((s) => s + 1);
+                    }, 1e3);
                     return () => {
                       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("message", onMessage);
                       if (handshakeTimer.current) clearTimeout(handshakeTimer.current);
                       if (loadTimer.current) clearTimeout(loadTimer.current);
+                      if (tickTimer.current) clearInterval(tickTimer.current);
                     };
                   }, [reloadSeq]);
                   const onFrameLoad = () => {
@@ -13232,12 +13243,14 @@ $owner.Dispose()
                   };
                   const onFrameError = () => {
                     setStatus("failed");
-                    setMessage("\u753B\u5E03\u6846\u67B6\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u6216\u7528\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00\u3002");
+                    setMessage("\u753B\u5E03\u6846\u67B6\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3001\u5207\u6362\u65E7\u7248\u5DE5\u574A\uFF0C\u6216\u7528\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00\u3002");
                   };
                   const retry = () => {
                     setReloadSeq((n) => n + 1);
                     setStatus("loading");
                     setMessage("");
+                    setLoadSecs(0);
+                    setSlowHint(false);
                   };
                   const openExternal = () => {
                     try {
@@ -13261,8 +13274,10 @@ $owner.Dispose()
                     retry();
                   };
                   if (isLegacyStudio()) return h(StudioPage);
-                  const src = canvasUrlMode() ? HOSTED_CANVAS_ORIGIN + "/?baseUrl=" + encodeURIComponent(canvasBaseUrl()) + "&apiKey=" + encodeURIComponent(getKey() || "") : HOSTED_CANVAS_ORIGIN + "/?wtHandshake=" + encodeURIComponent(nonce);
-                  const bannerColor = status === "failed" ? "#f59e0b" : status === "ready" ? "#22c55e" : theme.textMuted;
+                  const bust = reloadSeq > 0 ? "&_r=" + reloadSeq : "";
+                  const src = canvasUrlMode() ? HOSTED_CANVAS_ORIGIN + "/?baseUrl=" + encodeURIComponent(canvasBaseUrl()) + "&apiKey=" + encodeURIComponent(getKey() || "") + bust : HOSTED_CANVAS_ORIGIN + "/?wtHandshake=" + encodeURIComponent(nonce) + bust;
+                  const slowBtnStyle = { fontSize: "11px", padding: "4px 8px", cursor: "pointer", background: "transparent", color: theme.textSecondary, border: "1px solid " + theme.borderSubtle, borderRadius: "4px" };
+                  const bannerColor = status === "failed" ? "#f59e0b" : status === "ready" ? "#22c55e" : loadSecs >= 20 ? "#f59e0b" : theme.textMuted;
                   return h("div", {
                     style: {
                       display: "flex",
@@ -13288,7 +13303,7 @@ $owner.Dispose()
                       h(
                         "span",
                         { style: { fontSize: "11px", color: bannerColor } },
-                        status === "failed" ? "\u52A0\u8F7D\u5931\u8D25" : status === "ready" ? "\u5DF2\u8FDE\u63A5" : "\u8FDE\u63A5\u4E2D\u2026"
+                        status === "failed" ? "\u52A0\u8F7D\u5931\u8D25" : status === "ready" ? "\u5DF2\u8FDE\u63A5" : loadSecs >= 20 ? "\u52A0\u8F7D\u8F83\u6162\uFF08" + loadSecs + "s\uFF09" : "\u8FDE\u63A5\u4E2D\u2026"
                       ),
                       h("span", { style: { flex: 1 } }),
                       h("button", {
@@ -13309,18 +13324,37 @@ $owner.Dispose()
                         style: { fontSize: "11px", padding: "4px 8px", cursor: "pointer", background: "transparent", color: theme.textSecondary, border: "1px solid " + theme.borderSubtle, borderRadius: "4px" }
                       }, "\u65E7\u7248\u5DE5\u574A")
                     ]),
-                    message ? h("div", {
+                    message && !(slowHint && status === "loading") ? h("div", {
                       style: { fontSize: "11px", color: "#f59e0b", padding: "6px 12px", background: "rgba(245,158,11,0.08)" }
                     }, message) : null,
+                    slowHint && status === "loading" ? h("div", {
+                      style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "11px", color: "#f59e0b", padding: "6px 12px", background: "rgba(245,158,11,0.08)" }
+                    }, [
+                      h("span", { style: { flex: 1, minWidth: "220px" } }, message || "\u753B\u5E03\u52A0\u8F7D\u8F83\u6162\uFF08\u5DF2\u7B49\u5F85 " + loadSecs + " \u79D2\uFF09\uFF0C\u4ECD\u5728\u52A0\u8F7D\u4E2D\uFF0C\u4E0D\u4F1A\u4E2D\u65AD\u3002"),
+                      h("button", { onClick: () => setSlowHint(false), style: slowBtnStyle }, "\u7EE7\u7EED\u7B49\u5F85"),
+                      h("button", { onClick: retry, style: slowBtnStyle }, "\u91CD\u8BD5"),
+                      h("button", { onClick: openExternal, style: slowBtnStyle }, "\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00"),
+                      h("button", { onClick: useLegacy, style: slowBtnStyle }, "\u65E7\u7248\u5DE5\u574A")
+                    ]) : null,
                     status === "failed" ? h("div", {
                       style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", color: theme.textSecondary }
                     }, [
                       h("div", { style: { fontSize: "14px" } }, "\u753B\u5E03\u6682\u65F6\u65E0\u6CD5\u52A0\u8F7D"),
-                      h("div", { style: { fontSize: "11px" } }, "\u68C0\u67E5\u7F51\u7EDC\u540E\u70B9\u51FB\u201C\u91CD\u8BD5\u201D\uFF0C\u6216\u7528\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00\u3002"),
-                      h("button", {
-                        onClick: retry,
-                        style: { fontSize: "12px", padding: "6px 14px", cursor: "pointer", borderRadius: "6px", border: "1px solid " + theme.borderSubtle, background: theme.btnPrimaryBg, color: theme.btnPrimaryText }
-                      }, "\u91CD\u65B0\u52A0\u8F7D")
+                      h("div", { style: { fontSize: "11px" } }, "\u68C0\u67E5\u7F51\u7EDC\u540E\u70B9\u51FB\u201C\u91CD\u8BD5\u201D\uFF0C\u6216\u76F4\u63A5\u5207\u6362\u65E7\u7248\u5DE5\u574A\u7EE7\u7EED\u521B\u4F5C\u3002"),
+                      h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "center" } }, [
+                        h("button", {
+                          onClick: retry,
+                          style: { fontSize: "12px", padding: "6px 14px", cursor: "pointer", borderRadius: "6px", border: "1px solid " + theme.borderSubtle, background: theme.btnPrimaryBg, color: theme.btnPrimaryText }
+                        }, "\u91CD\u65B0\u52A0\u8F7D"),
+                        h("button", {
+                          onClick: useLegacy,
+                          style: { fontSize: "12px", padding: "6px 14px", cursor: "pointer", borderRadius: "6px", border: "1px solid " + theme.borderSubtle, background: "transparent", color: theme.textSecondary }
+                        }, "\u65E7\u7248\u5DE5\u574A"),
+                        h("button", {
+                          onClick: openExternal,
+                          style: { fontSize: "12px", padding: "6px 14px", cursor: "pointer", borderRadius: "6px", border: "1px solid " + theme.borderSubtle, background: "transparent", color: theme.textSecondary }
+                        }, "\u7CFB\u7EDF\u6D4F\u89C8\u5668\u6253\u5F00")
+                      ])
                     ]) : h("iframe", {
                       id: "__wt_canvas_frame__",
                       ref: iframeRef,

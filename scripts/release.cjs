@@ -1,12 +1,12 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.62 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
+ * v2.5.63 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  *
- * v2.5.62 变更：NB3（nano-banana-3）带参考图生图修复——站内画布与原生工坊三端
- * 统一放开 NB3 并走 generations JSON + images[{url}] 口径（此前画布走错 edits
- * 协议带图必失败、原生侧仅认 2.1）；DSH 0.3.0 放行与 v2.5.60 视频取片修复保留。
+ * v2.5.63 变更：站内画布加载体验修复——慢网络不再 12s 硬拆 iframe，改为持续加载
+ * 显示秒数 + 提示条出口（继续等待/重试/系统浏览器/旧版工坊），失败页新增旧版直达；
+ * NB3 带参考图修复、DSH 0.3.0 放行与 v2.5.60 视频取片修复保留。
  */
 const fs = require('fs');
 const path = require('path');
@@ -106,10 +106,11 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - NB3 带参考图生图修复：三端统一 generations 口径`;
+  const releaseTitle = `Release ${version} - 站内画布加载体验修复：慢加载不中断 + 一键回退旧版工坊`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **NB3 带参考图生图修复（本版）**：上传参考照片用 \`nano-banana-3\` 生成时此前必失败（画布把 nano 模型走错上行协议，原生工坊/工具仅认 nano-banana-2.1）；现站内画布、原生工坊与大模型生图工具三端统一放开 NB3 并走 generations JSON + \`images:[{url}]\` 口径，画质映射（medium/high）与 2.1 一致，\`nano-banana-2.1\` 继续在售、存量会话不受影响
+- **站内画布加载体验修复（本版）**：网络较慢时站内画布不再 12 秒硬中断并卸载已加载一半的页面——改为持续加载并显示已等待秒数，20 秒后状态栏切「加载较慢」，慢加载只给提示条（含[继续等待][重试][系统浏览器打开][旧版工坊]），页面晚到仍可正常连上；失败页新增[旧版工坊]直达，重试带缓存 bust 参数
+- **NB3 带参考图生图修复（沿用 v2.5.62）**：上传参考照片用 \`nano-banana-3\` 生成时此前必失败（画布把 nano 模型走错上行协议，原生工坊/工具仅认 nano-banana-2.1）；现站内画布、原生工坊与大模型生图工具三端统一放开 NB3 并走 generations JSON + \`images:[{url}]\` 口径，画质映射（medium/high）与 2.1 一致，\`nano-banana-2.1\` 继续在售、存量会话不受影响
 - **DSH 0.3.0 放行（沿用 v2.5.61，真机验收通过）**：engines.dsh 为 >=0.2.2-rc.2 <0.4.0-0，0.2.x 仍可安装；已在 DSH 0.3.0-rc.2 宿主验证插件装载与形态探测、6 大工具注入、对话模型在线同步、付费工具未确认硬拦截、Key 存读与钱包收敛、站内画布握手已连接且画布数据与网页版不互通、旧版工坊与历史回退可用
 - **视频取片修复（沿用 v2.5.60）**：服务端已渲染完成的长视频（15 秒档约 5 分钟）不再因等待超时被误报失败——轮询窗口 900 秒（≥10 分钟）；窗口耗尽改返回带任务号的 pending 结果，模型可用只读工具 \`winetoken_get_video_task\` 按任务号续查取片（不扣费、不重发），成功直接展示成片
 - **创作工坊历史可找回**：提交即记录任务号、超时保留现场不删记录、续查把成片链接回填同一条历史；本地与磁盘双源合并，已回填成片不再被旧「生成中」覆盖

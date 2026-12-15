@@ -2656,9 +2656,12 @@ $owner.Dispose()
           const [status, setStatus] = React.useState('loading'); // loading | ready | failed
           const [message, setMessage] = React.useState('');
           const [reloadSeq, setReloadSeq] = React.useState(0);
+          const [loadSecs, setLoadSecs] = React.useState(0);
+          const [slowHint, setSlowHint] = React.useState(false);
           const iframeRef = React.useRef(null);
           const handshakeTimer = React.useRef(null);
           const loadTimer = React.useRef(null);
+          const tickTimer = React.useRef(null);
           const injectedRef = React.useRef(false);
 
           React.useEffect(() => {
@@ -2669,6 +2672,8 @@ $owner.Dispose()
             setNonce(n);
             setStatus('loading');
             setMessage('');
+            setLoadSecs(0);
+            setSlowHint(false);
             injectedRef.current = false;
 
             const onMessage = (event) => {
@@ -2686,12 +2691,15 @@ $owner.Dispose()
                 }, HOSTED_CANVAS_ORIGIN);
                 injectedRef.current = true;
                 setStatus('ready');
+                setSlowHint(false);
+                setMessage('');
               } catch (_) {}
             };
             if (typeof window !== 'undefined' && window.addEventListener) {
               window.addEventListener('message', onMessage);
             }
-            // 握手 4s 无响应：按用户显式开关决定是否退到 URL 参数导入。
+            // 握手慢响应不再硬拆页面（v2.5.63 体验修复）：20s 无握手时，
+            // URL 模式才切参数导入；安全模式只给慢加载提示，iframe 继续加载，晚到仍可连上。
             handshakeTimer.current = setTimeout(() => {
               if (injectedRef.current) return;
               if (canvasUrlMode()) {
@@ -2703,21 +2711,26 @@ $owner.Dispose()
                 setStatus('ready');
                 setMessage('画布未响应安全握手，已用 URL 参数导入配置：密钥会出现在地址栏/访问日志中，建议用完后轮换密钥。');
               } else {
-                setStatus('failed');
-                setMessage('画布未响应安全注入握手。请在下方开启 URL 参数导入（有密钥泄露风险）或用系统浏览器打开。');
+                setSlowHint(true);
+                setMessage('画布响应较慢，仍在加载中，可继续等待；如长时间无响应，可点击重试、使用系统浏览器打开，或切换旧版工坊。');
               }
-            }, 4000);
-            // 12s 仍未 load 视为加载失败，避免白屏。
+            }, 20000);
+            // 慢加载提示（30s）：不卸载 iframe、不判失败，只提醒并给出出口按钮。
             loadTimer.current = setTimeout(() => {
               if (injectedRef.current) return;
               if (typeof document !== 'undefined' && !document.getElementById('__wt_canvas_frame__')) return;
-              setStatus('failed');
-              setMessage('画布加载超时或网络不可用，请重试。');
-            }, 12000);
+              setSlowHint(true);
+              setMessage('画布加载时间较长，可能是网络较慢。页面仍在加载中，不会中断；也可直接切换旧版工坊继续创作。');
+            }, 30000);
+            // 已等待秒数走字（慢网络下让用户知道还在推进，而非白屏猜测）。
+            tickTimer.current = setInterval(() => {
+              if (!injectedRef.current) setLoadSecs((s) => s + 1);
+            }, 1000);
             return () => {
               if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('message', onMessage);
               if (handshakeTimer.current) clearTimeout(handshakeTimer.current);
               if (loadTimer.current) clearTimeout(loadTimer.current);
+              if (tickTimer.current) clearInterval(tickTimer.current);
             };
           }, [reloadSeq]);
 
@@ -2731,12 +2744,14 @@ $owner.Dispose()
           };
           const onFrameError = () => {
             setStatus('failed');
-            setMessage('画布框架加载失败，请重试或用系统浏览器打开。');
+            setMessage('画布框架加载失败，请重试、切换旧版工坊，或用系统浏览器打开。');
           };
           const retry = () => {
             setReloadSeq((n) => n + 1);
             setStatus('loading');
             setMessage('');
+            setLoadSecs(0);
+            setSlowHint(false);
           };
           const openExternal = () => {
             try { if (typeof window !== 'undefined') window.open(HOSTED_CANVAS_ORIGIN, '_blank'); } catch (_) {}
@@ -2753,12 +2768,14 @@ $owner.Dispose()
 
           if (isLegacyStudio()) return h(StudioPage);
 
+          const bust = reloadSeq > 0 ? '&_r=' + reloadSeq : '';
           const src = canvasUrlMode()
             ? HOSTED_CANVAS_ORIGIN + '/?baseUrl=' + encodeURIComponent(canvasBaseUrl())
-              + '&apiKey=' + encodeURIComponent(getKey() || '')
-            : HOSTED_CANVAS_ORIGIN + '/?wtHandshake=' + encodeURIComponent(nonce);
+              + '&apiKey=' + encodeURIComponent(getKey() || '') + bust
+            : HOSTED_CANVAS_ORIGIN + '/?wtHandshake=' + encodeURIComponent(nonce) + bust;
 
-          const bannerColor = status === 'failed' ? '#f59e0b' : (status === 'ready' ? '#22c55e' : theme.textMuted);
+          const slowBtnStyle = { fontSize: '11px', padding: '4px 8px', cursor: 'pointer', background: 'transparent', color: theme.textSecondary, border: '1px solid ' + theme.borderSubtle, borderRadius: '4px' };
+          const bannerColor = status === 'failed' ? '#f59e0b' : (status === 'ready' ? '#22c55e' : (loadSecs >= 20 ? '#f59e0b' : theme.textMuted));
           return h('div', {
             style: {
               display: 'flex', flexDirection: 'column', width: '100%', height: '100%',
@@ -2773,7 +2790,7 @@ $owner.Dispose()
             }, [
               h('span', { style: { fontWeight: '600', fontSize: '13px' } }, '创作工坊 · 站内画布'),
               h('span', { style: { fontSize: '11px', color: bannerColor } },
-                status === 'failed' ? '加载失败' : (status === 'ready' ? '已连接' : '连接中…')),
+                status === 'failed' ? '加载失败' : (status === 'ready' ? '已连接' : (loadSecs >= 20 ? ('加载较慢（' + loadSecs + 's）') : '连接中…'))),
               h('span', { style: { flex: 1 } }),
               h('button', {
                 onClick: retry,
@@ -2793,19 +2810,38 @@ $owner.Dispose()
                 style: { fontSize: '11px', padding: '4px 8px', cursor: 'pointer', background: 'transparent', color: theme.textSecondary, border: '1px solid ' + theme.borderSubtle, borderRadius: '4px' }
               }, '旧版工坊')
             ]),
-            message ? h('div', {
+            (message && !(slowHint && status === 'loading')) ? h('div', {
               style: { fontSize: '11px', color: '#f59e0b', padding: '6px 12px', background: 'rgba(245,158,11,0.08)' }
             }, message) : null,
+            (slowHint && status === 'loading') ? h('div', {
+              style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px', color: '#f59e0b', padding: '6px 12px', background: 'rgba(245,158,11,0.08)' }
+            }, [
+              h('span', { style: { flex: 1, minWidth: '220px' } }, message || ('画布加载较慢（已等待 ' + loadSecs + ' 秒），仍在加载中，不会中断。')),
+              h('button', { onClick: () => setSlowHint(false), style: slowBtnStyle }, '继续等待'),
+              h('button', { onClick: retry, style: slowBtnStyle }, '重试'),
+              h('button', { onClick: openExternal, style: slowBtnStyle }, '系统浏览器打开'),
+              h('button', { onClick: useLegacy, style: slowBtnStyle }, '旧版工坊')
+            ]) : null,
             status === 'failed'
               ? h('div', {
                 style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', color: theme.textSecondary }
               }, [
                 h('div', { style: { fontSize: '14px' } }, '画布暂时无法加载'),
-                h('div', { style: { fontSize: '11px' } }, '检查网络后点击“重试”，或用系统浏览器打开。'),
-                h('button', {
-                  onClick: retry,
-                  style: { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', borderRadius: '6px', border: '1px solid ' + theme.borderSubtle, background: theme.btnPrimaryBg, color: theme.btnPrimaryText }
-                }, '重新加载')
+                h('div', { style: { fontSize: '11px' } }, '检查网络后点击“重试”，或直接切换旧版工坊继续创作。'),
+                h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' } }, [
+                  h('button', {
+                    onClick: retry,
+                    style: { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', borderRadius: '6px', border: '1px solid ' + theme.borderSubtle, background: theme.btnPrimaryBg, color: theme.btnPrimaryText }
+                  }, '重新加载'),
+                  h('button', {
+                    onClick: useLegacy,
+                    style: { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', borderRadius: '6px', border: '1px solid ' + theme.borderSubtle, background: 'transparent', color: theme.textSecondary }
+                  }, '旧版工坊'),
+                  h('button', {
+                    onClick: openExternal,
+                    style: { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', borderRadius: '6px', border: '1px solid ' + theme.borderSubtle, background: 'transparent', color: theme.textSecondary }
+                  }, '系统浏览器打开')
+                ])
               ])
               : h('iframe', {
                 id: '__wt_canvas_frame__',
