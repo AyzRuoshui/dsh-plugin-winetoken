@@ -1,12 +1,11 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.60 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
+ * v2.5.61 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  *
- * v2.5.60 变更：视频取片修复——轮询窗口 900s（≥10 分钟）；生成等待超时结构化返回
- * task_id+pending，新增只读续查工具 winetoken_get_video_task 按任务号取成片（不扣费）；
- * 工坊历史双源合并落盘记录并回填成片链接；状态识别覆盖 FAILURE/嵌套 SUCCESS/result_url。
+ * v2.5.61 变更：DSH 0.3.0 真机验收通过后放行 engines（>=0.2.2-rc.2 <0.4.0-0），
+ * 已在 0.3.0-rc.2 宿主验证装载、模型在线同步、画布握手与工坊历史；v2.5.60 视频取片修复保留。
  */
 const fs = require('fs');
 const path = require('path');
@@ -106,14 +105,15 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - 视频取片修复：900s 轮询 + 超时续查工具 + 历史回填成片`;
+  const releaseTitle = `Release ${version} - 放行 DSH 0.3.0：真机验收通过 + 视频取片修复保留`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **视频取片修复（速报）**：服务端已渲染完成的长视频（15 秒档约 5 分钟）不再因等待超时被误报失败——轮询窗口 900 秒（≥10 分钟）；窗口耗尽改返回带任务号的 pending 结果，模型可用新增只读工具 \`winetoken_get_video_task\` 按任务号续查取片（不扣费、不重发），成功直接展示成片
+- **DSH 0.3.0 放行（真机验收通过）**：engines.dsh 改为 >=0.2.2-rc.2 <0.4.0-0，0.2.x 仍可安装；已在 DSH 0.3.0-rc.2 宿主验证插件装载与形态探测、6 大工具注入、对话模型在线同步、付费工具未确认硬拦截、Key 存读与钱包收敛、站内画布握手已连接且画布数据与网页版不互通、旧版工坊与历史回退可用
+- **视频取片修复（沿用 v2.5.60）**：服务端已渲染完成的长视频（15 秒档约 5 分钟）不再因等待超时被误报失败——轮询窗口 900 秒（≥10 分钟）；窗口耗尽改返回带任务号的 pending 结果，模型可用只读工具 \`winetoken_get_video_task\` 按任务号续查取片（不扣费、不重发），成功直接展示成片
 - **创作工坊历史可找回**：提交即记录任务号、超时保留现场不删记录、续查把成片链接回填同一条历史；本地与磁盘双源合并，已回填成片不再被旧「生成中」覆盖
 - **响应形态识别补全**：SUCCESS/FAILURE 大写、嵌套 data、result_url/content.url 等形态统一归一，失败终态立即上报不再空转到窗口耗尽
 - **openpangu-2.1-pro 输出 64K 保持**：v2.5.59 的 384K→64K 压缩阈值修复继续生效（阈值 458752），DeepSeek V4 Pro / V4.1 Flash 的 384K 基线不动
-- 兼容性止血：engines.dsh 维持 >=0.2.2-rc.2 <0.3.0-0，阻止宿主 0.3.0 系列自动安装；0.3.0 全量适配中，暂勿升级宿主
+- 兼容性：engines.dsh 为 >=0.2.2-rc.2 <0.4.0-0，放行 DSH 0.3.x 系列（含 rc 与正式版）；宿主后续小版本如遇接口变化，请先更新插件
 - 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS
 
 SHA-256: ${artifacts.sha256}

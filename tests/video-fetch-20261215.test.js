@@ -238,7 +238,7 @@ test('VF10 模型工具 winetoken_get_video_task 端到端：续查取片并回�
   assert.equal(rec.status, 'succeeded');
 });
 
-test('VF11 源码锚点：工坊双源合并 + 续查统一解析 + 超时结构化返回 + 版本 pin 2.5.60', () => {
+test('VF11 源码锚点：工坊双源合并 + 续查统一解析 + 超时结构化返回 + 版本 pin 2.5.61', () => {
   const client = fs.readFileSync(path.join(ROOT, 'src', 'client.js'), 'utf8');
   assert.ok(client.includes('mergeStudioHistoryLists'), 'client.js 缺双源历史合并');
   assert.ok(client.includes('loadDiskStudioHistoryList'), 'client.js 缺磁盘历史读取');
@@ -250,5 +250,5 @@ test('VF11 源码锚点：工坊双源合并 + 续查统一解析 + 超时结构
   assert.ok(tool.includes('pending: true'), 'tool.js 超时返回缺 pending 结构化标记');
   assert.ok(tool.includes('task_id: submittedTaskId'), 'tool.js 超时返回缺 task_id');
 
-  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '2.5.60');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '2.5.61');
 });

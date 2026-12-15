@@ -204,12 +204,14 @@ test('D03-13 client.js 三个插槽逐槽隔离 + Key 本地兜底静态契约',
 
 // ---------- 6. engines 止血门禁 ----------
 
-test('D03-14 Phase A 未真机验收前 engines 不得放行 0.3.0-rc.1', () => {
+test('D03-14 真机验收后 engines 放行 0.3.x（<0.4.0-0）', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const range = pkg.dsh.engines.dsh;
-  assert.equal(range, '>=0.2.2-rc.2 <0.3.0-0');
-  // <0.3.0-0 排除全部 0.3.0 prerelease（含 rc.1），仍放行 0.2.2-rc.x
-  assert.equal(satisfiesSimple(range, '0.3.0-rc.1'), false);
+  assert.equal(range, '>=0.2.2-rc.2 <0.4.0-0');
+  // <0.4.0-0 放行 0.2.2-rc.x 与 0.3.x（含 prerelease），挡 0.4.0 起未知版本
+  assert.equal(satisfiesSimple(range, '0.3.0-rc.2'), true);
+  assert.equal(satisfiesSimple(range, '0.3.0'), true);
+  assert.equal(satisfiesSimple(range, '0.4.0'), false);
   assert.equal(satisfiesSimple(range, '0.2.2-rc.5'), true);
 });
 
