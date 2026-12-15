@@ -245,7 +245,8 @@ const DEFAULT_IMAGE_MODELS_FALLBACK = [
   { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.10, vipPrice: 0.09, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.15, vipPrice: 0.135, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.45, singleNOnly: true, qualities: ['1K'] },
-  { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
+  { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'nano-banana-3', name: 'Nano Banana 3', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
 ];
 
 const IMAGE_RATIO_SIZE_MAP = Object.freeze({
@@ -301,7 +302,7 @@ function getImageModelCapabilities(modelObj = {}, modelId = '') {
   const derived = values.map(inferImageRatio).filter(Boolean);
   const fallbackRatios = /grok-imagine-image/.test(id)
     ? ['1:1', '16:9', '9:16']
-    : (/sensenova-u1\.6-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id)
+    : (/sensenova-u1\.6-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-(?:3|2\.1)/.test(id)
       ? ['1:1', '16:9', '9:16', '4:3', '3:4', '2:3', '3:2']
       : ['1:1', '16:9', '9:16']);
   const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : (derived.length ? derived : fallbackRatios))];
@@ -349,7 +350,7 @@ function resolveImageModelValidation(validateFn, model, hasReference) {
   const m = String(model || '').toLowerCase();
   if (m.includes('sensenova')) return { supported: true, protocol: 'sensenova-edits' };
   if (m.includes('gpt-image')) return { supported: true, protocol: 'openai-multipart-edits' };
-  if (m.includes('nano-banana-2.1')) return { supported: true, protocol: 'flow-relay-generations' };
+  if (m.includes('nano-banana-')) return { supported: true, protocol: 'flow-relay-generations' };
   return {
     supported: false,
     error: '当前模型不支持垫图改图，请切换 sensenova 或 gpt-image 模型，或清空参考图'

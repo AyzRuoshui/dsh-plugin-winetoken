@@ -202,7 +202,7 @@ async function requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_
     'Authorization': `Bearer ${apiKey}`
   };
 
-  if (/nano-banana-2\.1/i.test(payload.model)) {
+  if (/nano-banana-(?:3|2\.1)/i.test(payload.model)) {
     const q = String(quality || '').toLowerCase();
     if (q === '2k' || q === 'medium') payload.quality = 'medium';
     else if (q === '4k' || q === 'high') payload.quality = 'high';
@@ -250,7 +250,7 @@ async function requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_
       }
       reqBody = form;
       delete headers['Content-Type'];
-    } else if (/nano-banana-2\.1/i.test(payload.model)) {
+    } else if (/nano-banana-(?:3|2\.1)/i.test(payload.model)) {
       endpoint = `${cleanBase}/images/generations`;
       reqBody = { ...payload, images: [{ url: finalImageUrl }] };
     } else {
@@ -604,7 +604,7 @@ function registerWineTokenTools(ctx) {
           },
           model: {
             type: 'string',
-            description: '生图基底模型：留空则自动使用工坊当前可用列表中的首个限免/默认模型；也可显式指定服务端 manifest 中已上架的模型 ID（如 gpt-image-2.6-flare、gpt-image-2.6-sunburst、sensenova-u1.6-lite、grok-imagine-image-2.0、nano-banana-2.1）。用户已指定模型时只能用该模型，不得自行替换；仅在用户未指定时才可留空自动选用',
+            description: '生图基底模型：留空则自动使用工坊当前可用列表中的首个限免/默认模型；也可显式指定服务端 manifest 中已上架的模型 ID（如 gpt-image-2.6-flare、gpt-image-2.6-sunburst、sensenova-u1.6-lite、grok-imagine-image-2.0、nano-banana-2.1、nano-banana-3）。用户已指定模型时只能用该模型，不得自行替换；仅在用户未指定时才可留空自动选用',
             default: ''
           },
           size: {

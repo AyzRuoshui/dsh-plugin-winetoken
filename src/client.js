@@ -704,6 +704,18 @@
       unit: '张',
       desc: '提示词理解与文字渲染出色，细节丰富光影自然，支持文生图与带图编辑，五种画幅三档分辨率',
       resolutions: IMAGE_RESOLUTIONS_5
+    },
+    {
+      id: 'nano-banana-3',
+      name: 'Nano Banana 3',
+      tag: '谷歌出图',
+      price: 0.03,
+      vipPrice: 0.027,
+      enabled: true,
+      singleNOnly: true,
+      unit: '张',
+      desc: 'Nano Banana 3 是 Google 新一代图像创作模型。相比上一代，提示词理解更准确、文字渲染更清晰，画面细节丰富、光影自然，色彩与构图更稳定；支持文生图与带参考图的编辑，原生 1K/2K 输出并可放大至 4K，提供多种画幅比例与三档思考强度，便于在速度与精度间取舍。适合带文字的视觉设计、海报插画、电商主图与需要精细修图的创作工作。',
+      resolutions: IMAGE_RESOLUTIONS_5
     }
   ];
 
@@ -1731,7 +1743,7 @@ $owner.Dispose()
     if (!hasReference) return { supported: true, protocol: 'generations', maxReferenceImages: IMAGE_REFERENCE_MAX };
     if (m.includes('sensenova')) return { supported: true, protocol: 'sensenova-edits', maxReferenceImages: IMAGE_REFERENCE_MAX };
     if (m.includes('gpt-image')) return { supported: true, protocol: 'openai-multipart-edits', maxReferenceImages: IMAGE_REFERENCE_MAX };
-    if (m.includes('nano-banana-2.1')) return { supported: true, protocol: 'flow-relay-generations', maxReferenceImages: IMAGE_REFERENCE_MAX };
+    if (m.includes('nano-banana-')) return { supported: true, protocol: 'flow-relay-generations', maxReferenceImages: IMAGE_REFERENCE_MAX };
     return {
       supported: false,
       maxReferenceImages: 0,
@@ -1942,7 +1954,7 @@ $owner.Dispose()
       size,
       response_format: 'url'
     };
-    if (/nano-banana-2\.1/i.test(model)) {
+    if (/nano-banana-(?:3|2\.1)/i.test(model)) {
       const nanoQuality = normalizeNanoQuality(quality);
       if (nanoQuality) genPayload.quality = nanoQuality;
       if (hasRef) {

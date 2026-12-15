@@ -7984,7 +7984,8 @@
         { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.1, vipPrice: 0.09, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.15, vipPrice: 0.135, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.45, singleNOnly: true, qualities: ["1K"] },
-        { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
+        { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "nano-banana-3", name: "Nano Banana 3", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
       ];
       var IMAGE_RATIO_SIZE_MAP = Object.freeze({
         "1:1": "1024x1024",
@@ -8035,7 +8036,7 @@
         const declaredRatios = Array.isArray(modelObj.aspectRatios) ? modelObj.aspectRatios : Array.isArray(modelObj.ratios) ? modelObj.ratios : [];
         const values = Array.isArray(modelObj.resolutions) ? modelObj.resolutions.map((r) => typeof r === "string" ? r : r && r.val).filter(Boolean) : [];
         const derived = values.map(inferImageRatio).filter(Boolean);
-        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /sensenova-u1\.6-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-2\.1/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
+        const fallbackRatios = /grok-imagine-image/.test(id) ? ["1:1", "16:9", "9:16"] : /sensenova-u1\.6-lite|sensenova-u1\.5-lite|gpt-image-2\.6|nano-banana-(?:3|2\.1)/.test(id) ? ["1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2"] : ["1:1", "16:9", "9:16"];
         const aspectRatios = [...new Set(declaredRatios.length ? declaredRatios : derived.length ? derived : fallbackRatios)];
         let qualityOptions = Array.isArray(modelObj.qualities) ? modelObj.qualities : Array.isArray(modelObj.qualityLevels) ? modelObj.qualityLevels : null;
         if (!qualityOptions) {
@@ -8071,7 +8072,7 @@
         const m = String(model || "").toLowerCase();
         if (m.includes("sensenova")) return { supported: true, protocol: "sensenova-edits" };
         if (m.includes("gpt-image")) return { supported: true, protocol: "openai-multipart-edits" };
-        if (m.includes("nano-banana-2.1")) return { supported: true, protocol: "flow-relay-generations" };
+        if (m.includes("nano-banana-")) return { supported: true, protocol: "flow-relay-generations" };
         return {
           supported: false,
           error: "\u5F53\u524D\u6A21\u578B\u4E0D\u652F\u6301\u57AB\u56FE\u6539\u56FE\uFF0C\u8BF7\u5207\u6362 sensenova \u6216 gpt-image \u6A21\u578B\uFF0C\u6216\u6E05\u7A7A\u53C2\u8003\u56FE"
@@ -11296,6 +11297,18 @@
             unit: "\u5F20",
             desc: "\u63D0\u793A\u8BCD\u7406\u89E3\u4E0E\u6587\u5B57\u6E32\u67D3\u51FA\u8272\uFF0C\u7EC6\u8282\u4E30\u5BCC\u5149\u5F71\u81EA\u7136\uFF0C\u652F\u6301\u6587\u751F\u56FE\u4E0E\u5E26\u56FE\u7F16\u8F91\uFF0C\u4E94\u79CD\u753B\u5E45\u4E09\u6863\u5206\u8FA8\u7387",
             resolutions: IMAGE_RESOLUTIONS_5
+          },
+          {
+            id: "nano-banana-3",
+            name: "Nano Banana 3",
+            tag: "\u8C37\u6B4C\u51FA\u56FE",
+            price: 0.03,
+            vipPrice: 0.027,
+            enabled: true,
+            singleNOnly: true,
+            unit: "\u5F20",
+            desc: "Nano Banana 3 \u662F Google \u65B0\u4E00\u4EE3\u56FE\u50CF\u521B\u4F5C\u6A21\u578B\u3002\u76F8\u6BD4\u4E0A\u4E00\u4EE3\uFF0C\u63D0\u793A\u8BCD\u7406\u89E3\u66F4\u51C6\u786E\u3001\u6587\u5B57\u6E32\u67D3\u66F4\u6E05\u6670\uFF0C\u753B\u9762\u7EC6\u8282\u4E30\u5BCC\u3001\u5149\u5F71\u81EA\u7136\uFF0C\u8272\u5F69\u4E0E\u6784\u56FE\u66F4\u7A33\u5B9A\uFF1B\u652F\u6301\u6587\u751F\u56FE\u4E0E\u5E26\u53C2\u8003\u56FE\u7684\u7F16\u8F91\uFF0C\u539F\u751F 1K/2K \u8F93\u51FA\u5E76\u53EF\u653E\u5927\u81F3 4K\uFF0C\u63D0\u4F9B\u591A\u79CD\u753B\u5E45\u6BD4\u4F8B\u4E0E\u4E09\u6863\u601D\u8003\u5F3A\u5EA6\uFF0C\u4FBF\u4E8E\u5728\u901F\u5EA6\u4E0E\u7CBE\u5EA6\u95F4\u53D6\u820D\u3002\u9002\u5408\u5E26\u6587\u5B57\u7684\u89C6\u89C9\u8BBE\u8BA1\u3001\u6D77\u62A5\u63D2\u753B\u3001\u7535\u5546\u4E3B\u56FE\u4E0E\u9700\u8981\u7CBE\u7EC6\u4FEE\u56FE\u7684\u521B\u4F5C\u5DE5\u4F5C\u3002",
+            resolutions: IMAGE_RESOLUTIONS_5
           }
         ];
         const BASE_VIDEO_MODELS_FALLBACK = [
@@ -12250,7 +12263,7 @@ $owner.Dispose()
           if (!hasReference) return { supported: true, protocol: "generations", maxReferenceImages: IMAGE_REFERENCE_MAX };
           if (m.includes("sensenova")) return { supported: true, protocol: "sensenova-edits", maxReferenceImages: IMAGE_REFERENCE_MAX };
           if (m.includes("gpt-image")) return { supported: true, protocol: "openai-multipart-edits", maxReferenceImages: IMAGE_REFERENCE_MAX };
-          if (m.includes("nano-banana-2.1")) return { supported: true, protocol: "flow-relay-generations", maxReferenceImages: IMAGE_REFERENCE_MAX };
+          if (m.includes("nano-banana-")) return { supported: true, protocol: "flow-relay-generations", maxReferenceImages: IMAGE_REFERENCE_MAX };
           return {
             supported: false,
             maxReferenceImages: 0,
@@ -12442,7 +12455,7 @@ $owner.Dispose()
             size,
             response_format: "url"
           };
-          if (/nano-banana-2\.1/i.test(model)) {
+          if (/nano-banana-(?:3|2\.1)/i.test(model)) {
             const nanoQuality = normalizeNanoQuality(quality2);
             if (nanoQuality) genPayload.quality = nanoQuality;
             if (hasRef) {

@@ -38,7 +38,7 @@ const GENERATION_IDS = [
   'nano-banana-2.1', 'sensenova-u1.6-lite', 'Kling-V3', 'MiniMax-H3',
   'grok-imagine-video-1.5', 'omni-1.2-flash', 'seedance-2.5', 'happywan'
 ];
-const LIVE_IMAGE_IDS = ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'grok-imagine-image-2.0', 'nano-banana-2.1', 'sensenova-u1.6-lite'];
+const LIVE_IMAGE_IDS = ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'grok-imagine-image-2.0', 'nano-banana-2.1', 'nano-banana-3', 'sensenova-u1.6-lite'];
 const LIVE_VIDEO_IDS = ['Kling-V3', 'MiniMax-H3', 'grok-imagine-video-1.5', 'omni-1.2-flash', 'seedance-2.5', 'happywan'];
 const LIVE_MANIFEST = {
   ok: true,
@@ -341,11 +341,11 @@ test('用例12 - 闸门生效前后生图/视频下拉仍含 nano-banana-2.1 与
   assert.ok(manager.getVideoModels().some(m => m.id === 'omni-1.2-flash'));
 });
 
-test('用例13 - 工坊下拉对齐线上 manifest：imageModels=5、videoModels=6', async () => {
+test('用例13 - 工坊下拉对齐线上 manifest：imageModels=6、videoModels=6', async () => {
   const { manager } = loadClientBridge({ fetch: async () => ({ ok: true, json: async () => LIVE_MANIFEST }) });
   await manager.fetchManifest(true);
   const snap = manager.getSnapshot();
-  assert.equal(snap.imageModels.length, 5);
+  assert.equal(snap.imageModels.length, 6);
   assert.equal(snap.videoModels.length, 6);
 });
 

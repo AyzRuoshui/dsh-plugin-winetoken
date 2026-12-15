@@ -19,7 +19,7 @@ const NON_CHAT_PATTERNS = [
   /-h3$/i,             // 视频模型变体
   /kling/i,            // 可灵 Kling-V3 视频生成模型
   /video/i,            // 任何显式包含 video 的视频模型
-  /nano-banana/i,      // Nano Banana 2.1 生图模型（双保险：allowlist 先在 sync.js 闸门拦截）
+  /nano-banana/i,      // Nano Banana 3 / 2.1 生图模型（双保险：allowlist 先在 sync.js 闸门拦截，覆盖 NB3）
   /^omni-1\.2-flash$/i, // Omni 1.2 Flash 生视频模型（双保险，锚定全 id 避免误伤 chat）
   /^seedance-2\.5$/i,   // Seedance 2.5 视频生成模型
   /^happywan$/i         // Happywan 视频生成模型
