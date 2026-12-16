@@ -46,9 +46,9 @@ test('PG N4 三处基线源码均含该 id', () => {
   }
 });
 
-test('PG N5 版本 pin 为 2.5.63 且发布正文保留 ghproxy 加速地址', () => {
+test('PG N5 版本 pin 为 2.5.64 且发布正文保留 ghproxy 加速地址', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.5.63');
+  assert.equal(pkg.version, '2.5.64');
   const release = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'release.cjs'), 'utf8');
   assert.ok(release.includes('ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/'));
   assert.ok(release.includes('openpangu-2.1-pro'));

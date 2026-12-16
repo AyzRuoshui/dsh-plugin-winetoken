@@ -61,7 +61,7 @@ test('S2 模型介绍与服务端 manifest / New API models 表一致', () => {
   for (const id of ['seedance-2.5', 'happywan']) {
     assert.equal(fallbackDesc(CLIENT, id), manifestDesc(id), id + ' 插件基线介绍必须与 manifest 逐字一致');
   }
-  for (const id of ['gpt-6.3-astra', 'muse-ember-1.1', 'muse-spark']) {
+  for (const id of ['gpt-6.3-astra', 'muse-spark']) {
     const block = sub.match(new RegExp('"' + id + '":\\s*\\{[\\s\\S]*?"desc":\\s*"([^"]+)"'));
     assert.ok(block, 'manifest 必须含 ' + id);
     // gpt / muse 的既有基线文案已上线：此处只强检体量与无价格、无渠道接入字样。

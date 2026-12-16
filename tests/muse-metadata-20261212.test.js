@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-// muse-ember-1.1 / muse-spark 元数据补齐 + 长体量介绍一致性的离线契约。
+// muse-spark 元数据补齐 + 长体量介绍一致性的离线契约。
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -10,14 +10,9 @@ const { parseModelList } = require('../src/parser.js');
 
 const ROOT = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const IDS = ['muse-ember-1.1', 'muse-spark'];
+const IDS = ['muse-spark'];
 
 const EXPECTED = {
-  'muse-ember-1.1': {
-    name: 'Meta Muse Ember 1.1', contextWindow: 1048576, maxTokens: 524288,
-    input: ['text', 'image'],
-    efforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
-  },
   'muse-spark': {
     name: 'Meta Muse Spark', contextWindow: 1048576, maxTokens: 131072,
     input: ['text', 'image'],
@@ -25,9 +20,9 @@ const EXPECTED = {
   }
 };
 
-test('MUSE M1 parser 对两款 Muse 给出完整官方规格', () => {
+test('MUSE M1 parser 对 Muse Spark 给出完整官方规格', () => {
   const parsed = parseModelList(IDS, true);
-  assert.equal(parsed.length, 2);
+  assert.equal(parsed.length, 1);
   for (const m of parsed) {
     const e = EXPECTED[m.id];
     assert.equal(m.name, e.name);
@@ -38,7 +33,7 @@ test('MUSE M1 parser 对两款 Muse 给出完整官方规格', () => {
   }
 });
 
-test('MUSE M2 patch-engine 离线兜底表同步两款 Muse', () => {
+test('MUSE M2 patch-engine 离线兜底表同步 Muse Spark', () => {
   const models = getBaselineModels();
   for (const id of IDS) {
     const m = models.find(x => x.id === id);
@@ -49,7 +44,7 @@ test('MUSE M2 patch-engine 离线兜底表同步两款 Muse', () => {
   }
 });
 
-test('MUSE M3 cordis.patch.yml 同步两款 Muse 且无裸 id', () => {
+test('MUSE M3 cordis.patch.yml 同步 Muse Spark 且无裸 id', () => {
   const yml = read('cordis.patch.yml');
   for (const id of IDS) {
     assert.ok(yml.includes(`id: ${id}`), `patch 必须含 ${id}`);
@@ -73,8 +68,8 @@ test('MUSE M4 介绍为定位+能力+场景的长体量，且不含渠道来源�
   }
 });
 
-test('MUSE M5 版本 pin 2.5.63 且对话下拉 tooltip 透出厂商与介绍', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.5.63');
+test('MUSE M5 版本 pin 2.5.64 且对话下拉 tooltip 透出厂商与介绍', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.5.64');
   assert.ok(read('src/client.js').includes('title: [m.provider, m.desc].filter(Boolean).join'),
     '对话模型选项必须带厂商+介绍 tooltip');
 });

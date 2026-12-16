@@ -24,7 +24,7 @@ test('ModelParser - 10 款生图与视频模型必须被 isNonChatModel 准确�
   assert.equal(parsed.length, 0, '过滤非对话模型后解析结果必须为空');
 });
 
-test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
+test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具备正确元数据', () => {
   const activeChatIds = [
     'claude-opus-5-5',
     'deepseek-v4-pro',
@@ -45,12 +45,11 @@ test('ModelParser - 21 款在架对话推理模型必须全部通过解析并具
     'sensenova-6.9-flash',
     'minimax-m4',
     'qwen-3.8-flash',
-    'muse-ember-1.1',
     'muse-spark'
   ];
 
   const parsed = parseModelList(activeChatIds, true);
-  assert.equal(parsed.length, 21, '21 款对话模型必须全部通过解析且未被非对话正则误杀');
+  assert.equal(parsed.length, 20, '20 款对话模型必须全部通过解析且未被非对话正则误杀');
 
   for (const m of parsed) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `解析后的模型 ${m.id} 名称不应含括号: ${m.name}`);

@@ -5,7 +5,7 @@
  * 纪律：
  *  - 客户端侧测试桩严格按真实宿主 makeRequire 建模：只有 11 个 seed word + 已登记包可用，
  *    相对 require / 裸 fs,path,os 必抛宿主原文 "missed the module table"，绝不用万能 require 桩。
- *  - 线上 manifest 清单为 2026-12-06 只读拉取 results（chat 27（2026-12-12 补 Muse 双模型；此前下架 claude-fable-5-2 / nemotron-3.5-super-vl 后） / image 5 / video 6），
+ *  - 线上 manifest 清单为 2026-12-06 只读拉取 results（chat 26（2026-12-16 下架 muse-ember-1.1；此前下架 claude-fable-5-2 / nemotron-3.5-super-vl 后） / image 5 / video 6），
  *    测试内固化 id 集合，不依赖网络。
  */
 const test = require('node:test');
@@ -30,7 +30,7 @@ const LIVE_CHAT_IDS = [
   'glm-5.3-flash', 'glm-5.4', 'gpt-5.6-luna', 'gpt-6-luna', 'gpt-6.3-astra',
   'gpt-6.2-sol', 'grok-4.7', 'hy4', 'hy4-flash', 'kimi-k3', 'kimi-k3.1-pro',
   'mimo-v2.6-flash', 'mimo-v2.6-pro', 'minimax-m3.1-flash', 'minimax-m4',
-  'muse-ember-1.1', 'muse-spark',
+  'muse-spark',
   'qwen-3.8-flash', 'qwen4-max', 'sensenova-6.9-flash', 'step-5'
 ];
 const GENERATION_IDS = [
@@ -232,10 +232,10 @@ test('用例5 - parseModelList 必须过滤全部 9 个生成模型，两个点�
   assert.equal(forced.length, 0);
 });
 
-test('用例6 - buildManifestModels 混喂 27 chat + 9 生成模型时只产出 27 个 chat id', () => {
+test('用例6 - buildManifestModels 混喂 26 chat + 9 生成模型时只产出 26 个 chat id', () => {
   const dirty = LIVE_CHAT_IDS.map(id => ({ id })).concat(GENERATION_IDS.map(id => ({ id })));
   const out = sync.buildManifestModels(dirty);
-  assert.equal(out.length, 27);
+  assert.equal(out.length, 26);
   for (const gen of GENERATION_IDS) {
     assert.ok(!out.some(m => m.id === gen), `生成模型 ${gen} 严禁混入`);
   }
@@ -250,7 +250,7 @@ test('用例7 - syncWithHarness 的 configEditor payload 只含 allowlist 内的
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(edits.length, 1, '过滤后非空，必须正常写入');
   const models = edits[0]({ providers: {} }).providers.winetoken.models;
-  assert.equal(models.length, 27);
+  assert.equal(models.length, 26);
   for (const gen of GENERATION_IDS) {
     assert.ok(!models.some(m => m.id === gen), `宿主列表严禁含 ${gen}`);
   }
@@ -268,7 +268,7 @@ test('用例8 - updateCordisPatch 写入临时 patch 后不含任何生成模型
     for (const gen of GENERATION_IDS) {
       assert.ok(!text.includes(`id: ${gen}`), `patch 严禁含 ${gen}`);
     }
-    assert.equal((text.match(/^\s+- id: /gm) || []).length, 27);
+    assert.equal((text.match(/^\s+- id: /gm) || []).length, 26);
   } finally {
     try { fs.unlinkSync(patched); } catch (_) {}
   }
@@ -306,9 +306,9 @@ test('用例9 - 网关 /v1/models 回退经闸门过滤为空时整块跳过宿�
   }
 });
 
-test('用例10 - getBaselineModels 必须为 27 个 chat id 且零生成模型', () => {
+test('用例10 - getBaselineModels 必须为 26 个 chat id 且零生成模型', () => {
   const models = getBaselineModels();
-  assert.equal(models.length, 28); // Muse 双模型补齐后基线为 28
+  assert.equal(models.length, 27); // v2.5.64 下架 muse-ember-1.1 后基线为 27
   const ids = new Set(models.map(m => m.id));
   for (const gen of GENERATION_IDS) {
     assert.ok(!ids.has(gen), `基线严禁含 ${gen}`);
@@ -318,7 +318,7 @@ test('用例10 - getBaselineModels 必须为 27 个 chat id 且零生成模型',
   }
 });
 
-test('用例11 - manifest happy path：喂线上 27 个 chatModels 时宿主列表恰为 27', async () => {
+test('用例11 - manifest happy path：喂线上 26 个 chatModels 时宿主列表恰为 26', async () => {
   resetAllowlist();
   sync.setManifestChatModels(LIVE_MANIFEST.chatModels);
   const models = sync.buildManifestModels(LIVE_MANIFEST.chatModels);
@@ -326,7 +326,7 @@ test('用例11 - manifest happy path：喂线上 27 个 chatModels 时宿主列�
   sync.syncWithHarness(models, { ctx: makeConfigEditorCtx(edits) });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(edits.length, 1, '合法 manifest 不得被闸门误杀');
-  assert.equal(edits[0]({ providers: {} }).providers.winetoken.models.length, 27);
+  assert.equal(edits[0]({ providers: {} }).providers.winetoken.models.length, 26);
   sync.setManifestChatModels([]);
 });
 

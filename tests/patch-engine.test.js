@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 28, '基线模型数量必须严格为 28 个（v2.5.53 openpangu-2.1-pro 上架后）');
+  assert.equal(models.length, 27, '基线模型数量必须严格为 27 个（v2.5.64 下架 muse-ember-1.1 后）');
 
   const expectedNames = {
     'claude-opus-5-5': 'Claude 5.5 Opus',
@@ -106,7 +106,6 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'gemini-4-neon': 'Gemini 4 Neon',
     'minimax-m4': 'minimax-m4',
     'qwen-3.8-flash': 'qwen-3.8-flash',
-    'muse-ember-1.1': 'Meta Muse Ember 1.1',
     'muse-spark': 'Meta Muse Spark',
     'openpangu-2.1-pro': 'openPangu-2.1-Pro'
   };
@@ -115,7 +114,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   assert.deepEqual(
     [...modelIds].sort(),
     Object.keys(expectedNames).sort(),
-    '基线模型 ID 集合必须与 28 款预期阵容完全一致'
+    '基线模型 ID 集合必须与 27 款预期阵容完全一致'
   );
 
   for (const m of models) {
@@ -141,7 +140,8 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'deepseek-v4-flash',
     'claude-fable-5-2',
     'nemotron-3.5-super-vl',
-    'gpt-6.2-astra'
+    'gpt-6.2-astra',
+    'muse-ember-1.1'
   ];
   for (const id of removedModels) {
     assert.ok(!modelIds.has(id), `已下架模型严禁出现: ${id}`);
@@ -213,7 +213,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
 
 test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码兜底完全一致', () => {
   const fromPatch = getBaselineModels();
-  assert.equal(fromPatch.length, 28);
+  assert.equal(fromPatch.length, 27);
   for (const m of fromPatch) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `基线模型 ${m.id} 名称不应包含括号: ${m.name}`);
   }

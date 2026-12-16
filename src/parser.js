@@ -348,16 +348,7 @@ const EXACT_MODEL_SPECS = {
     isReasoning: true,
     reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' }
   },
-  // Meta Muse（官方：dev.meta.ai/docs/muse-ember、dev.meta.ai/docs/muse-spark）
-  'muse-ember-1.1': {
-    name: 'Meta Muse Ember 1.1',
-    desc: 'Meta Muse 系列高效执行模型，面向高并发、重复性的智能体子任务与路由场景。支持图文输入与原生工具调用，具备多档思考能力并默认采用最高思考档，在指令遵循、批量分类、信息抽取与子任务编排上表现稳定；擅长在大规模图片、文档与记录集合中并行处理同类工作，延迟与资源占用可控。适合作为主模型的外围执行层，承担工具调用、请求路由、字段提取与批量预处理等高频任务。',
-    contextWindow: 1048576, // 官方 1,048,576
-    maxTokens: 524288,     // 官方 524,288
-    input: ['text', 'image'], // 官方输入含 image（另含 video/audio/PDF，宿主仅认 image）
-    isReasoning: true,
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } // 官方 minimal..max，宿主白名单四档
-  },
+  // Meta Muse（官方：dev.meta.ai/docs/muse-spark）
   'muse-spark': {
     name: 'Meta Muse Spark',
     desc: 'Meta Muse 系列多模态推理模型，面向智能体主循环与复杂编码场景。支持图文理解、多档思考与并行工具调用，具备长上下文推理与结构化输出能力，在多步工具协作、知识密集问答、代码编写与长文档分析上表现均衡；可在单一会话内维持跨轮次上下文，适合规划与拆解复杂任务、驱动多轮工具链、完成研究与创作型工作，在多轮交互中保持稳定风格与事实一致性。兼顾推理质量与处理效率。',
