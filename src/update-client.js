@@ -2,8 +2,11 @@
 /**
  * 更新弹窗纯逻辑（零依赖，Web/Node 同构，随 dist/client.js 一起打包）。
  * 只处理状态判定与文案，不碰 fs/network；宿主桥接由 client.js 负责。
+ * v2.5.68：新增 release 校验/归一化纯函数，供渲染端 GitHub fetch 检测通道
+ * （0.3.x 宿主沙箱禁 fs，文件桥不可用时由 fetch 通道接管检测）。
  */
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
+const TAG_RE = /^v\d+\.\d+\.\d+$/;
 
 function compare(v1, v2) {
   const a = String(v1 || '').replace(/^v/, '').split('.').map(Number);
@@ -26,6 +29,44 @@ function shouldPrompt(status, prefs = {}, now = Date.now()) {
   if (ignored && compare(ver, ignored) <= 0) return false;
   if (Number(prefs.snoozedUntil) > now) return false;
   return true;
+}
+
+/**
+ * v2.5.68：GitHub API release 对象 → 本地状态对象（纯函数，与 updater.validateRelease 同口径）。
+ * tag 必须 v\d+\.\d+\.\d+，html_url 必须以 releases/ 前缀开头；不合法返回 null（调用方静默跳过）。
+ */
+function validateRemoteRelease(release, repoOwner, repoName) {
+  if (!release || typeof release !== 'object') return null;
+  const tag = String(release.tag_name || '');
+  if (!TAG_RE.test(tag)) return null;
+  const prefix = 'https://github.com/' + String(repoOwner || '') + '/' + String(repoName || '') + '/releases/';
+  const url = String(release.html_url || '');
+  if (!url.startsWith(prefix)) return null;
+  const body = typeof release.body === 'string' ? release.body : '';
+  const flat = body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[#*_`>|~]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return {
+    hasUpdate: true,
+    latestVersion: tag.slice(1),
+    tagName: tag,
+    releaseNotes: flat.slice(0, 200),
+    releaseUrl: url,
+    channel: 'web-fetch'
+  };
+}
+
+/** v2.5.68：prefs 的 localStorage 兼容层（0.3.x 读不到 prefs 文件时的同形状替换）。 */
+function sanitizePrefs(prefs) {
+  const p = (prefs && typeof prefs === 'object') ? prefs : {};
+  return {
+    ignoredVersion: typeof p.ignoredVersion === 'string' ? p.ignoredVersion : null,
+    snoozedUntil: Number(p.snoozedUntil) || 0
+  };
 }
 
 function formatNotes(text, max = 200) {
@@ -63,6 +104,19 @@ function createInstallCommand(version, nonce, now = Date.now()) {
   return { action: 'install', version: String(version || ''), ts: now, nonce: String(nonce || '') };
 }
 
+/**
+ * v2.5.68：渲染端写入宿主 settings 的更新命令 op（纯函数，失败回退由调用方处理）。
+ * 命令体与文件桥 createInstallCommand 同形，Node 侧消费逻辑可复用 nonce/版本校验。
+ */
+function createSettingsCommandOps(version, nonce, now = Date.now()) {
+  return [{
+    op: 'set',
+    path: ['providers', 'winetoken', 'updateCommand'],
+    value: { action: 'install', version: String(version || ''), ts: now, nonce: String(nonce || '') }
+  }];
+}
+
 module.exports = {
-  compare, shouldPrompt, formatNotes, phaseLabel, failureLabel, createInstallCommand, VERSION_RE
+  compare, shouldPrompt, formatNotes, phaseLabel, failureLabel, createInstallCommand, VERSION_RE,
+  validateRemoteRelease, sanitizePrefs, createSettingsCommandOps, TAG_RE
 };

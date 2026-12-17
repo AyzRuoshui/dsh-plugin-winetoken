@@ -2480,7 +2480,12 @@
 
           // v2.5.54 L3 可信更新：胶囊「新」徽标 + 居中 Modal。状态来自 Node 写入的
           // ~/.dsh/storages/ 文件桥；前端只读 status、写 prefs/command，绝不下载或执行远程代码。
+          // v2.5.68：0.3.x 宿主沙箱禁 fs（require('fs') 抛 missed the module table），
+          // 文件桥整条失效。检测改双通道：文件桥优先（0.2.x），不可用则渲染端直接 fetch
+          // GitHub API（CORS 开放）；「立即更新」命令走 settings.mutate 写
+          // providers.winetoken.updateCommand，由宿主 Node 侧 watcher/轮询消费。
           const [updateStatus, setUpdateStatus] = React.useState(null);
+          const [webStatus, setWebStatus] = React.useState(null); // fetch 通道的检测结果（0.3.x 兜底）
           const [updatePrefs, setUpdatePrefs] = React.useState({ ignoredVersion: null, snoozedUntil: 0 });
           const [showUpdateModal, setShowUpdateModal] = React.useState(false);
           const [updatePhase, setUpdatePhase] = React.useState('');
@@ -2534,13 +2539,24 @@
             try {
               const fsMod = updateHostRequire('fs');
               const base = updateBridgeBase();
-              if (!fsMod || !base || typeof fsMod.writeFileSync !== 'function') return false;
-              const cmd = (UpdateClient && typeof UpdateClient.createInstallCommand === 'function')
-                ? UpdateClient.createInstallCommand(version, updateNonce)
-                : { action: 'install', version: String(version || ''), ts: Date.now(), nonce: updateNonce };
-              fsMod.writeFileSync(base + 'winetoken_update_command.json', JSON.stringify(cmd, null, 2), 'utf8');
-              return true;
-            } catch (_) { return false; }
+              if (fsMod && base && typeof fsMod.writeFileSync === 'function') {
+                const cmd = (UpdateClient && typeof UpdateClient.createInstallCommand === 'function')
+                  ? UpdateClient.createInstallCommand(version, updateNonce)
+                  : { action: 'install', version: String(version || ''), ts: Date.now(), nonce: updateNonce };
+                fsMod.writeFileSync(base + 'winetoken_update_command.json', JSON.stringify(cmd, null, 2), 'utf8');
+                return true;
+              }
+            } catch (_) {}
+            // v2.5.68：0.3.x 回退通道——settings.mutate 写 providers.winetoken.updateCommand，
+            // Node 侧 profile watcher/同步轮询消费后写回 updateResult。
+            try {
+              const bridge = (typeof window !== 'undefined' && window.__winetoken_provider_config_bridge) || null;
+              if (bridge && typeof bridge.requestUpdate === 'function') {
+                const r = bridge.requestUpdate(version, updateNonce);
+                return !!(r && r.ok);
+              }
+            } catch (_) {}
+            return false;
           }, [updateNonce]);
 
           React.useEffect(() => {
@@ -2554,9 +2570,45 @@
             };
           }, [readUpdateBridge]);
 
+          // v2.5.68：0.3.x 文件桥失效时的渲染端检测通道。文件桥读到过有效状态
+          // （0.2.x 或 Node 镜像成功）则本 effect 不接管；否则每 30 分钟 fetch 一次 GitHub API。
+          // CORS：api.github.com 全域开放 Access-Control-Allow-Origin: *，渲染端可直接调。
+          const fileBridgeAlive = !!(updateStatus && updateStatus.tagName);
+          React.useEffect(() => {
+            if (fileBridgeAlive) return; // 文件桥正常，fetch 通道不介入
+            let cancelled = false;
+            const WEB_CHECK_MS = 30 * 60 * 1000;
+            const runCheck = async () => {
+              if (!UpdateClient || typeof UpdateClient.validateRemoteRelease !== 'function') return;
+              try {
+                const res = await fetch('https://api.github.com/repos/AyzRuoshui/dsh-plugin-winetoken/releases/latest', {
+                  headers: { 'Accept': 'application/vnd.github+json' },
+                  signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const cur = (typeof __WINETOKEN_CLIENT_VERSION__ !== 'undefined' && __WINETOKEN_CLIENT_VERSION__) || '';
+                const rel = UpdateClient.validateRemoteRelease(data, 'AyzRuoshui', 'dsh-plugin-winetoken');
+                if (cancelled || !rel) return;
+                if (UpdateClient.compare(rel.latestVersion, cur) > 0) {
+                  setWebStatus(rel);
+                } else {
+                  setWebStatus(null);
+                }
+              } catch (_) {}
+            };
+            runCheck();
+            const t = setInterval(runCheck, WEB_CHECK_MS);
+            return () => { cancelled = true; clearInterval(t); };
+          }, [fileBridgeAlive]);
+
+          // v2.5.68：有效状态 = 文件桥状态优先，fetch 通道兜底（两者取 hasUpdate 的一方）。
+          const effectiveStatus = (updateStatus && updateStatus.tagName)
+            ? updateStatus
+            : (webStatus || null);
           const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === 'function')
-            ? UpdateClient.shouldPrompt(updateStatus, updatePrefs)
-            : !!(updateStatus && updateStatus.hasUpdate);
+            ? UpdateClient.shouldPrompt(effectiveStatus, updatePrefs)
+            : !!(effectiveStatus && effectiveStatus.hasUpdate);
           const installPhase = updateStatus && updateStatus.installPhase;
           const installResult = updateStatus && updateStatus.installResult;
           React.useEffect(() => {
@@ -2572,7 +2624,9 @@
 
           const handleInstallClick = () => {
             setUpdateFailure('');
-            if (updateStatus && writeInstallCommand(updateStatus.latestVersion)) {
+            const targetVer = (effectiveStatus && effectiveStatus.latestVersion)
+              || (updateStatus && updateStatus.latestVersion) || '';
+            if (targetVer && writeInstallCommand(targetVer)) {
               setUpdatePhase('下载中…');
             } else {
               setUpdateFailure('无法写入更新命令，请检查宿主文件访问权限');
@@ -2583,17 +2637,17 @@
             setShowUpdateModal(false);
           };
           const handleIgnoreVersion = () => {
-            writeUpdatePrefs({ ignoredVersion: (updateStatus && updateStatus.latestVersion) || null, snoozedUntil: 0 });
+            writeUpdatePrefs({ ignoredVersion: (effectiveStatus && effectiveStatus.latestVersion) || null, snoozedUntil: 0 });
             setShowUpdateModal(false);
           };
 
           React.useEffect(() => {
             if (!updateAvailable || showPopover || showUpdateModal) return;
-            const ver = String((updateStatus && updateStatus.latestVersion) || '');
+            const ver = String((effectiveStatus && effectiveStatus.latestVersion) || '');
             if (!ver || updateAutoShownRef.current === ver) return;
             updateAutoShownRef.current = ver;
             setShowUpdateModal(true);
-          }, [updateAvailable, showPopover, showUpdateModal, updateStatus]);
+          }, [updateAvailable, showPopover, showUpdateModal, effectiveStatus]);
 
           React.useEffect(() => {
             const listener = (b) => setState(b);
@@ -3007,6 +3061,9 @@
                 // v2.5.41：settings 主通道写入。ops 由调用方构造（apiKey + apiKeyEnv 两条 set），
                 // expect 交给 writeAuth 做逐字回读判据。
                 const syncSettingsKey = (settings, ops, expect) => writeAuth(settings, ops, expect);
+                // v2.5.68：通用 op 写入（无回读判据，供 updateCommand 等瞬态字段用），
+                // 复用同一单飞队列与 writer-lock 重试；expect 为空时不做逐字回读比对。
+                const syncSettingsOps = (settings, ops) => writeAuth(settings, ops, null);
                 const summarizeError = (e) => {
                   const raw = (e && e.message) ? String(e.message) : String(e || '');
                   return raw.length > 200 ? raw.slice(0, 200) + '…' : raw;
@@ -3142,6 +3199,25 @@
                 };
 
                 window.__winetoken_provider_config_bridge = {
+                  // v2.5.68：0.3.x 更新命令通道——settings.mutate 写 providers.winetoken.updateCommand，
+                  // 宿主 Node 侧 profile watcher/同步轮询消费。复用同一单飞队列与锁超时重试。
+                  async requestUpdate(version, nonce) {
+                    try {
+                      if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
+                      const settings = resolveSettings();
+                      if (!settings || typeof settings.mutate !== 'function') return { ok: false, reason: 'no-settings' };
+                      const cmd = (UpdateClient && typeof UpdateClient.createSettingsCommandOps === 'function')
+                        ? UpdateClient.createSettingsCommandOps(version, nonce)
+                        : [{ op: 'set', path: ['providers', 'winetoken', 'updateCommand'],
+                             value: { action: 'install', version: String(version || ''), ts: Date.now(), nonce: String(nonce || '') } }];
+                      const r = await withTimeout(syncSettingsOps(settings, cmd), SETTINGS_SYNC_TIMEOUT_MS);
+                      if (r && r.__timeout) return { ok: false, reason: 'settings-timeout' };
+                      return r && r.ok ? { ok: true } : { ok: false, reason: (r && r.reason) || 'settings-rejected' };
+                    } catch (e) {
+                      return { ok: false, reason: 'request-update-threw', message: e && e.message };
+                    }
+                  },
+
                   async setApiKey(key) {
                     try {
                       const trimmed = String(key || '').trim();

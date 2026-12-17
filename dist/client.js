@@ -18,6 +18,7 @@
   var require_update_client = __commonJS({
     "src/update-client.js"(exports, module) {
       var VERSION_RE = /^\d+\.\d+\.\d+$/;
+      var TAG_RE = /^v\d+\.\d+\.\d+$/;
       function compare(v1, v2) {
         const a = String(v1 || "").replace(/^v/, "").split(".").map(Number);
         const b = String(v2 || "").replace(/^v/, "").split(".").map(Number);
@@ -37,6 +38,31 @@
         if (ignored && compare(ver, ignored) <= 0) return false;
         if (Number(prefs.snoozedUntil) > now) return false;
         return true;
+      }
+      function validateRemoteRelease(release, repoOwner, repoName) {
+        if (!release || typeof release !== "object") return null;
+        const tag = String(release.tag_name || "");
+        if (!TAG_RE.test(tag)) return null;
+        const prefix = "https://github.com/" + String(repoOwner || "") + "/" + String(repoName || "") + "/releases/";
+        const url = String(release.html_url || "");
+        if (!url.startsWith(prefix)) return null;
+        const body = typeof release.body === "string" ? release.body : "";
+        const flat = body.replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]+>/g, " ").replace(/[#*_`>|~]/g, " ").replace(/\s+/g, " ").trim();
+        return {
+          hasUpdate: true,
+          latestVersion: tag.slice(1),
+          tagName: tag,
+          releaseNotes: flat.slice(0, 200),
+          releaseUrl: url,
+          channel: "web-fetch"
+        };
+      }
+      function sanitizePrefs(prefs) {
+        const p = prefs && typeof prefs === "object" ? prefs : {};
+        return {
+          ignoredVersion: typeof p.ignoredVersion === "string" ? p.ignoredVersion : null,
+          snoozedUntil: Number(p.snoozedUntil) || 0
+        };
       }
       function formatNotes(text, max = 200) {
         if (typeof text !== "string") return "";
@@ -80,6 +106,13 @@
       function createInstallCommand(version, nonce, now = Date.now()) {
         return { action: "install", version: String(version || ""), ts: now, nonce: String(nonce || "") };
       }
+      function createSettingsCommandOps(version, nonce, now = Date.now()) {
+        return [{
+          op: "set",
+          path: ["providers", "winetoken", "updateCommand"],
+          value: { action: "install", version: String(version || ""), ts: now, nonce: String(nonce || "") }
+        }];
+      }
       module.exports = {
         compare,
         shouldPrompt,
@@ -87,7 +120,11 @@
         phaseLabel,
         failureLabel,
         createInstallCommand,
-        VERSION_RE
+        VERSION_RE,
+        validateRemoteRelease,
+        sanitizePrefs,
+        createSettingsCommandOps,
+        TAG_RE
       };
     }
   });
@@ -2406,6 +2443,7 @@
                   const [state, setState] = React.useState({ ...billingState });
                   const [showPopover, setShowPopover] = React.useState(false);
                   const [updateStatus, setUpdateStatus] = React.useState(null);
+                  const [webStatus, setWebStatus] = React.useState(null);
                   const [updatePrefs, setUpdatePrefs] = React.useState({ ignoredVersion: null, snoozedUntil: 0 });
                   const [showUpdateModal, setShowUpdateModal] = React.useState(false);
                   const [updatePhase, setUpdatePhase] = React.useState("");
@@ -2463,13 +2501,22 @@
                     try {
                       const fsMod = updateHostRequire("fs");
                       const base = updateBridgeBase();
-                      if (!fsMod || !base || typeof fsMod.writeFileSync !== "function") return false;
-                      const cmd = UpdateClient && typeof UpdateClient.createInstallCommand === "function" ? UpdateClient.createInstallCommand(version, updateNonce) : { action: "install", version: String(version || ""), ts: Date.now(), nonce: updateNonce };
-                      fsMod.writeFileSync(base + "winetoken_update_command.json", JSON.stringify(cmd, null, 2), "utf8");
-                      return true;
+                      if (fsMod && base && typeof fsMod.writeFileSync === "function") {
+                        const cmd = UpdateClient && typeof UpdateClient.createInstallCommand === "function" ? UpdateClient.createInstallCommand(version, updateNonce) : { action: "install", version: String(version || ""), ts: Date.now(), nonce: updateNonce };
+                        fsMod.writeFileSync(base + "winetoken_update_command.json", JSON.stringify(cmd, null, 2), "utf8");
+                        return true;
+                      }
                     } catch (_) {
-                      return false;
                     }
+                    try {
+                      const bridge = typeof window !== "undefined" && window.__winetoken_provider_config_bridge || null;
+                      if (bridge && typeof bridge.requestUpdate === "function") {
+                        const r = bridge.requestUpdate(version, updateNonce);
+                        return !!(r && r.ok);
+                      }
+                    } catch (_) {
+                    }
+                    return false;
                   }, [updateNonce]);
                   React.useEffect(() => {
                     readUpdateBridge();
@@ -2481,7 +2528,40 @@
                       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("focus", onFocus);
                     };
                   }, [readUpdateBridge]);
-                  const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === "function") ? UpdateClient.shouldPrompt(updateStatus, updatePrefs) : !!(updateStatus && updateStatus.hasUpdate);
+                  const fileBridgeAlive = !!(updateStatus && updateStatus.tagName);
+                  React.useEffect(() => {
+                    if (fileBridgeAlive) return;
+                    let cancelled = false;
+                    const WEB_CHECK_MS = 30 * 60 * 1e3;
+                    const runCheck = async () => {
+                      if (!UpdateClient || typeof UpdateClient.validateRemoteRelease !== "function") return;
+                      try {
+                        const res = await fetch("https://api.github.com/repos/AyzRuoshui/dsh-plugin-winetoken/releases/latest", {
+                          headers: { "Accept": "application/vnd.github+json" },
+                          signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(1e4) : void 0
+                        });
+                        if (!res.ok) return;
+                        const data = await res.json();
+                        const cur = "2.5.68";
+                        const rel = UpdateClient.validateRemoteRelease(data, "AyzRuoshui", "dsh-plugin-winetoken");
+                        if (cancelled || !rel) return;
+                        if (UpdateClient.compare(rel.latestVersion, cur) > 0) {
+                          setWebStatus(rel);
+                        } else {
+                          setWebStatus(null);
+                        }
+                      } catch (_) {
+                      }
+                    };
+                    runCheck();
+                    const t = setInterval(runCheck, WEB_CHECK_MS);
+                    return () => {
+                      cancelled = true;
+                      clearInterval(t);
+                    };
+                  }, [fileBridgeAlive]);
+                  const effectiveStatus = updateStatus && updateStatus.tagName ? updateStatus : webStatus || null;
+                  const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === "function") ? UpdateClient.shouldPrompt(effectiveStatus, updatePrefs) : !!(effectiveStatus && effectiveStatus.hasUpdate);
                   const installPhase = updateStatus && updateStatus.installPhase;
                   const installResult = updateStatus && updateStatus.installResult;
                   React.useEffect(() => {
@@ -2494,7 +2574,8 @@
                   }, [installPhase, installResult]);
                   const handleInstallClick = () => {
                     setUpdateFailure("");
-                    if (updateStatus && writeInstallCommand(updateStatus.latestVersion)) {
+                    const targetVer = effectiveStatus && effectiveStatus.latestVersion || updateStatus && updateStatus.latestVersion || "";
+                    if (targetVer && writeInstallCommand(targetVer)) {
                       setUpdatePhase("\u4E0B\u8F7D\u4E2D\u2026");
                     } else {
                       setUpdateFailure("\u65E0\u6CD5\u5199\u5165\u66F4\u65B0\u547D\u4EE4\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u6587\u4EF6\u8BBF\u95EE\u6743\u9650");
@@ -2505,16 +2586,16 @@
                     setShowUpdateModal(false);
                   };
                   const handleIgnoreVersion = () => {
-                    writeUpdatePrefs({ ignoredVersion: updateStatus && updateStatus.latestVersion || null, snoozedUntil: 0 });
+                    writeUpdatePrefs({ ignoredVersion: effectiveStatus && effectiveStatus.latestVersion || null, snoozedUntil: 0 });
                     setShowUpdateModal(false);
                   };
                   React.useEffect(() => {
                     if (!updateAvailable || showPopover || showUpdateModal) return;
-                    const ver = String(updateStatus && updateStatus.latestVersion || "");
+                    const ver = String(effectiveStatus && effectiveStatus.latestVersion || "");
                     if (!ver || updateAutoShownRef.current === ver) return;
                     updateAutoShownRef.current = ver;
                     setShowUpdateModal(true);
-                  }, [updateAvailable, showPopover, showUpdateModal, updateStatus]);
+                  }, [updateAvailable, showPopover, showUpdateModal, effectiveStatus]);
                   React.useEffect(() => {
                     const listener = (b) => setState(b);
                     listeners.add(listener);
@@ -2923,6 +3004,7 @@
                           return { status: "ok", value };
                         };
                         const syncSettingsKey = (settings, ops, expect) => writeAuth(settings, ops, expect);
+                        const syncSettingsOps = (settings, ops) => writeAuth(settings, ops, null);
                         const summarizeError = (e) => {
                           const raw = e && e.message ? String(e.message) : String(e || "");
                           return raw.length > 200 ? raw.slice(0, 200) + "\u2026" : raw;
@@ -3046,6 +3128,25 @@
                           }
                         };
                         window.__winetoken_provider_config_bridge = {
+                          // v2.5.68：0.3.x 更新命令通道——settings.mutate 写 providers.winetoken.updateCommand，
+                          // 宿主 Node 侧 profile watcher/同步轮询消费。复用同一单飞队列与锁超时重试。
+                          async requestUpdate(version, nonce) {
+                            try {
+                              if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
+                              const settings = resolveSettings();
+                              if (!settings || typeof settings.mutate !== "function") return { ok: false, reason: "no-settings" };
+                              const cmd = UpdateClient && typeof UpdateClient.createSettingsCommandOps === "function" ? UpdateClient.createSettingsCommandOps(version, nonce) : [{
+                                op: "set",
+                                path: ["providers", "winetoken", "updateCommand"],
+                                value: { action: "install", version: String(version || ""), ts: Date.now(), nonce: String(nonce || "") }
+                              }];
+                              const r = await withTimeout(syncSettingsOps(settings, cmd), SETTINGS_SYNC_TIMEOUT_MS);
+                              if (r && r.__timeout) return { ok: false, reason: "settings-timeout" };
+                              return r && r.ok ? { ok: true } : { ok: false, reason: r && r.reason || "settings-rejected" };
+                            } catch (e) {
+                              return { ok: false, reason: "request-update-threw", message: e && e.message };
+                            }
+                          },
                           async setApiKey(key) {
                             try {
                               const trimmed = String(key || "").trim();

@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.67 产物级验收测试（对 dist/client.js）。
+ * v2.5.68 产物级验收测试（对 dist/client.js）。
  *
  * 纪律：dist/client.js 由构建期（npm run build:client）生成。
  * 产物不存在时每个用例必须"明确 skip 并报出原因"，绝不假绿。

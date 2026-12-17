@@ -1,11 +1,11 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.67 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
+ * v2.5.68 发版：打 shipping tarball（含顶层目录，对齐 ghproxy 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / ghproxy 手动安装直链；不上传任何内部文档。
  *
- * v2.5.67 变更：彻底下线插件内置「创作工坊」与无限画布（移除 StudioPage / HostedCanvasPage / 13 个 canvas-*.js / winetoken_canvas_* 与 @xyflow/react 构建依赖），保留对话生图/生视频与续查工具，并新增本地只读文件浏览/读取工具（winetoken_list_dir / winetoken_read_file）；完整保留模型自动同步、双账轨胶囊、L3 一键更新与 Key 凭据管理。
- * 保留项：内置一键更新修复（v2.5.66）、生图默认模型与实时定价对齐（v2.5.65）、muse-ember-1.1 下架与 DSH 0.3.0 兼容。
+ * v2.5.68 变更：宿主 0.3.0 沙箱适配——0.3.x 渲染进程 sandbox 禁 fs 导致旧文件桥失效，检测改双通道（文件桥优先 + 渲染端 GitHub fetch 兜底），更新命令改走 settings 通道（providers.winetoken.updateCommand，宿主 Node 侧消费后清理），版本号构建期注入 bundle；0.2.x 宿主行为完全不变。
+ * 保留项：v2.5.67 创作工坊与画布下线、v2.5.66 内置一键更新修复、v2.5.65 生图默认模型与定价对齐。
  */
 const fs = require('fs');
 const path = require('path');
@@ -108,14 +108,14 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - 精简移除内置创作工坊并新增本地只读文件工具`;
+  const releaseTitle = `Release ${version} - 宿主 0.3.0 沙箱适配（升级弹窗修复）`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **彻底移除内置创作工坊与画布（本版）**：下线左侧「创作工坊」入口、\`HostedCanvasPage\`、\`StudioPage\`、13 个 \`canvas-*.js\` 与 \`winetoken_canvas_*\` 画布工具，\`dist/client.js\` 与发布包大幅瘦身（无限画布能力已独立迁移至 BeefTV 外部插件方案）
-- **新增本地只读文件工具（本版）**：注入 \`winetoken_list_dir\` 与 \`winetoken_read_file\`（仅限白名单根目录内浏览与读取纯文本、\`.docx\` Word 正文及图片垫图），修复路径含空格与控制字符校验异常
-- **保留全部对话模型同步、绘图/视频工具与账户能力**：\`winetoken_generate_image\`、\`winetoken_generate_video\`、\`winetoken_get_video_task\` 完整保留；底部双账轨胶囊、服务器主站/大陆入口切换、API Key 凭据同步与 L3 内置一键更新（v2.5.66 修复）完整保留
-- **生图默认模型与实时定价对齐（沿用 v2.5.65）**：未指定生图模型时显式传唯一限免 \`sensenova-u1.6-lite\`，模型清单与实时价格内置工具提示词，选型前先报备模型与单价
-- **DSH 0.3.0 放行与 64K 保持**：engines.dsh 为 >=0.2.2-rc.2 <0.4.0-0，兼容 DSH 0.2.x 与 0.3.x；\`openpangu-2.1-pro\` 64K 与 DeepSeek 384K 基线不动
+- **修复 0.3.x 宿主上升级弹窗不出现（本版）**：DSH 0.3.0 渲染进程沙箱禁用 Node 文件访问，旧更新状态文件桥失效。现检测改双通道：文件桥优先（0.2.x 宿主不变），不可用时渲染端直接向 GitHub 查询最新版；「立即更新」命令改经宿主 settings 通道下发，由插件宿主侧校验消费后安装（校验/备份/回滚链路不变）
+- **升级方法**：从本版起，已安装旧版的用户会在胶囊上看到「新」徽标并自动弹出升级窗，点击「立即更新」即可在线升级；若你在 DSH 0.3.x 上从未见过弹窗，请用下方地址手动重装一次本版，之后可恢复自动更新
+- **保留全部对话模型同步、绘图/视频工具与账户能力**：底部双账轨胶囊、服务器主站/大陆入口切换、API Key 凭据同步完整保留；创作工坊与画布已于 v2.5.67 下线（画布能力独立迁移至 BeefTV 插件方案）
+- **生图默认模型与实时定价对齐（沿用 v2.5.65）**：未指定生图模型时显式传唯一限免 \`sensenova-u1.6-lite\`，模型清单与实时价格内置工具提示词
+- **DSH 0.2.x 与 0.3.x 双兼容**：engines.dsh 为 >=0.2.2-rc.2 <0.4.0-0
 - 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS
 
 SHA-256: ${artifacts.sha256}

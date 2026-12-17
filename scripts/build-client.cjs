@@ -17,6 +17,9 @@ const fs = require('fs');
 const esbuild = require('esbuild');
 
 const ROOT_DIR = path.join(__dirname, '..');
+const PKG_VERSION = (() => {
+  try { return String(require(path.join(ROOT_DIR, 'package.json')).version || ''); } catch (_) { return ''; }
+})();
 const ENTRY_FILE = path.join(ROOT_DIR, 'src', 'client.bundle.entry.js');
 const OUT_DIR = path.join(ROOT_DIR, 'dist');
 const OUT_FILE = path.join(OUT_DIR, 'client.js');
@@ -660,7 +663,7 @@ async function build({ minify = false } = {}) {
     platform: 'browser',
     target: 'es2020',
     minify,
-    define: { 'process.env.NODE_ENV': '"production"' },
+    define: { 'process.env.NODE_ENV': '"production"', '__WINETOKEN_CLIENT_VERSION__': JSON.stringify(PKG_VERSION) },
     loader: { '.css': 'text' },
     plugins: [builtinStubPlugin, hostSeedBridgePlugin, failClosedResolveGuardPlugin],
     logLevel: 'info',

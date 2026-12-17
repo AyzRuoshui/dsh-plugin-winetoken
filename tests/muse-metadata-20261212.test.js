@@ -68,8 +68,8 @@ test('MUSE M4 介绍为定位+能力+场景的长体量，且不含渠道来源�
   }
 });
 
-test('MUSE M5 版本 pin 2.5.67 且模型元数据保留厂商与介绍', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.5.67');
+test('MUSE M5 版本 pin 2.5.68 且模型元数据保留厂商与介绍', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.5.68');
   assert.ok(read('src/parser.js').includes("provider: 'Meta'") || read('src/patch-engine.js').includes("desc:"),
     '模型元数据必须保留厂商与介绍');
 });

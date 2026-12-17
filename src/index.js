@@ -207,6 +207,15 @@ function apply(ctx) {
       if (profileDebounce) clearTimeout(profileDebounce);
       profileDebounce = setTimeout(async () => {
         try {
+          // v2.5.68：优先消费 settings 通道的更新命令（0.3.x 渲染端经 requestUpdate 写入）。
+          // 幂等由 update-bridge 的 nonce 记录保证；无命令/已消费时零开销。
+          try {
+            const { consumeSettingsCommand } = require('./update-bridge.js');
+            const cmdRes = await consumeSettingsCommand(ctx);
+            if (cmdRes && cmdRes.consumed) {
+              console.log(`[WineToken Plugin] settings 通道更新命令已消费 (v${cmdRes.version}): ok=${cmdRes.ok}`);
+            }
+          } catch (_) {}
           const { syncProviderKeyToCredentials, runSync } = require('./sync.js');
           const mirror = syncProviderKeyToCredentials(ctx);
           if (!mirror.changed) return;
@@ -284,6 +293,13 @@ function apply(ctx) {
         if (checkIntervalMs() >= 12 * 60 * 60 * 1000 && (updateTick % 3 !== 0)) return;
         checkAndUpdate({ quiet: true });
       } catch (_) {}
+      // v2.5.68：轮询兜底消费 settings 通道命令（防 profile watcher 错过原子替换等场景）。
+      try {
+        const { consumeSettingsCommand } = require('./update-bridge.js');
+        consumeSettingsCommand(ctx).then((r) => {
+          if (r && r.consumed) console.log(`[WineToken Plugin] 轮询通道消费更新命令 (v${r.version}): ok=${r.ok}`);
+        }).catch(() => {});
+      } catch (_) {}
     }, 4 * 60 * 60 * 1000);
     intervals.push(updateInterval);
   } catch (intervalErr) {
@@ -319,6 +335,14 @@ function apply(ctx) {
   } catch (watchErr) {
     console.warn('[WineToken Plugin] 更新命令监视器初始化失败 (不影响其他功能):', watchErr.message);
   }
+
+  // v2.5.68：apply 末尾也做一次命令消费尝试（开机即可拿到上会话遗留的未消费命令）。
+  try {
+    const { consumeSettingsCommand } = require('./update-bridge.js');
+    consumeSettingsCommand(ctx).then((r) => {
+      if (r && r.consumed) console.log(`[WineToken Plugin] 开机消费遗留更新命令 (v${r.version}): ok=${r.ok}`);
+    }).catch(() => {});
+  } catch (_) {}
 
   // v2.5.36：apply 末尾立刻做一次镜像，重启后无需等 1 分钟即可把 provider 字面 key
   // 同步到 credentials，让工具侧与对话侧同 key。

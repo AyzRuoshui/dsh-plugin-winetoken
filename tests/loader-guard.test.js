@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-// v2.5.67 全量打包：loader/产物防护回归测试。
+// v2.5.68 全量打包：loader/产物防护回归测试。
 // 生产路径 = 打包表查表（同步命中 ./update-client.js），
 // 宿主 require 只认 seed；相对 require 一律抛 missed the module table。
 const test = require('node:test');
