@@ -649,8 +649,8 @@
       id: 'gpt-image-2.6-flare',
       name: 'GPT-Image 2.6 Flare',
       tag: '超快极速',
-      price: 0.10,
-      vipPrice: 0.09,
+      price: 0.05,
+      vipPrice: 0.045,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -661,8 +661,8 @@
       id: 'gpt-image-2.6-sunburst',
       name: 'GPT-Image 2.6 Sunburst',
       tag: '细腻逼真',
-      price: 0.15,
-      vipPrice: 0.135,
+      price: 0.10,
+      vipPrice: 0.09,
       enabled: true,
       singleNOnly: true,
       unit: '张',
@@ -880,8 +880,9 @@
       id: raw.id,
       name: displayName,
       tag: raw.badge || raw.tag || '推荐',
-      price: raw.price != null ? Number(raw.price) : 0,
-      vipPrice: raw.vipPrice != null ? Number(raw.vipPrice) : 0,
+      // 服务端未下发价格时保留 null（不再补 0），避免付费模型被误判为限免；展示层对 null 按「价待确认」处理。
+      price: raw.price != null ? Number(raw.price) : null,
+      vipPrice: raw.vipPrice != null ? Number(raw.vipPrice) : null,
       // enabled 由服务端按分组下发；undefined 视为可用（兼容旧 manifest / 静态兜底）
       enabled: raw.enabled !== false,
       singleNOnly: raw.singleNOnly !== undefined ? Boolean(raw.singleNOnly) : (raw.single_n_only !== undefined ? Boolean(raw.single_n_only) : false),
@@ -1037,8 +1038,13 @@
 
     getFreeImageModel() {
       const imgs = this.getImageModels();
-      const free = imgs.find(m => m.price === 0 || (m.tag && m.tag.includes('限免')));
-      return free ? free.id : (imgs[0]?.id || 'sensenova-u1.6-lite');
+      // 服务端 manifest 只下发 badge、不下发 price；前端旧逻辑会把缺失 price 补 0，故须先排除被补成 0 的项，再认显式 0 或 tag 含限免。
+      const hasRealPrice = m => m && m.price != null;
+      const free = imgs.find(m => (hasRealPrice(m) && m.price === 0) || (m && m.tag && String(m.tag).includes('限免')) || (m && m.badge && String(m.badge).includes('限免')));
+      if (free) return free.id;
+      const lite = imgs.find(m => m && m.id === 'sensenova-u1.6-lite');
+      if (lite) return lite.id;
+      return imgs[0]?.id || 'sensenova-u1.6-lite';
     },
 
     subscribe(listener) {

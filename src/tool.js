@@ -62,13 +62,34 @@ function resolveDefaultImageModel() {
       const data = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
       const usable = (Array.isArray(data.imageModels) ? data.imageModels : [])
         .filter(m => m && m.id && m.enabled !== false);
-      const free = usable.find(m => m.price === 0 || (m.tag && String(m.tag).includes('限免')));
-      const picked = free || usable[0];
-      if (picked) return picked.id;
+      const free = usable.find(m =>
+        m.price === 0 ||
+        (m.tag && String(m.tag).includes('限免')) ||
+        (m.badge && String(m.badge).includes('限免'))
+      );
+      if (free) return free.id;
+      const lite = usable.find(m => m.id === 'sensenova-u1.6-lite');
+      if (lite) return lite.id;
+      if (usable[0]) return usable[0].id;
     }
   } catch (_) {}
   return 'sensenova-u1.6-lite';
 }
+
+/**
+ * 工具提示词内置的生图模型清单与价格（给大模型选型用）。
+ * 来源：线上 https://www.winetoken.asia/api/pricing 的 billing_expr 实时计费（2026-12-17 拉取核对），与本地 manifest 的 id/badge/resolutions 一致。
+ * 注意：本地静态表（client.js BASE_IMAGE_MODELS_FALLBACK）价格已过期（flare ¥0.10/sunburst ¥0.15），提示词一律以本表为准；服务端再调价时须同步更新本表。
+ * 背景：服务端 manifest 只下发 badge、不下发 price，默认解析器按 price/tag 判限免恒失效并回退到清单第一项，故必须把清单写进提示词并要求显式传 model，禁止留空。清单覆盖 nano-banana-2.1、nano-banana-3 等六款在架生图模型。
+ */
+const IMAGE_MODEL_CATALOG_TEXT = `【生图模型清单（选型唯一依据，含价格）】
+sensenova-u1.6-lite（SenseNova U1.6 Lite，限免）：¥0.00/张 ★唯一限免模型，用户未指定且未选付费模型时默认用它
+nano-banana-2.1（Nano Banana 2.1，谷歌出图）：¥0.03/张
+nano-banana-3（Nano Banana 3，谷歌出图）：¥0.03/张
+gpt-image-2.6-flare（GPT-Image 2.6 Flare，超快极速）：¥0.05/张
+gpt-image-2.6-sunburst（GPT-Image 2.6 Sunburst，细腻逼真）：¥0.10/张
+grok-imagine-image-2.0（Grok Imagine 2.0 旗舰，创意先锋）：¥0.50/张
+支持画幅（以服务端 manifest 为准）：1024x1024（1:1）、1008x1344（3:4）、1344x1008（4:3）、1024x1792（9:16）、1792x1024（16:9）。价格为基准标价，实际扣费以服务端账单为准；不知用户会员等级时只报基准价，不得谎报免费或会员价。`;
 
 /**
  * 会话级滑动窗口熔断器 (SessionCircuitBreaker)
@@ -564,6 +585,12 @@ function registerWineTokenTools(ctx) {
 
 ### 4. 禁止绕过工具直调 API
 - 生视频必须经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式；**严禁**用 shell/curl 或自行拼 HTTP 请求直调视频 API。工具不可用时按工具 description 中的"调用契约"执行，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。直调时注意端点分工：MiniMax 走 \`/v1/videos\`，\`/v1/videos/generations\` 只接 grok/omni，在错端点收到 not served 是走错门、不是站方未接视频通道。
+### 5. 模型选择与价格告知铁律（必须显式选型，禁止留空）
+- **禁止留空选模型**：调用 \`winetoken_generate_image\` 时 \`model\` 必须显式传入清单中的模型 ID，**严禁用空字符串或省略该参数走自动选用**——默认解析在服务端清单无 price 字段时不可靠，会误选付费模型。
+- **用户未指定时默认限免**：用户没有点名模型时，必须显式传 \`sensenova-u1.6-lite\`（唯一 ¥0.00 限免模型）；用户点名了别的模型才用点名的，并按下方清单价格告知费用。
+- **选型前先报备**：正式调用前必须在回复中告诉用户本次使用的模型 ID、名称与单张价格，用户确认后再传 \`confirmed: true\` 发起调用；严禁在用户不知情的情况下选付费模型扣费。
+- **价格只认清单**：下列价格来自站内定价接口实时计费，仅供选型告知；不得自编价格、不得把付费模型说成免费、不得把已过期标价当现价。
+${IMAGE_MODEL_CATALOG_TEXT}
 `;
 
   function ensurePolicy() {
@@ -593,7 +620,7 @@ function registerWineTokenTools(ctx) {
       name: 'winetoken_generate_image',
       label: 'WineToken 创作工坊·AI绘图',
       category: 'creative',
-      description: '【WineToken 创作工坊·AI绘图工具（高耗付费操作）】仅在获得用户明确授权确认后方可调用，单次严格限出 1 张，绝对禁止并发多调。用户指定了模型时必须严格使用那一个，不得自行替换；用户未指定时才可留空自动选用工坊可用列表中的首个模型。调用失败必须原样报告并停下等待用户指示，严禁擅自改用其他模型重新生成——换模型等于换作品，必须由用户本人决定。生成结果将内联渲染并存入工坊画廊。',
+      description: `【WineToken 创作工坊·AI绘图工具（高耗付费操作）】仅在获得用户明确授权确认后方可调用，单次严格限出 1 张，绝对禁止并发多调。用户指定了模型时必须严格使用那一个，不得自行替换；用户未指定时必须显式传限免模型 sensenova-u1.6-lite，严禁用空字符串或省略 model 走自动选用（默认解析不可靠会误选付费模型）。调用前必须告知用户本次模型 ID、名称与单张价格并获确认；价格只认下方站内清单，不得自编或谎报免费。${IMAGE_MODEL_CATALOG_TEXT} 调用失败必须原样报告并停下等待用户指示，严禁擅自改用其他模型重新生成——换模型等于换作品，必须由用户本人决定。生成结果将内联渲染并存入工坊画廊。`,
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -604,7 +631,7 @@ function registerWineTokenTools(ctx) {
           },
           model: {
             type: 'string',
-            description: '生图基底模型：留空则自动使用工坊当前可用列表中的首个限免/默认模型；也可显式指定服务端 manifest 中已上架的模型 ID（如 gpt-image-2.6-flare、gpt-image-2.6-sunburst、sensenova-u1.6-lite、grok-imagine-image-2.0、nano-banana-2.1、nano-banana-3）。用户已指定模型时只能用该模型，不得自行替换；仅在用户未指定时才可留空自动选用',
+            description: '生图基底模型（必填显式传参，禁止留空）：必须从下方清单选一个 ID 显式传入。用户已指定模型时只能用该模型，不得自行替换；用户未指定时显式传限免的 sensenova-u1.6-lite。严禁用空字符串或省略该参数走默认解析——服务端清单无 price 字段，默认解析判限免恒失效会误选付费的 gpt-image-2.6-flare。清单：sensenova-u1.6-lite（¥0.00/张，唯一限免）、nano-banana-2.1（¥0.03/张）、nano-banana-3（¥0.03/张）、gpt-image-2.6-flare（¥0.05/张）、gpt-image-2.6-sunburst（¥0.10/张）、grok-imagine-image-2.0（¥0.50/张）。选型前必须告知用户模型与价格并获确认。',
             default: ''
           },
           size: {
@@ -687,13 +714,14 @@ function registerWineTokenTools(ctx) {
         // 物理级防暴走：强制单次调用只出 1 张，坚决杜绝模型批量并发消耗用户资产
         const count = 1;
         const imageUrl = args.image_url || null;
+        const quality = args.quality || '';
 
         try {
           console.log(`[WineToken Tool] 大模型触发 AI 绘画: model=${model}, count=${count}, size=${size}`);
 
           // 并发单张出图，彻底杜绝上游 invalid n 报错
           const tasks = Array.from({ length: count }, () =>
-            requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_url: imageUrl })
+            requestSingleImage(baseUrl, apiKey, { model, prompt, size, image_url: imageUrl, quality })
           );
           const urls = await Promise.all(tasks);
           const validUrls = urls.filter(u => !!u);

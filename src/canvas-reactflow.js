@@ -242,8 +242,8 @@ const MAX_IMAGE_REF_IMAGES = 5;
 
 const DEFAULT_IMAGE_MODELS_FALLBACK = [
   { id: 'sensenova-u1.6-lite', name: 'SenseNova U1.6 Lite', tag: '限免', price: 0, vipPrice: 0, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.10, vipPrice: 0.09, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
-  { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.15, vipPrice: 0.135, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'gpt-image-2.6-flare', name: 'GPT-Image 2.6 Flare', tag: '超快极速', price: 0.05, vipPrice: 0.045, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
+  { id: 'gpt-image-2.6-sunburst', name: 'GPT-Image 2.6 Sunburst', tag: '细腻逼真', price: 0.10, vipPrice: 0.09, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0 旗舰', tag: '创意先锋', price: 0.50, vipPrice: 0.45, singleNOnly: true, qualities: ['1K'] },
   { id: 'nano-banana-2.1', name: 'Nano Banana 2.1', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] },
   { id: 'nano-banana-3', name: 'Nano Banana 3', tag: '谷歌出图', price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ['1K', '2K', '4K'] }
@@ -275,8 +275,10 @@ function pickDefaultImageModel(models, manifestMgr) {
       }
     } catch (_) {}
   }
-  const free = list.find((m) => m && (m.price === 0 || (typeof m.tag === 'string' && m.tag.includes('限免'))));
+  const free = list.find((m) => m && (m.price === 0 || (typeof m.tag === 'string' && m.tag.includes('限免')) || (typeof m.badge === 'string' && m.badge.includes('限免'))));
   if (free && free.id) return free.id;
+  const lite = list.find((m) => m && m.id === 'sensenova-u1.6-lite');
+  if (lite) return lite.id;
   if (list[0] && list[0].id) return list[0].id;
   return 'sensenova-u1.6-lite';
 }

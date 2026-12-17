@@ -7981,8 +7981,8 @@
       var MAX_IMAGE_REF_IMAGES = 5;
       var DEFAULT_IMAGE_MODELS_FALLBACK = [
         { id: "sensenova-u1.6-lite", name: "SenseNova U1.6 Lite", tag: "\u9650\u514D", price: 0, vipPrice: 0, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.1, vipPrice: 0.09, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
-        { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.15, vipPrice: 0.135, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "gpt-image-2.6-flare", name: "GPT-Image 2.6 Flare", tag: "\u8D85\u5FEB\u6781\u901F", price: 0.05, vipPrice: 0.045, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
+        { id: "gpt-image-2.6-sunburst", name: "GPT-Image 2.6 Sunburst", tag: "\u7EC6\u817B\u903C\u771F", price: 0.1, vipPrice: 0.09, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "grok-imagine-image-2.0", name: "Grok Imagine 2.0 \u65D7\u8230", tag: "\u521B\u610F\u5148\u950B", price: 0.5, vipPrice: 0.45, singleNOnly: true, qualities: ["1K"] },
         { id: "nano-banana-2.1", name: "Nano Banana 2.1", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] },
         { id: "nano-banana-3", name: "Nano Banana 3", tag: "\u8C37\u6B4C\u51FA\u56FE", price: 0.03, vipPrice: 0.027, singleNOnly: true, qualities: ["1K", "2K", "4K"] }
@@ -8010,8 +8010,10 @@
           } catch (_) {
           }
         }
-        const free = list.find((m) => m && (m.price === 0 || typeof m.tag === "string" && m.tag.includes("\u9650\u514D")));
+        const free = list.find((m) => m && (m.price === 0 || typeof m.tag === "string" && m.tag.includes("\u9650\u514D") || typeof m.badge === "string" && m.badge.includes("\u9650\u514D")));
         if (free && free.id) return free.id;
+        const lite = list.find((m) => m && m.id === "sensenova-u1.6-lite");
+        if (lite) return lite.id;
         if (list[0] && list[0].id) return list[0].id;
         return "sensenova-u1.6-lite";
       }
@@ -11242,8 +11244,8 @@
             id: "gpt-image-2.6-flare",
             name: "GPT-Image 2.6 Flare",
             tag: "\u8D85\u5FEB\u6781\u901F",
-            price: 0.1,
-            vipPrice: 0.09,
+            price: 0.05,
+            vipPrice: 0.045,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11254,8 +11256,8 @@
             id: "gpt-image-2.6-sunburst",
             name: "GPT-Image 2.6 Sunburst",
             tag: "\u7EC6\u817B\u903C\u771F",
-            price: 0.15,
-            vipPrice: 0.135,
+            price: 0.1,
+            vipPrice: 0.09,
             enabled: true,
             singleNOnly: true,
             unit: "\u5F20",
@@ -11467,8 +11469,9 @@
             id: raw.id,
             name: displayName,
             tag: raw.badge || raw.tag || "\u63A8\u8350",
-            price: raw.price != null ? Number(raw.price) : 0,
-            vipPrice: raw.vipPrice != null ? Number(raw.vipPrice) : 0,
+            // 服务端未下发价格时保留 null（不再补 0），避免付费模型被误判为限免；展示层对 null 按「价待确认」处理。
+            price: raw.price != null ? Number(raw.price) : null,
+            vipPrice: raw.vipPrice != null ? Number(raw.vipPrice) : null,
             // enabled 由服务端按分组下发；undefined 视为可用（兼容旧 manifest / 静态兜底）
             enabled: raw.enabled !== false,
             singleNOnly: raw.singleNOnly !== void 0 ? Boolean(raw.singleNOnly) : raw.single_n_only !== void 0 ? Boolean(raw.single_n_only) : false,
@@ -11610,8 +11613,12 @@
           },
           getFreeImageModel() {
             const imgs = this.getImageModels();
-            const free = imgs.find((m) => m.price === 0 || m.tag && m.tag.includes("\u9650\u514D"));
-            return free ? free.id : imgs[0]?.id || "sensenova-u1.6-lite";
+            const hasRealPrice = (m) => m && m.price != null;
+            const free = imgs.find((m) => hasRealPrice(m) && m.price === 0 || m && m.tag && String(m.tag).includes("\u9650\u514D") || m && m.badge && String(m.badge).includes("\u9650\u514D"));
+            if (free) return free.id;
+            const lite = imgs.find((m) => m && m.id === "sensenova-u1.6-lite");
+            if (lite) return lite.id;
+            return imgs[0]?.id || "sensenova-u1.6-lite";
           },
           subscribe(listener) {
             this._listeners.add(listener);

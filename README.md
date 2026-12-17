@@ -1,7 +1,7 @@
 # DeepSeek Harness (DSH) - WineToken 原生聚合插件
 
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-v0.2.2--rc.2-blue)](https://github.com/deepseek-ai/deepseek-harness)
-[![Version](https://img.shields.io/badge/version-2.5.64-green.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-2.5.65-green.svg)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Release](https://img.shields.io/github/v/release/AyzRuoshui/dsh-plugin-winetoken)](https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases)
 
@@ -51,11 +51,11 @@
 4. 粘贴安装地址：
    - **国内免魔法高速镜像**：
      ```text
-     https://ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.64.tar.gz
+     https://ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.65.tar.gz
      ```
    - **GitHub 官方直链**：
      ```text
-     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.64.tar.gz
+     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.65.tar.gz
      ```
 5. 点击确认完成安全增量安装；首次在底部点击状态胶囊配置 API Key 即可！
 
@@ -103,7 +103,7 @@ dsh-plugin-winetoken/
 │   └── publish_to_github.cjs   # 基于 GitHub REST API 的免 Git CLI 发布引擎 (带脱敏审计)
 ├── cordis.patch.yml            # 官方 Bundle 补丁定义
 ├── icon.svg                    # 官方规范矢量图标
-└── package.json                # 插件元数据与依赖定义 (v2.5.64)
+└── package.json                # 插件元数据与依赖定义 (v2.5.65)
 ```
 
 ---
@@ -115,6 +115,7 @@ dsh-plugin-winetoken/
 - **画布数据与网页版不互通**：站内画布的工程、节点、历史保存在画布服务端，与直接访问网页版 `canvas.winetoken.asia` 的账户数据互不相通，请在站内画布内统一管理。
 - **可信一键更新（从下一版起生效）**：插件开机与每 4 小时只读检查新版本，状态写入 `~/.dsh/storages/`；有更新时底部胶囊显示「新」徽标并弹出更新卡片，可选[立即更新][稍后][忽略本版本]。仅点击后立即下载 Release 包与 `checksums.txt`，SHA-256 校验通过且备份后才逐文件安装，失败回滚，完成后需重载窗口生效。**v2.5.55 本身仍需按上方地址手动安装一次**。
 - **音频模型不在插件内展示**：站内与 API 照常提供语音合成/转写服务，插件目录、价格显示与创作工坊不再出现音频模型。
+- **v2.5.65 生图默认模型修复与价格对齐**：用户未指定生图模型时不再误选付费模型——模型清单与站内实时价格已内置 AI 工具提示词（禁止留空自动选用、未指定显式用限免 sensenova-u1.6-lite、选型前报备价格），工坊/画布/AI 工具三处默认选择器改认限免标记并显式优先限免模型；静态价格表对齐线上价（flare ¥0.05/张、sunburst ¥0.10/张），无价格时显示「价待确认」；对话生图 quality 参数已透传生效。
 - **v2.5.64 下架失效模型 muse-ember-1.1**：上游免费腿 2026-12-16 15:59 截止，东京测活连续 502（渠道 #48 上游错误）；服务端 abilities/models 与 manifest 清单已移除，插件离线基线三处同步移除，双树测试全绿，其他模型与路由顺序不变。
 - **v2.5.62 NB3 带参考图生图修复**：站内无限画布与原生工坊同步放开 `nano-banana-3` 带参考图生成——此前画布把 nano 模型走错上行协议（multipart edits）导致带图必失败、原生侧仅认 nano-banana-2.1；现三端统一走 generations JSON + `images:[{url}]` 口径，画质映射与 2.1 一致。`nano-banana-2.1` 继续在售，存量会话不受影响。
 - **v2.5.60 视频取片修复**：视频轮询窗口 900 秒（≥10 分钟）覆盖长渲染；等待超时不再当失败——生成工具返回带任务号与 `pending=true`，新增只读续查工具 `winetoken_get_video_task` 按任务号取成片（不扣费、可反复查）；创作工坊历史双源合并落盘记录并自动回填成片链接，超时不删、可找回；状态识别覆盖 FAILURE/嵌套 SUCCESS/result_url 等形态，失败终态速报不再空转。
