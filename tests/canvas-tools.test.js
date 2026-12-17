@@ -1,8 +1,8 @@
 // -*- coding: utf-8 -*-
 /**
- * DSH 原生画布工具注册契约测试
- * 用 mock toolsService 真实调用 registerWineTokenTools，验证 6 个工具的注册形态、
- * 权限分级、参数约束与 execute 边界 (尤其 generate 绝不宿主直发付费请求)。
+ * DSH 原生工具注册契约测试
+ * 用 mock toolsService 真实调用 registerWineTokenTools，验证 5 个 retained 原生工具的注册形态、
+ * 权限分级、参数约束与 systemPrompt 防绕过铁律，并确认已移除所有 winetoken_canvas_* 工具。
  * 不访问网络、不修改源码目录、不启动真实宿主。
  */
 const test = require('node:test');
@@ -28,35 +28,34 @@ function register() {
   return svc;
 }
 
-test('CanvasTools - 注册 6 个原生工具且名称不重复', () => {
+test('NativeTools - 注册 5 个原生工具且无画布工具', () => {
   const { tools } = register();
   const names = tools.map(t => t.name);
-  assert.equal(tools.length, 6);
-  assert.equal(new Set(names).size, 6);
+  assert.equal(tools.length, 5);
+  assert.equal(new Set(names).size, 5);
   for (const n of [
     'winetoken_generate_image', 'winetoken_generate_video', 'winetoken_get_video_task',
-    'winetoken_canvas_get_storyboard', 'winetoken_canvas_add_panel',
-    'winetoken_canvas_generate'
+    'winetoken_list_dir', 'winetoken_read_file'
   ]) {
     assert.ok(names.includes(n), `缺少工具 ${n}`);
   }
+  assert.ok(!names.some(n => n.startsWith('winetoken_canvas_')), '不应再注册 winetoken_canvas_* 工具');
 });
 
-test('CanvasTools - 权限分级: 只读 safe / 写入与付费 sensitive', () => {
+test('NativeTools - 权限分级: 只读 safe / 付费 sensitive', () => {
   const { tools } = register();
   const byName = Object.fromEntries(tools.map(t => [t.name, t]));
-  assert.equal(byName['winetoken_canvas_get_storyboard'].permission, 'safe');
-  assert.equal(byName['winetoken_canvas_add_panel'].permission, 'sensitive');
-  assert.equal(byName['winetoken_canvas_generate'].permission, 'sensitive');
   assert.equal(byName['winetoken_generate_image'].permission, 'sensitive');
   assert.equal(byName['winetoken_generate_video'].permission, 'sensitive');
   assert.equal(byName['winetoken_get_video_task'].permission, 'safe');
+  assert.equal(byName['winetoken_list_dir'].permission, 'safe');
+  assert.equal(byName['winetoken_read_file'].permission, 'safe');
   assert.equal(byName['winetoken_get_video_task'].isConcurrencySafe(), true);
-  assert.equal(byName['winetoken_canvas_get_storyboard'].isConcurrencySafe(), true);
-  assert.equal(byName['winetoken_canvas_generate'].isConcurrencySafe(), false);
+  assert.equal(byName['winetoken_list_dir'].isConcurrencySafe(), true);
+  assert.equal(byName['winetoken_read_file'].isConcurrencySafe(), true);
 });
 
-test('CanvasTools - 参数 schema 合法且必填项正确', () => {
+test('NativeTools - 参数 schema 合法且必填项正确', () => {
   const { tools } = register();
   const byName = Object.fromEntries(tools.map(t => [t.name, t]));
   for (const t of tools) {
@@ -65,19 +64,22 @@ test('CanvasTools - 参数 schema 合法且必填项正确', () => {
     assert.ok(Array.isArray(t.parameters.required));
     assert.equal(typeof t.execute, 'function');
   }
-  assert.deepEqual(byName['winetoken_canvas_add_panel'].parameters.required, ['prompt']);
-  assert.deepEqual(byName['winetoken_canvas_generate'].parameters.required, ['panelId']);
-  assert.deepEqual(byName['winetoken_canvas_generate'].parameters.properties.kind.enum, ['image', 'video']);
-  assert.deepEqual(byName['winetoken_canvas_add_panel'].parameters.properties.shot.enum, ['CU', 'MS', 'WS', 'FS']);
+  assert.deepEqual(byName['winetoken_generate_image'].parameters.required, ['prompt']);
+  assert.deepEqual(byName['winetoken_generate_video'].parameters.required, ['prompt']);
+  assert.deepEqual(byName['winetoken_get_video_task'].parameters.required, []);
+  assert.deepEqual(byName['winetoken_read_file'].parameters.required, ['file_path']);
 });
 
-test('CanvasTools - systemPrompt 注入含画布工具与付费保护铁律', () => {
+test('NativeTools - systemPrompt 注入含生图/生视频/本地读取与付费保护铁律', () => {
   const { sections } = register();
   assert.equal(sections.length, 1);
   const text = typeof sections[0].text === 'function' ? sections[0].text() : sections[0].text;
-  assert.match(text, /winetoken_canvas_get_storyboard/);
-  assert.match(text, /winetoken_canvas_add_panel/);
-  assert.match(text, /winetoken_canvas_generate/);
+  assert.match(text, /winetoken_generate_image/);
+  assert.match(text, /winetoken_generate_video/);
+  assert.match(text, /winetoken_get_video_task/);
+  assert.match(text, /winetoken_list_dir/);
+  assert.match(text, /winetoken_read_file/);
+  assert.ok(!/winetoken_canvas_/.test(text), 'systemPrompt 不应再提及 winetoken_canvas_*');
   assert.match(text, /单轮仅 1 次|单轮严格限调 1 次/);
 });
 
@@ -93,50 +95,7 @@ test('CanvasTools - 生视频工具 description 与 systemPrompt 含防绕过直
   assert.match(text, /严禁.*shell\/curl|shell\/curl/);
 });
 
-test('CanvasTools - get_storyboard 在无工程时结构化失败，绝不抛裸错', async () => {
-  const { tools } = register();
-  const tool = tools.find(t => t.name === 'winetoken_canvas_get_storyboard');
-  // 指向一个确定不存在的目录，避免触碰真实用户数据
-  const result = await tool.execute({});
-  assert.equal(typeof result.success, 'boolean');
-  if (!result.success) assert.equal(typeof result.error, 'string');
-});
-
-test('CanvasTools - generate 的 execute 全程不发起 fetch (杜绝宿主双花)', async () => {
-  const { tools } = register();
-  const tool = tools.find(t => t.name === 'winetoken_canvas_generate');
-  const originalFetch = global.fetch;
-  let calls = 0;
-  global.fetch = () => { calls++; return Promise.reject(new Error('宿主工具不应发包')); };
-  try {
-    // 无工程时会失败，但失败路径同样不得发包
-    const result = await tool.execute({ panelId: 'p1', kind: 'image' });
-    assert.ok(typeof result === 'object');
-    assert.ok('success' in result);
-  } finally {
-    global.fetch = originalFetch;
-  }
-  assert.equal(calls, 0);
-});
-
-test('CanvasTools - add_panel 的 execute 不发起付费请求且失败真实透传', async () => {
-  const { tools } = register();
-  const tool = tools.find(t => t.name === 'winetoken_canvas_add_panel');
-  const originalFetch = global.fetch;
-  let calls = 0;
-  global.fetch = () => { calls++; return Promise.reject(new Error('不应发包')); };
-  let result;
-  try {
-    result = await tool.execute({ prompt: '雨夜长街' });
-  } finally {
-    global.fetch = originalFetch;
-  }
-  assert.equal(calls, 0);
-  assert.ok(typeof result === 'object');
-  if (!result.success) assert.equal(typeof result.error, 'string');
-});
-
-test('CanvasTools - 延迟注入模式 (ctx.inject) 同样完成注册', () => {
+test('NativeTools - 延迟注入模式 (ctx.inject) 同样完成 5 工具注册', () => {
   const tools = [];
   let injected = null;
   const ctx = {
@@ -147,17 +106,25 @@ test('CanvasTools - 延迟注入模式 (ctx.inject) 同样完成注册', () => {
   };
   assert.doesNotThrow(() => registerWineTokenTools(ctx));
   assert.deepEqual(injected, ['tools']);
-  assert.equal(tools.length, 6);
+  assert.equal(tools.length, 5);
 });
 
-test('CanvasTools - 画布工具 render 回调对成功/失败均返回可渲染文本', () => {
+test('NativeTools - 保留工具 render 回调对成功/失败均返回可渲染文本', () => {
   const { tools } = register();
-  for (const t of tools.filter(x => x.name.startsWith('winetoken_canvas_'))) {
-    const ok = t.output.render({}, { success: true, markdown: 'OK-MARKDOWN' });
-    assert.equal(ok[0].type, 'text');
-    assert.match(ok[0].text, /OK-MARKDOWN/);
+  const listTool = tools.find(x => x.name === 'winetoken_list_dir');
+  const readTool = tools.find(x => x.name === 'winetoken_read_file');
+
+  const okList = listTool.output.render({}, { success: true, dir: '/tmp/dir', items: [] });
+  assert.equal(okList[0].type, 'text');
+  assert.match(okList[0].text, /\/tmp\/dir/);
+
+  const okRead = readTool.output.render({}, { success: true, name: 'a.txt', text: 'OK-BODY' });
+  assert.equal(okRead[0].type, 'text');
+  assert.match(okRead[0].text, /a\.txt[\s\S]*OK-BODY/);
+
+  for (const t of [listTool, readTool]) {
     const bad = t.output.render({}, { success: false, error: 'ERR-TEXT' });
     assert.equal(bad[0].type, 'text');
-    assert.ok(bad[0].text.length > 0);
+    assert.match(bad[0].text, /ERR-TEXT/);
   }
 });

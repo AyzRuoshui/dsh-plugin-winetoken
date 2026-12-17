@@ -133,7 +133,8 @@ test('D03-07 H3 双保险：0.3.x 未确认付费调用被服务端拦下，lega
     assert.equal(enforcePaidToolGuard({ toolName: name, args: {}, detected: { mode: 'legacy' } }).ok, true);
   }
   // 只读/不扣费工具不受闸门影响
-  assert.equal(enforcePaidToolGuard({ toolName: 'winetoken_canvas_get_storyboard', args: {}, detected: { mode: 'v03' } }).ok, true);
+  assert.equal(enforcePaidToolGuard({ toolName: 'winetoken_list_dir', args: {}, detected: { mode: 'v03' } }).ok, true);
+  assert.equal(enforcePaidToolGuard({ toolName: 'winetoken_get_video_task', args: {}, detected: { mode: 'v03' } }).ok, true);
 });
 
 test('D03-08 生图 count 物理限制在所有版本生效', () => {
@@ -192,10 +193,11 @@ test('D03-12 client.js 保留 ModuleLoader load({id,factory}) 签名并具备异
   assert.match(src, /__wtLoadResult\.catch/, '0.3.x load() 若返回 Promise 必须 catch');
 });
 
-test('D03-13 client.js 三个插槽逐槽隔离 + Key 本地兜底静态契约', () => {
+test('D03-13 client.js 底栏插槽隔离 + Key 本地兜底静态契约', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'client.js'), 'utf8');
-  for (const slot of ['conversation.composer.dock', 'sidebar.panellist', 'main']) {
-    assert.ok(src.includes(`'${slot}'`), `插槽 ${slot} 必须保留`);
+  assert.ok(src.includes("'conversation.composer.dock'"), '插槽 conversation.composer.dock 必须保留');
+  for (const removed of ['sidebar.panellist', 'winetoken-studio', 'winetoken-canvas']) {
+    assert.ok(!src.includes(`'${removed}'`), `已移除的 ${removed} 不应再出现在 client.js`);
   }
   assert.match(src, /safeSlotInject/, '逐槽 try/catch 隔离');
   assert.match(src, /KEY_FALLBACK_STORE/, 'Key 本地兜底');

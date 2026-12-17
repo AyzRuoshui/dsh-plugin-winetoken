@@ -15,7 +15,6 @@ const ROOT = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const CLIENT = read('src/client.js');
 const TOOL = read('src/tool.js');
-const RF = read('src/canvas-reactflow.js');
 const PARSER = read('src/parser.js');
 
 function fallbackDesc(source, id) {
@@ -35,11 +34,10 @@ function assertIntroRule(text, id, strictSource = true) {
   assert.ok(text.includes('适合') || text.includes('场景'), `${id} 介绍必须写适用场景`);
 }
 
-test('S1 视频离线基线三处同步含双模型，介绍写足且不写渠道/价格', () => {
+test('S1 视频离线基线同步含双模型，介绍写足且不写渠道/价格', () => {
   for (const id of ['seedance-2.5', 'happywan']) {
     const desc = fallbackDesc(CLIENT, id);
     assertIntroRule(desc, id);
-    assert.ok(RF.includes("id: '" + id + "'"), '画布回退基线必须含 ' + id);
     assert.ok(TOOL.includes("'" + id + "'"), '工具模型枚举必须含 ' + id);
     assert.equal(isNonChatModel(id), true, id + ' 必须从宿主对话模型过滤');
   }
@@ -73,8 +71,7 @@ test('S4 双树关键文件逐字节一致', () => {
   const sibling = path.join(ROOT, '..',
     path.basename(ROOT) === 'dsh-winetoken' ? 'dsh-winetoken-public' : 'dsh-winetoken');
   if (!fs.existsSync(sibling)) return;
-  for (const rel of ['src/client.js', 'src/canvas-reactflow.js',
-                     'src/tool.js', 'src/parser.js', 'tests/seedance-happywan-20261212.test.js']) {
+  for (const rel of ['src/client.js', 'src/tool.js', 'src/parser.js', 'tests/seedance-happywan-20261212.test.js']) {
     const a = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, rel))).digest('hex');
     const bPath = path.join(sibling, rel);
     if (!fs.existsSync(bPath)) continue;

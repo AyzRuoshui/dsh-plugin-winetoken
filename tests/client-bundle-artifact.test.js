@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.20 产物级验收测试（对 dist/client.js）。
+ * v2.5.67 产物级验收测试（对 dist/client.js）。
  *
  * 纪律：dist/client.js 由构建期（npm run build:client）生成。
  * 产物不存在时每个用例必须"明确 skip 并报出原因"，绝不假绿。
@@ -8,13 +8,12 @@
  * 测试矩阵（严格模拟真实浏览器 ESM 二阶段宿主语义）：
  *   1. 阶段隔离冷启动：ESM 顶层导入无 require/module/exports/window.require 不抛错，
  *      阶段 2 factory(seed) 仅消费 SEED_WORDS；
- *   2. Studio 载荷可构建 + createStudioHistoryItem 唯一 id（无 sandbox.require/module/exports）；
- *   3. 产物内部 StudioPage / ReactFlowWorkspace SSR 端到端产出 react-flow 树
- *      （同时覆盖 CJS 与 ESM Namespace 两种宿主 seed 形态）；
- *   4. CanvasVideoUtils 可用且 getCanvasVideoUnavailableError() 返回 ''；
- *   5. 全量词法静态审计：0 相对 require、0 裸 require、无全局 window.require 泄漏、
+ *   2. 产物兄弟表与凭据桥可用（./update-client.js、WineTokenCredentialBridge）；
+ *   3. 产物内部 WineTokenPill SSR 端到端产出余额栏
+ *      （同时覆盖 CJS 与 ESM Namespace 两种宿主 seed 形态，确认无已移除的 Studio/Canvas 槽位）；
+ *   4. 全量词法静态审计：0 相对 require、0 裸 require、无全局 window.require 泄漏、
  *      seed 桥接目标全 ∈ SEED_WORDS；
- *   6. 负向防护：无 Buffer 沙箱导入/启动/StudioPage 首屏渲染不崩溃，并标定 memfs-shim 读写行为。
+ *   5. 负向防护：无 Buffer 沙箱导入/启动/WineTokenPill 首屏渲染不崩溃。
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -29,7 +28,6 @@ const {
 const { auditBundleCode } = require('../scripts/build-client.cjs');
 
 const DIST_CLIENT = path.resolve(__dirname, '..', 'dist', 'client.js');
-const MEMFS_SHIM = path.resolve(__dirname, '..', 'src', 'vendor', 'memfs-shim.cjs');
 const realRequire = require;
 
 function skipReason() {
@@ -104,13 +102,13 @@ function materializeAndCollectSlots(code, seed, sandboxOptions = {}) {
   };
 
   result.plugin.apply(mockCtx);
-  const studioEntry = slotRegistrations.find(
-    (entry) => entry && entry.meta && entry.meta.name === 'main' && entry.meta.key === 'winetoken-studio'
+  const pillEntry = slotRegistrations.find(
+    (entry) => entry && entry.meta && entry.meta.name === 'conversation.composer.dock' && entry.meta.id === 'winetoken-balance'
   );
   return {
     result,
     slotRegistrations,
-    StudioPage: studioEntry ? studioEntry.Component : null
+    WineTokenPill: pillEntry ? pillEntry.Component : null
   };
 }
 
@@ -137,12 +135,10 @@ test('Artifact - 阶段隔离冷启动：ESM 顶层导入无 require 不抛错�
 
     assert.ok(result && result.plugin && typeof result.plugin.apply === 'function');
     assert.deepEqual(seed.missing, [], '阶段 2 不应产生任何相对模块缺失');
-    assert.ok(seed.requested.length >= 3, '阶段 2 应消费宿主 seed');
+    assert.ok(seed.requested.length >= 1, '阶段 2 应消费宿主 seed');
     const nonSeeds = seed.requested.filter((id) => !SEED_WORDS.includes(id));
     assert.deepEqual(nonSeeds, [], `阶段 2 factory 初始化仅应请求 SEED_WORDS，实际多出: ${nonSeeds.join(', ')}`);
     assert.ok(seed.requested.includes('react'), '应请求 seed: react');
-    assert.ok(seed.requested.includes('react/jsx-runtime'), '应请求 seed: react/jsx-runtime');
-    assert.ok(seed.requested.includes('react-dom'), '应请求 seed: react-dom');
     assert.equal(result.consoleErrors.length, 0, '冷启动不应产生 console.error');
   });
 });
@@ -179,8 +175,8 @@ test('Artifact - loader 初始缺失仍补注册：setter 陷阱 + 幂等 + 无 
   });
 });
 
-// 用例 2：Studio 载荷可构建 + createStudioHistoryItem 唯一 id（严格无 require/module/exports 沙箱）
-test('Artifact - Studio 载荷（buildImageRequest / sendImageRequest / buildVideoPayload）可构建且历史项唯一 id', (t) => {
+// 用例 2：产物内联兄弟表与模块注册表健全（严格无 require/module/exports 沙箱，不含已移除的画布模块）
+test('Artifact - 产物仅打包 retained 兄弟模块 ./update-client.js，且无 Canvas 残留', (t) => {
   withArtifact(t, (code) => {
     const React = makeTestReact();
     const seed = makeSeedRequire({ react: React });
@@ -193,21 +189,16 @@ test('Artifact - Studio 载荷（buildImageRequest / sendImageRequest / buildVid
     assert.equal(result.sandbox.__WINETOKEN_HOST_REQUIRE__, seed, 'factory 应写入 __WINETOKEN_HOST_REQUIRE__');
 
     const bundled = result.sandbox.__WINETOKEN_BUNDLED_SIBLINGS__;
-    assert.ok(bundled && bundled['./canvas-video.js'], '产物打包兄弟表应包含 ./canvas-video.js');
-    const payload = bundled['./canvas-video.js'].buildVideoPayload({ model: 'MiniMax-H3', prompt: 'p' });
-    assert.ok(payload && typeof payload === 'object', '产物内 buildVideoPayload 应产出合法 payload');
-
-    const { buildImageRequest, createStudioHistoryItem } = realRequire('../src/client.js');
-    const req = buildImageRequest({ apiKey: 'k', model: 'sensenova-u1.5-lite', prompt: 'p', size: '1024x1024' });
-    assert.ok(req && req.url && req.method === 'POST' && req.body, 'buildImageRequest 应产出合法请求');
-    const item1 = createStudioHistoryItem({ url: 'u', prompt: 'p', model: 'm', size: 's' });
-    const item2 = createStudioHistoryItem({ url: 'u', prompt: 'p', model: 'm', size: 's' });
-    assert.notEqual(item1.id, item2.id, '历史项 id 应唯一');
+    assert.ok(bundled && bundled['./update-client.js'], '产物打包兄弟表应包含 ./update-client.js');
+    assert.equal(typeof bundled['./update-client.js'].compare, 'function', 'update-client 应暴露 compare');
+    assert.equal(typeof bundled['./update-client.js'].shouldPrompt, 'function', 'update-client 应暴露 shouldPrompt');
+    assert.equal(bundled['./canvas-video.js'], undefined, '产物内不应再包含已移除的 ./canvas-video.js');
+    assert.equal(bundled['./canvas-reactflow.js'], undefined, '产物内不应再包含已移除的 ./canvas-reactflow.js');
   });
 });
 
-// 用例 3：真实产物内部 StudioPage / ReactFlowWorkspace SSR 端到端验证（覆盖 CJS 与 ESM Namespace 两种宿主返回形态）
-test('Artifact - 产物内部 StudioPage / ReactFlowWorkspace SSR 产出 react-flow 树（CJS 与 ESM Namespace 双形态）', (t) => {
+// 用例 3：真实产物内部 WineTokenPill SSR 端到端验证（覆盖 CJS 与 ESM Namespace 两种宿主返回形态）
+test('Artifact - 产物内部 WineTokenPill SSR 正常渲染且无 Studio/Canvas 槽位（CJS 与 ESM Namespace 双形态）', (t) => {
   withArtifact(t, (code) => {
     const React = makeTestReact();
     const ReactDOMServer = realRequire('react-dom/server');
@@ -220,55 +211,27 @@ test('Artifact - 产物内部 StudioPage / ReactFlowWorkspace SSR 产出 react-f
       {
         label: 'ESM Namespace seed 对象',
         seed: makeSeedRequire({
-          react: toEsmNamespace(React),
-          'react/jsx-runtime': toEsmNamespace(realRequire('react/jsx-runtime')),
-          'react-dom': toEsmNamespace(realRequire('react-dom'))
+          react: toEsmNamespace(React)
         })
       }
     ];
 
     for (const tc of cases) {
-      const { result, StudioPage } = materializeAndCollectSlots(code, tc.seed);
-      assert.equal(typeof StudioPage, 'function', `${tc.label}: 产物应向 main 槽位注册 StudioPage`);
+      const { result, slotRegistrations, WineTokenPill } = materializeAndCollectSlots(code, tc.seed);
+      assert.equal(typeof WineTokenPill, 'function', `${tc.label}: 产物应向 conversation.composer.dock 注册 WineTokenPill`);
+      assert.equal(slotRegistrations.length, 1, `${tc.label}: 仅应保留 1 个底栏余额胶囊槽位`);
       assert.equal(result.consoleErrors.length, 0, `${tc.label}: materialize 期间不应有 console.error`);
 
-      const html = ReactDOMServer.renderToString(React.createElement(StudioPage));
-      assert.ok(html.includes('react-flow'), `${tc.label}: 产物内部 StudioPage SSR 应产出 react-flow 树`);
-      assert.ok(
-        !html.includes('winetoken-canvas-char-deck') &&
-        !html.includes('winetoken-canvas-items-area') &&
-        !html.includes('React Flow 渲染引擎加载中...'),
-        `${tc.label}: 不应退回旧版 LegacyCanvasWorkspace 或降级占位文案`
-      );
-      assert.ok(tc.seed.requested.includes('react/jsx-runtime'), `${tc.label}: 应经 factory 注入解析 react/jsx-runtime`);
-      assert.ok(tc.seed.requested.includes('react-dom'), `${tc.label}: 应经 factory 注入解析 react-dom`);
+      const html = ReactDOMServer.renderToString(React.createElement(WineTokenPill));
+      assert.match(html, /<button/, `${tc.label}: 产物内部 WineTokenPill SSR 应产出按钮元素`);
+      assert.match(html, /未配置 Key|余额/, `${tc.label}: 产物内部 WineTokenPill SSR 应产出状态文案`);
+      assert.ok(tc.seed.requested.includes('react'), `${tc.label}: 应经 factory 注入解析 react`);
       assert.deepEqual(tc.seed.missing, [], `${tc.label}: 不应产生相对路径模块缺失`);
     }
   });
 });
 
-// 用例 4：视频工具可用且 getCanvasVideoUnavailableError() 返回 ''
-test('Artifact - CanvasVideoUtils 可用且 getCanvasVideoUnavailableError() 返回空串', (t) => {
-  withArtifact(t, (code) => {
-    const React = makeTestReact();
-    const seed = makeSeedRequire({ react: React });
-    const result = runWebBootBundle(code, seed, { filename: DIST_CLIENT });
-    assert.ok(result.registered.length >= 1 && result.plugin, 'factory 应注册并执行');
-
-    const bundled = result.sandbox.__WINETOKEN_BUNDLED_SIBLINGS__;
-    const registry = result.windowObj.__WINETOKEN_SIBLING_REGISTRY__;
-    const video = bundled && bundled['./canvas-video.js'];
-    assert.ok(video && registry && registry['./canvas-video.js'], '产物内应命中并注册 ./canvas-video.js');
-
-    const payload = video.buildVideoPayload({ model: 'MiniMax-H3', prompt: 'p' });
-    assert.ok(payload && typeof payload === 'object', 'buildVideoPayload 应产出 payload');
-
-    const { getCanvasVideoUnavailableError } = realRequire('../src/client.js');
-    assert.equal(getCanvasVideoUnavailableError(video, null), '');
-  });
-});
-
-// 用例 5：静态词法审计升级 —— 全量扫描 require* 调用点、window/globalThis.require 访问与 seed 白名单
+// 用例 4：静态词法审计升级 —— 全量扫描 require* 调用点、window/globalThis.require 访问与 seed 白名单
 test('Artifact - 静态词法审计: dist/client.js 零相对/零裸 require、无全局泄漏、seed 全在白名单内', (t) => {
   withArtifact(t, (code) => {
     assert.ok(code.trimStart().startsWith('(() => {'), 'dist/client.js 应采用 IIFE 格式封装');
@@ -283,55 +246,27 @@ test('Artifact - 静态词法审计: dist/client.js 零相对/零裸 require、�
     assert.deepEqual(report.topLevelModuleExports, [], 'IIFE 产物顶层不应出现 module.exports');
     assert.deepEqual(report.dynamicSeedCalls, [], 'seed 桥接虚拟模块内不得存在动态拼接参数');
     assert.deepEqual(report.unexpectedSeeds, [], 'seed 桥接虚拟模块目标必须全部属于 SEED_WORDS');
-
     assert.ok(
-      report.seedBridgeTargets.includes('react') &&
-      report.seedBridgeTargets.includes('react/jsx-runtime') &&
-      report.seedBridgeTargets.includes('react-dom'),
-      `seed 桥接目标应覆盖 react / react/jsx-runtime / react-dom，实际: ${report.seedBridgeTargets.join(', ')}`
+      report.seedBridgeTargets.every((t) => SEED_WORDS.includes(t)),
+      `seed 桥接目标应全部属于 SEED_WORDS，实际: ${report.seedBridgeTargets.join(', ')}`
     );
   });
 });
 
-// 用例 6：负向防护 / 无 Buffer 沙箱探测 + memfs-shim 读写行为标定（计划风险 1）
-test('Artifact - 无 Buffer 沙箱下导入、初始化与 StudioPage 首屏渲染不崩溃，并标定 memfs-shim 读写行为', (t) => {
+// 用例 5：负向防护 / 无 Buffer 沙箱探测
+test('Artifact - 无 Buffer 沙箱下导入、初始化与 WineTokenPill 首屏渲染不崩溃', (t) => {
   withArtifact(t, (code) => {
     const React = makeTestReact();
     const ReactDOMServer = realRequire('react-dom/server');
     const seed = makeSeedRequire({ react: React });
 
-    const { result, StudioPage } = materializeAndCollectSlots(code, seed, { omitBuffer: true });
+    const { result, WineTokenPill } = materializeAndCollectSlots(code, seed, { omitBuffer: true });
     assert.equal(typeof result.sandbox.Buffer, 'undefined', '沙箱全局 Buffer 必须为 undefined');
     assert.equal(result.consoleErrors.length, 0, '无 Buffer 沙箱初始化不应产生 console.error');
-    assert.equal(typeof StudioPage, 'function', '无 Buffer 沙箱应注册 StudioPage');
+    assert.equal(typeof WineTokenPill, 'function', '无 Buffer 沙箱应注册 WineTokenPill');
 
-    const html = ReactDOMServer.renderToString(React.createElement(StudioPage));
-    assert.ok(html.includes('react-flow'), '无 Buffer 沙箱下 StudioPage 首屏渲染仍应产出 react-flow 树');
-
-    // 标定产物内 CanvasProjectStorage 在无 Buffer 下的读取（空库安全）与写入（内部 try/catch 降级返回 false）
-    const Storage = result.sandbox.__WINETOKEN_BUNDLED_SIBLINGS__['./canvas-storage.js'].CanvasProjectStorage;
-    const storage = new Storage();
-    assert.ok(Array.isArray(storage.loadProject().panels), '无 Buffer 空库读取应回退默认工程');
-    assert.equal(storage.saveProject(storage.getDefaultProject()), false, '无 Buffer 写入应降级返回 false 而不崩溃');
-
-    // 单独在无 Buffer 沙箱直接加载并探测 memfs-shim.cjs（标定风险 1 真实行为）
-    const memfsCode = fs.readFileSync(MEMFS_SHIM, 'utf8');
-    const memfsMod = { exports: {} };
-    const memfsSandbox = {
-      module: memfsMod,
-      exports: memfsMod.exports,
-      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-      console: { log() {}, warn() {}, error() {} }
-    };
-    memfsSandbox.globalThis = memfsSandbox;
-    memfsSandbox.window = { localStorage: memfsSandbox.localStorage };
-    vm.runInNewContext(memfsCode, memfsSandbox, { filename: MEMFS_SHIM });
-
-    assert.equal(memfsMod.exports.fs.existsSync('/__winetoken_web__/probe.json'), false, 'memfs-shim 初始化与 existsSync 不依赖 Buffer');
-    assert.throws(
-      () => memfsMod.exports.fs.writeFileSync('/__winetoken_web__/probe.json', '{"ok":1}'),
-      { name: 'ReferenceError', message: /Buffer is not defined/ },
-      '风险 1 标定：当前 memfs-shim 写盘路径在无全局 Buffer 时会抛 ReferenceError: Buffer is not defined'
-    );
+    const html = ReactDOMServer.renderToString(React.createElement(WineTokenPill));
+    assert.match(html, /<button/, '无 Buffer 沙箱下 WineTokenPill 首屏渲染应产出按钮元素');
+    assert.match(html, /未配置 Key|余额/, '无 Buffer 沙箱下 WineTokenPill 首屏渲染应产出状态文案');
   });
 });

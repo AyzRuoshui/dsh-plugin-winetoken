@@ -210,11 +210,11 @@ function makeCredentialsStub(opts = {}) {
 // T1–T10
 // ---------------------------------------------------------------------------
 
-test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.55', () => {
+test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.67', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkgPath = path.join(root, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    assert.equal(pkg.version, '2.5.66', `${root}: 版本必须是 2.5.66`);
+    assert.equal(pkg.version, '2.5.67', `${root}: 版本必须是 2.5.67`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.ok(Array.isArray(inject), `${root}: dsh.client.inject 必须是数组`);
     assert.ok(inject.includes('@deepseek-ai/dsh-client-ui-conversation'), `${root}: 必须保留 conversation`);
@@ -332,13 +332,10 @@ test('T6 双 apply 次序无关：桥最终都走有 remote 的那份 ctx，appl
   await run(false);
 });
 
-test('T7 防重复注册：双 apply 下各 id 各只注册 1 次（含无 slots 的那次）', () => {
+test('T7 防重复注册：双 apply 下 id 只注册 1 次（含无 slots 的那次）', () => {
   const { settings } = makeSettings({ apiKey: KEY_OLD });
   const expected = [
-    'conversation.composer.dock::winetoken-balance',
-    'sidebar.panellist::winetoken-canvas',
-    'main::winetoken-studio',
-    'main::winetoken-canvas'
+    'conversation.composer.dock::winetoken-balance'
   ];
   const idsOf = (registered) => registered.map((m) => m.name + '::' + (m.id || m.key));
 

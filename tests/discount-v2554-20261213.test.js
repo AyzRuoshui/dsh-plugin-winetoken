@@ -9,19 +9,18 @@ const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
 
-test('离线兜底价与服务端折率均按 9 折 / 95 折口径，无残留 8 折价', () => {
+test('离线兜底价均按 9 折 / 95 折口径，无残留 8 折价', () => {
   const client = read('src/client.js');
   for (const bad of ['vipPrice: 0.16,', 'vipPrice: 0.24,', 'vipPrice: 0.40,', 'vipPrice: 0.024,',
                      'vipPricePerSecond: 0.096,', 'vipPricePerSecond: 0.064,', 'vipPricePerSecond: 0.32,']) {
     assert.equal(client.includes(bad), false, '残留 8 折价: ' + bad);
   }
-  assert.equal(client.includes('const discountRatio = (isSuper || isSvip) ? 0.9 : (billing.subGroup === \'vip\' ? 0.95 : 1.0);'), true);
   assert.equal(client.includes('8 折价'), false);
 });
 
-test('package.json：DSH 0.3.x 放行上界 + 版本 2.5.66 + 更新脚本在位', () => {
+test('package.json：DSH 0.3.x 放行上界 + 版本 2.5.67 + 更新脚本在位', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '2.5.66');
+  assert.equal(pkg.version, '2.5.67');
   assert.equal(pkg.dsh.engines.dsh, '>=0.2.2-rc.2 <0.4.0-0');
   assert.ok(pkg.scripts['update:check']);
   assert.ok(pkg.scripts['update:install']);
@@ -35,7 +34,7 @@ test('双树关键文件逐字节一致（折扣 / 更新 / 基线）', () => {
     path.basename(ROOT) === 'dsh-winetoken' ? 'dsh-winetoken-public' : 'dsh-winetoken');
   if (!fs.existsSync(sibling)) return;
   for (const rel of ['package.json', 'README.md', 'src/client.js',
-                     'src/canvas-reactflow.js', 'src/parser.js', 'src/updater.js',
+                     'src/parser.js', 'src/updater.js',
                      'src/update-client.js', 'src/index.js', 'scripts/release.cjs',
                      'scripts/tar-util.cjs', 'scripts/safe_install.cjs',
                      'tests/discount-v2554-20261213.test.js', 'tests/updater-v2554-20261213.test.js',

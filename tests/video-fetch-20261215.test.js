@@ -14,7 +14,7 @@ const ISOLATED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-videofetch-'));
 process.env.HOME = ISOLATED_HOME;
 process.env.USERPROFILE = ISOLATED_HOME;
 
-const canvasVideo = require('../src/canvas-video.js');
+const videoProtocol = require('../src/video-protocol.js');
 const videoHistory = require('../src/video-history.js');
 const history = require('../src/history.js');
 const { requestVideoGeneration, fetchVideoTaskStatus, queryVideoTask, registerWineTokenTools } = require('../src/tool.js');
@@ -36,16 +36,16 @@ function pollMock(pollBody, contentOk = true) {
 }
 
 test('VF1 轮询窗口 900s ≥ 10 分钟，覆盖 15 秒档约 5 分钟渲染', () => {
-  assert.equal(canvasVideo.VIDEO_POLL_TIMEOUT_MS, 900000);
-  assert.ok(canvasVideo.VIDEO_POLL_TIMEOUT_MS >= 600000, '轮询窗口须至少 10 分钟');
+  assert.equal(videoProtocol.VIDEO_POLL_TIMEOUT_MS, 900000);
+  assert.ok(videoProtocol.VIDEO_POLL_TIMEOUT_MS >= 600000, '轮询窗口须至少 10 分钟');
   assert.equal(
-    canvasVideo.DEFAULT_MAX_ATTEMPTS * canvasVideo.DEFAULT_POLL_INTERVAL_MS,
-    canvasVideo.VIDEO_POLL_TIMEOUT_MS
+    videoProtocol.DEFAULT_MAX_ATTEMPTS * videoProtocol.DEFAULT_POLL_INTERVAL_MS,
+    videoProtocol.VIDEO_POLL_TIMEOUT_MS
   );
 });
 
 test('VF2 状态归一覆盖各站形态：SUCCESS/FAILURE/嵌套 data/IN_PROGRESS', () => {
-  const { extractPollStatus } = canvasVideo;
+  const { extractPollStatus } = videoProtocol;
   assert.equal(extractPollStatus({ status: 'completed' }), 'succeeded');
   assert.equal(extractPollStatus({ status: 'SUCCESS' }), 'succeeded');
   assert.equal(extractPollStatus({ status: 'succeeded' }), 'succeeded');
@@ -59,7 +59,7 @@ test('VF2 状态归一覆盖各站形态：SUCCESS/FAILURE/嵌套 data/IN_PROGRE
 });
 
 test('VF3 成片直链提取覆盖 result_url/content.url/data[0]/output', () => {
-  const { extractPollUrl } = canvasVideo;
+  const { extractPollUrl } = videoProtocol;
   assert.equal(extractPollUrl({ result_url: 'https://cdn/a.mp4' }), 'https://cdn/a.mp4');
   assert.equal(extractPollUrl({ content: { url: 'https://cdn/b.mp4' } }), 'https://cdn/b.mp4');
   assert.equal(extractPollUrl({ data: [{ url: 'https://cdn/c.mp4' }] }), 'https://cdn/c.mp4');
@@ -68,32 +68,13 @@ test('VF3 成片直链提取覆盖 result_url/content.url/data[0]/output', () =>
   assert.equal(extractPollUrl({ status: 'in_progress' }), '');
 });
 
-test('VF4 FAILURE 终态速检、嵌套 SUCCESS 不被超时上限误杀、cancelled 终态', () => {
-  const fail = canvasVideo.reducePollResponse({ status: 'FAILURE', message: '渲染失败原因' }, 1, 300, '', TID);
-  assert.equal(fail.status, canvasVideo.VIDEO_STATUS.FAILED);
-  assert.equal(fail.done, true);
-  assert.match(fail.error, /渲染失败原因/);
-
-  const late = canvasVideo.reducePollResponse(
-    { data: { status: 'SUCCESS', result_url: 'https://cdn/late.mp4' } },
-    canvasVideo.DEFAULT_MAX_ATTEMPTS, canvasVideo.DEFAULT_MAX_ATTEMPTS, '', TID
-  );
-  assert.equal(late.status, canvasVideo.VIDEO_STATUS.SUCCEEDED);
-  assert.equal(late.videoUrl, 'https://cdn/late.mp4');
-
-  const cancelled = canvasVideo.reducePollResponse({ status: 'cancelled' }, 1, 300, '', TID);
-  assert.equal(cancelled.done, true);
-  assert.equal(cancelled.status, canvasVideo.VIDEO_STATUS.CANCELLED);
-});
-
-test('VF5 超时文案带任务号 + 续查工具指引 + 历史入口', () => {
-  const out = canvasVideo.reducePollResponse({ status: 'in_progress' }, 300, 300, '', TID);
-  assert.equal(out.status, canvasVideo.VIDEO_STATUS.TIMEOUT);
-  assert.ok(out.error.includes(TID));
-  assert.match(out.error, /900 秒内服务端未终结/);
-  assert.match(out.error, /创作工坊历史/);
-  assert.match(out.error, /winetoken_get_video_task/);
-  assert.match(out.error, /勿重复提交/);
+test('VF4 超时文案带任务号 + 续查工具指引 + 本地视频生成历史入口', () => {
+  const msg = videoProtocol._timeoutMessage(TID);
+  assert.ok(msg.includes(TID));
+  assert.match(msg, /900 秒内服务端未终结/);
+  assert.match(msg, /本地视频生成历史/);
+  assert.match(msg, /winetoken_get_video_task/);
+  assert.match(msg, /勿重复提交/);
 });
 
 test('VF6 fetchVideoTaskStatus：直链成功 / 内容端点取流 / 仍在渲染 / FAILURE', async () => {
@@ -154,7 +135,7 @@ test('VF8 生成轮询：窗口耗尽报等待超时带任务号与续查指引�
       assert.match(err.message, /等待超时/);
       assert.ok(err.message.includes(TID), '超时错误须带任务号');
       assert.match(err.message, /winetoken_get_video_task/);
-      assert.match(err.message, /创作工坊历史/);
+      assert.match(err.message, /本地视频生成历史/);
       return true;
     }
   );
@@ -238,17 +219,15 @@ test('VF10 模型工具 winetoken_get_video_task 端到端：续查取片并回�
   assert.equal(rec.status, 'succeeded');
 });
 
-test('VF11 源码锚点：工坊双源合并 + 续查统一解析 + 超时结构化返回 + 版本 pin 2.5.66', () => {
-  const client = fs.readFileSync(path.join(ROOT, 'src', 'client.js'), 'utf8');
-  assert.ok(client.includes('mergeStudioHistoryLists'), 'client.js 缺双源历史合并');
-  assert.ok(client.includes('loadDiskStudioHistoryList'), 'client.js 缺磁盘历史读取');
-  assert.ok(client.includes('CanvasVideoUtils.extractPollStatus'), 'client.js 续查/轮询未统一状态解析');
-  assert.ok(client.includes('winetoken_get_video_task'), 'client.js 超时文案缺续查指引');
+test('VF11 源码锚点：协议层统一解析 + 超时结构化返回 + 版本 pin 2.5.67', () => {
+  const proto = fs.readFileSync(path.join(ROOT, 'src', 'video-protocol.js'), 'utf8');
+  assert.ok(proto.includes('extractPollStatus'), 'video-protocol.js 缺统一状态解析');
+  assert.ok(proto.includes('winetoken_get_video_task'), 'video-protocol.js 超时文案缺续查指引');
 
   const tool = fs.readFileSync(path.join(ROOT, 'src', 'tool.js'), 'utf8');
   assert.ok(tool.includes("name: 'winetoken_get_video_task'"), 'tool.js 缺查询工具注册');
   assert.ok(tool.includes('pending: true'), 'tool.js 超时返回缺 pending 结构化标记');
   assert.ok(tool.includes('task_id: submittedTaskId'), 'tool.js 超时返回缺 task_id');
 
-  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '2.5.66');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '2.5.67');
 });

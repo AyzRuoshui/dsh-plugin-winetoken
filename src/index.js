@@ -124,7 +124,7 @@ function apply(ctx) {
   } catch (_) {}
   console.log('[WineToken Plugin] Host plugin loaded inside DeepSeek Harness Cordis container.');
 
-  // 1. 注入大模型创作工坊原生 Skill (AI 绘图与视频生成 Tool Calling)
+  // 1. 注入大模型多模态与本地文件工具 (AI 绘图、视频生成、本地只读文件)
   let unregTools = null;
   try {
     const { registerWineTokenTools } = require('./tool.js');

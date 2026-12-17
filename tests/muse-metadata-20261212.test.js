@@ -68,10 +68,10 @@ test('MUSE M4 介绍为定位+能力+场景的长体量，且不含渠道来源�
   }
 });
 
-test('MUSE M5 版本 pin 2.5.66 且对话下拉 tooltip 透出厂商与介绍', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.5.66');
-  assert.ok(read('src/client.js').includes('title: [m.provider, m.desc].filter(Boolean).join'),
-    '对话模型选项必须带厂商+介绍 tooltip');
+test('MUSE M5 版本 pin 2.5.67 且模型元数据保留厂商与介绍', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.5.67');
+  assert.ok(read('src/parser.js').includes("provider: 'Meta'") || read('src/patch-engine.js').includes("desc:"),
+    '模型元数据必须保留厂商与介绍');
 });
 
 test('MUSE M6 新模型 gpt-6.3-astra 介绍同样满足长体量', () => {

@@ -15,8 +15,7 @@
 /** 触发服务端硬校验的付费工具名（H3 资金红线兜底）。 */
 const PAID_TOOL_NAMES = Object.freeze(new Set([
   'winetoken_generate_image',
-  'winetoken_generate_video',
-  'winetoken_canvas_generate'
+  'winetoken_generate_video'
 ]));
 
 /** 0.3.0-rc.1 `@deepseek-ai/dsh-llm-pi-ai` PiAiModelProfile 允许的字段。 */

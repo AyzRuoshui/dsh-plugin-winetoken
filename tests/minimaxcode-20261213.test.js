@@ -28,7 +28,7 @@ test('音频模型名不得出现在基线三处（parser.js / patch-engine.js /
 });
 
 test('客户端正文与产物不得含音频模型 / 音频价格单位', () => {
-  for (const rel of ['src/client.js', 'src/canvas-reactflow.js', 'src/updater.js']) {
+  for (const rel of ['src/client.js', 'src/updater.js']) {
     const text = read(rel);
     for (const id of AUDIO_IDS) {
       assert.equal(text.includes(id), false, `${rel} 不得含音频模型 ${id}`);

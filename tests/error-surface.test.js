@@ -2,8 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const canvasVideo = require('../src/canvas-video.js');
-const client = require('../src/client.js');
+const videoProtocol = require('../src/video-protocol.js');
 const tool = require('../src/tool.js');
 
 function mockResponse({ ok = false, status = 400, body = '', jsonOnly = null }) {
@@ -29,8 +28,7 @@ function mockResponse({ ok = false, status = 400, body = '', jsonOnly = null }) 
 }
 
 for (const [label, extractFn, readFn] of [
-  ['canvas-video.js', canvasVideo.extractApiErrorMessage, canvasVideo.readResponseErrorMessage],
-  ['client.js', client.extractApiErrorMessage, client.readResponseErrorMessage]
+  ['video-protocol.js', videoProtocol.extractApiErrorMessage, videoProtocol.readResponseErrorMessage]
 ]) {
   test(`${label} 提取优先级覆盖四类标准输入与兜底字段`, async () => {
     // 1. New API 宿主结构: { error: { message } }
@@ -109,112 +107,6 @@ for (const [label, extractFn, readFn] of [
     );
   });
 }
-
-test('reducePollResponse 按同优先级提取轮询失败原因并保留中文默认兜底', () => {
-  assert.equal(
-    canvasVideo.reducePollResponse({ status: 'failed', error: { message: '审核未通过' }, message: '次要' }).error,
-    '审核未通过'
-  );
-  assert.equal(
-    canvasVideo.reducePollResponse({ status: 'error', code: '500', message: 'H3 推理节点异常' }).error,
-    'H3 推理节点异常'
-  );
-  assert.equal(
-    canvasVideo.reducePollResponse({ status: 'failed', msg: '任务队列已满' }).error,
-    '任务队列已满'
-  );
-  assert.equal(
-    canvasVideo.reducePollResponse({ status: 'failed' }).error,
-    '视频渲染失败'
-  );
-});
-
-test('sendImageRequest 在 {code,message}、纯文本与空体失败时透出清晰原因', async () => {
-  await assert.rejects(
-    () => client.sendImageRequest({
-      baseUrl: 'https://example.com',
-      apiKey: 'sk-test',
-      model: 'nano-banana-2.1',
-      prompt: 'test prompt',
-      size: '1024x1024',
-      fetchFn: async () => mockResponse({
-        status: 400,
-        body: JSON.stringify({ code: 'PLUGIN_400', message: '上游生图校验失败', data: null })
-      })
-    }),
-    /上游生图校验失败/
-  );
-
-  await assert.rejects(
-    () => client.sendImageRequest({
-      baseUrl: 'https://example.com',
-      apiKey: 'sk-test',
-      model: 'nano-banana-2.1',
-      prompt: 'test prompt',
-      size: '1024x1024',
-      fetchFn: async () => mockResponse({ status: 502, body: 'Upstream 502 Gateway Error' })
-    }),
-    /Upstream 502 Gateway Error/
-  );
-
-  await assert.rejects(
-    () => client.sendImageRequest({
-      baseUrl: 'https://example.com',
-      apiKey: 'sk-test',
-      model: 'nano-banana-2.1',
-      prompt: 'test prompt',
-      size: '1024x1024',
-      fetchFn: async () => mockResponse({ status: 400, body: '' })
-    }),
-    /^Error: HTTP 400$/
-  );
-});
-
-test('executeVideoNodeTask 在视频提交失败与轮询失败时透出服务端具体错误', async () => {
-  await assert.rejects(
-    () => canvasVideo.executeVideoNodeTask({
-      baseUrl: 'https://example.com/v1',
-      apiKey: 'sk-test',
-      model: 'MiniMax-H3',
-      prompt: 'a fox running',
-      pollIntervalMs: 0,
-      maxAttempts: 2,
-      fetchFn: async () => mockResponse({
-        status: 400,
-        body: JSON.stringify({ code: 'INVALID_REQUEST', message: '首帧分辨率超过限制', data: null })
-      })
-    }),
-    /创建视频任务失败: 首帧分辨率超过限制/
-  );
-
-  let callCount = 0;
-  await assert.rejects(
-    () => canvasVideo.executeVideoNodeTask({
-      baseUrl: 'https://example.com/v1',
-      apiKey: 'sk-test',
-      model: 'MiniMax-H3',
-      prompt: 'a fox running',
-      pollIntervalMs: 0,
-      maxAttempts: 2,
-      fetchFn: async () => {
-        callCount++;
-        if (callCount === 1) {
-          return mockResponse({
-            ok: true,
-            status: 200,
-            body: JSON.stringify({ task_id: 'vid_task_1' })
-          });
-        }
-        return mockResponse({
-          ok: true,
-          status: 200,
-          body: JSON.stringify({ status: 'failed', code: 'UPSTREAM_400', message: '参考图解码失败' })
-        });
-      }
-    }),
-    /参考图解码失败/
-  );
-});
 
 test('tool.js 生图与视频提交失败在 {code,message}、纯文本与空体下保留原因', async () => {
   await assert.rejects(

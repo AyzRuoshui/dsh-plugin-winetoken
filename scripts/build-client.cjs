@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.20 全量打包：把 client.js + 12 兄弟 + canvas-reactflow + xyflow
+ * v2.5.67 精简打包：把 client.js + update-client.js
  * 打成单个自包含 IIFE 产物 dist/client.js，运行时相对 require 与裸 require 双归零。
  *
  * 关键设计（方案 C）：

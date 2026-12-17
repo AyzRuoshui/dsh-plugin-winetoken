@@ -17,7 +17,7 @@ const {
 } = require('./history.js');
 const { buildPendingVideoItem } = require('./video-history.js');
 const { resolveApiKey, getResolvedBaseUrl } = require('./credentials.js');
-const { resolveVideoEndpoints, extractApiErrorMessage, readResponseErrorMessage, extractPollStatus, extractPollUrl } = require('./canvas-video.js');
+const { resolveVideoEndpoints, extractApiErrorMessage, readResponseErrorMessage, extractPollStatus, extractPollUrl } = require('./video-protocol.js');
 // Phase A 双版本兼容层：特性探测 + 付费铁律双保险（0.2.x 行为不变）
 const {
   detectHostMode,
@@ -26,13 +26,13 @@ const {
   combineDisposers
 } = require('./host-compat.js');
 
-// 对标 infinite-canvas 的本地 Canvas Agent: 宿主侧画布状态桥 (磁盘工程文件为唯一权威)
-// 可选加载，模块缺失时画布工具自动禁用，绝不拖垮既有生图/生视频工具注册
-let CanvasStateBridgeClass = null;
+// 本地只读文件桥（C 档）：宿主进程执行，路径白名单 + 类型白名单 + 大小上限。
+// 可选加载，模块缺失时文件工具自动禁用，不拖垮生图/生视频工具注册。
+let localFilesBridge = null;
 try {
-  CanvasStateBridgeClass = require('./canvas-state.js').CanvasStateBridge;
+  localFilesBridge = require('./local-files.js');
 } catch (err) {
-  console.warn('[WineToken Tool] 画布状态桥不可用，画布工具将禁用:', err.message);
+  console.warn('[WineToken Tool] 本地文件桥不可用，文件工具将禁用:', err.message);
 }
 
 const DEFAULT_BASE_URL = 'https://www.winetoken.asia/v1';
@@ -544,7 +544,7 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
     }
   }
 
-  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（900 秒内服务端未终结）；任务已记入创作工坊历史（生成中），打开历史将自动续查服务端并回填成片，也可用 winetoken_get_video_task 按任务号 ${taskId} 续查取片（只读查询、不扣费），请勿重复提交；若服务端最终判失败将原路退款。注意: 这是等待超时而非模型不可用、更不是生成失败，必须原样向用户报告任务号并用 winetoken_get_video_task 续查，严禁擅自改用其他模型重新生成。`);
+  throw new Error(`视频生成已提交（任务号 ${taskId}），但等待超时（900 秒内服务端未终结）；任务已记入本地视频生成历史（生成中），后续可用 winetoken_get_video_task 按任务号 ${taskId} 续查取片（只读查询、不扣费），请勿重复提交；若服务端最终判失败将原路退款。注意: 这是等待超时而非模型不可用、更不是生成失败，必须原样向用户报告任务号并用 winetoken_get_video_task 续查，严禁擅自改用其他模型重新生成。`);
 }
 
 /**
@@ -560,10 +560,9 @@ function registerWineTokenTools(ctx) {
   // 历史缺陷：旧实现把 section 写在 registerHandler 内部，0.3.0 工具注册路径一旦失败，
   // 铁律就不会送达模型，等于裸奔。此处独立注入，不受 register 成败影响。
   const paidPolicyText = () => `
-## WineToken 创作工坊·高能多模态工具调用与付费资产保护铁律 (STRICT TOOL USE & ASSET PROTECTION POLICY)
+## WineToken 多模态工具调用与付费资产保护铁律 (STRICT TOOL USE & ASSET PROTECTION POLICY)
 
-你已接入 WineToken 创作工坊的专业级图像生成 (winetoken_generate_image) 与视频生成 (winetoken_generate_video) 工具，
-以及漫剧画布协作工具 (winetoken_canvas_get_storyboard 只读 / winetoken_canvas_add_panel 写入不扣费 / winetoken_canvas_generate 付费入队)。
+你已接入 WineToken 提供的图像生成 (winetoken_generate_image)、视频生成 (winetoken_generate_video)、视频任务续查 (winetoken_get_video_task) 与本地只读文件浏览/读取 (winetoken_list_dir / winetoken_read_file) 工具。
 [资产警示] **最高资产警示**：每次调用生图/生视频工具均会直接扣除用户的真实钱包资产或高价值会员限时配额，属于**不可逆的高耗付费操作**！为坚决杜绝未经允许扣费与模型无节制滥调，你必须严格无条件遵守以下铁律：
 
 ### 1. 严格执行二阶段确认协议（未获明确授权，绝对严禁擅自调用）
@@ -571,17 +570,15 @@ function registerWineTokenTools(ctx) {
 - **第二阶段（单次授权调用）**：**只有当用户在对话中给出了极其明确的授权指令**（例如明确说：“确认生成”、“开始画吧”、“立即出图”、“同意制作”等肯定句）时，你才可以调用对应工具。
 
 ### 2. 严禁批量并发与单次限量铁律（绝对防暴走）
-- **确认标志（confirmed）**：获得上述明确授权后，调用生图/生视频/画布生成付费工具时必须同时传入参数 \`confirmed: true\`；未获授权或仅凭模糊语气时不得传 true。宿主会在服务端强制校验该标志，未确认的付费调用会被直接拦截、不会发包。
+- **确认标志（confirmed）**：获得上述明确授权后，调用生图/生视频付费工具时必须同时传入参数 \`confirmed: true\`；未获授权或仅凭模糊语气时不得传 true。宿主会在服务端强制校验该标志，未确认的付费调用会被直接拦截、不会发包。
 - **单轮严格限调 1 次**：在任何单次模型回复中，**绝对禁止发起多个并行的工具调用**！严禁一次性触发多次生图或视频调用！
 - **单次最多生成 1 张**：生图工具的 count 参数必须始终为 1。严禁一次批量生成多张！若用户需要多种方案，必须一张生成完毕并经用户再次审阅满意后，逐轮按需生成。
 - **严禁擅自追加衍生作品**：严禁在生成一张后自作主张连续生成多角度或变体画面。
 
 ### 3. 直接调用的唯一例外
 - 仅当用户在**最初的提问中明确且强烈地发出了免确认出图指令**（例如：“立刻帮我画一张赛博朋克猫咪壁纸，无需向我确认，马上出图”），你才可直接调用。即使在此例外下，**也必须坚守单轮仅调 1 次、单次仅出 1 张的铁律**！
-- **画布生成工具 (winetoken_canvas_generate)**：仅把任务排入本地 WAL 队列，真实扣费由画布前端执行；同样必须遵守「单轮仅 1 次、先征询授权再调用」。切勿连续入队多个任务。
 - **视频等待超时 ≠ 失败**：winetoken_generate_video 返回等待超时时结果里带 task_id 与 pending=true，任务仍在服务端渲染。用 winetoken_get_video_task 按任务号续查取片（只读、不扣费，可反复调用直至终态），成功即向用户展示；严禁迷惑于超时就重新提交生成或换模型。
-- **画布写入工具 (winetoken_canvas_add_panel)**：不扣费但会修改用户工程文件，仍须用户明确同意后才能调用。
-- **画布读取工具 (winetoken_canvas_get_storyboard)**：只读、零费用，可随时调用以感知画布内容。
+- **本地文件工具 (winetoken_list_dir / winetoken_read_file)**：只读、零费用，可并发调用；路径必须落在白名单根目录内（默认 ~/.dsh/storages 与当前工作目录），越界、穿越、非文本类型一律拒绝；正文超过 32k 字符自动截断。
 
 ### 4. 禁止绕过工具直调 API
 - 生视频必须经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式；**严禁**用 shell/curl 或自行拼 HTTP 请求直调视频 API。工具不可用时按工具 description 中的"调用契约"执行，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。直调时注意端点分工：MiniMax 走 \`/v1/videos\`，\`/v1/videos/generations\` 只接 grok/omni，在错端点收到 not served 是走错门、不是站方未接视频通道。
@@ -618,9 +615,9 @@ ${IMAGE_MODEL_CATALOG_TEXT}
     // 1. 注册生图技能工具
     safeRegister({
       name: 'winetoken_generate_image',
-      label: 'WineToken 创作工坊·AI绘图',
+      label: 'WineToken AI 绘图',
       category: 'creative',
-      description: `【WineToken 创作工坊·AI绘图工具（高耗付费操作）】仅在获得用户明确授权确认后方可调用，单次严格限出 1 张，绝对禁止并发多调。用户指定了模型时必须严格使用那一个，不得自行替换；用户未指定时必须显式传限免模型 sensenova-u1.6-lite，严禁用空字符串或省略 model 走自动选用（默认解析不可靠会误选付费模型）。调用前必须告知用户本次模型 ID、名称与单张价格并获确认；价格只认下方站内清单，不得自编或谎报免费。${IMAGE_MODEL_CATALOG_TEXT} 调用失败必须原样报告并停下等待用户指示，严禁擅自改用其他模型重新生成——换模型等于换作品，必须由用户本人决定。生成结果将内联渲染并存入工坊画廊。`,
+      description: `【WineToken AI 绘图工具（高耗付费操作）】仅在获得用户明确授权确认后方可调用，单次严格限出 1 张，绝对禁止并发多调。用户指定了模型时必须严格使用那一个，不得自行替换；用户未指定时必须显式传限免模型 sensenova-u1.6-lite，严禁用空字符串或省略 model 走自动选用（默认解析不可靠会误选付费模型）。调用前必须告知用户本次模型 ID、名称与单张价格并获确认；价格只认下方站内清单，不得自编或谎报免费。${IMAGE_MODEL_CATALOG_TEXT} 调用失败必须原样报告并停下等待用户指示，严禁擅自改用其他模型重新生成——换模型等于换作品，必须由用户本人决定。生成结果将直接内联返回预览并保存历史记录。`,
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -772,9 +769,9 @@ ${IMAGE_MODEL_CATALOG_TEXT}
     // 2. 注册生视频技能工具
     safeRegister({
       name: 'winetoken_generate_video',
-      label: 'WineToken 创作工坊·AI视频生成',
+      label: 'WineToken AI 视频生成',
       category: 'creative',
-      description: '【WineToken 创作工坊·AI视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并存入工坊画廊。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧/尾帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。\n\n【超时续查·必读】服务端渲染（尤其 15 秒档）可能超过单次工具调用能等的时间：本工具轮询窗口为 900 秒（≥10 分钟），耗尽仍未终结时返回 success=false 但带 task_id 与 pending=true——那不是失败，任务已提交且已记入工坊历史。此时必须改用 winetoken_get_video_task 按该任务号续查取片（只读查询、不扣费，可反复调用），成功后直接展示成片；严禁因超时重发或换模型。',
+      description: '【WineToken AI 视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并记入本地任务历史。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧/尾帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。\n\n【超时续查·必读】服务端渲染（尤其 15 秒档）可能超过单次工具调用能等的时间：本工具轮询窗口为 900 秒（≥10 分钟），耗尽仍未终结时返回 success=false 但带 task_id 与 pending=true——那不是失败，任务已提交且已记入本地视频生成历史。此时必须改用 winetoken_get_video_task 按该任务号续查取片（只读查询、不扣费，可反复调用），成功后直接展示成片；严禁因超时重发或换模型。',
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -960,7 +957,7 @@ ${IMAGE_MODEL_CATALOG_TEXT}
                 model: model,
                 duration: duration,
                 error: msg,
-                tip: `任务仍在服务端渲染，并未失败：请用 winetoken_get_video_task 按任务号 ${submittedTaskId} 续查取片（只读、不扣费），或打开创作工坊历史自动续查；切勿重新提交生成。`
+                tip: `任务仍在服务端渲染，并未失败：请用 winetoken_get_video_task 按任务号 ${submittedTaskId} 续查取片（只读、不扣费），切勿重新提交生成。`
               };
             }
           }
@@ -1070,7 +1067,7 @@ ${IMAGE_MODEL_CATALOG_TEXT}
               model: model,
               duration: (record && record.duration) || null,
               video_url: playable,
-              markdown: `<video src="${playable}" controls width="100%" style="max-height:480px;border-radius:8px;outline:none;background:#000;"></video>\n\n*任务 ${taskId} 已完成渲染，成片已回填创作工坊历史*`,
+              markdown: `<video src="${playable}" controls width="100%" style="max-height:480px;border-radius:8px;outline:none;background:#000;"></video>\n\n*任务 ${taskId} 已完成渲染，成片已记入本地视频生成历史*`,
               tip: '请直接向用户展示以上视频播放控件。'
             };
           }
@@ -1093,167 +1090,154 @@ ${IMAGE_MODEL_CATALOG_TEXT}
       }
     });
 
-    // ==========================================
-    // 3. 漫剧画布原生工具 (对标 infinite-canvas Canvas Agent / MCP)
-    // 宿主进程通过磁盘工程文件桥读写画布，绝不臆测渲染进程 IPC (铁律 1)
-    // ==========================================
-    const canvasBridge = CanvasStateBridgeClass ? new CanvasStateBridgeClass() : null;
+    // （创作工坊 / 漫剧画布工具已随独立 BeefTV 插件路线下线，此处不再注册 winetoken_canvas_*）
 
-    if (canvasBridge) {
-      // 3.1 只读: 感知当前故事板 (safe，不触发付费熔断器)
+    // Phase A：付费铁律 section 已在 registerHandler 之外无条件注入（见函数开头）。
+    // 此处不再重复注册同名 section——0.3.0 按 name 去重，重复会导致 assemble 冲突。
+
+    // 5. 本地只读文件工具（C 档）：白名单目录内的文件列举与内容读取，只读零费用、可并发。
+    // 路径必须落在配置根目录内（默认 ~/.dsh/storages 与进程工作目录），越界/穿越/非文本一律拒绝。
+    if (localFilesBridge) {
       safeRegister({
-        name: 'winetoken_canvas_get_storyboard',
-        label: 'WineToken 漫剧画布·读取故事板',
-        category: 'canvas',
-        description: '【只读工具】读取当前漫剧画布工程的角色、分镜、节点、连线与模型摘要，用于在对话中感知用户正在创作的内容。不产生任何扣费，可随时调用。',
+        name: 'winetoken_list_dir',
+        label: 'WineToken 本地目录浏览',
+        category: 'utility',
+        description: '【只读·零费用】列举本地白名单目录（默认仅 ~/.dsh/storages 与当前工作目录）下的文件与子目录，返回名称、类型与完整路径，供 Agent 浏览与定位可读取的文件。路径不得越出白名单根目录，隐藏文件不返回。',
         permission: 'safe',
-        parameters: { type: 'object', properties: {}, required: [] },
+        parameters: {
+          type: 'object',
+          properties: {
+            dir_path: {
+              type: 'string',
+              description: '要列举的目录完整路径（绝对路径，必须在白名单根目录内；缺省时列举默认根目录）'
+            },
+            limit: {
+              type: 'number',
+              description: '最多返回条目数，默认 200'
+            },
+            roots: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '临时白名单根目录数组（仅测试/隔离用，生产不开放）'
+            }
+          },
+          required: []
+        },
         output: {
           schema: {
             type: 'object',
             properties: {
               success: { type: 'boolean' },
-              totalPanels: { type: 'number' },
-              characters: { type: 'array' },
-              panels: { type: 'array' },
-              markdown: { type: 'string' },
+              dir: { type: 'string' },
+              items: { type: 'array' },
               error: { type: 'string' }
             }
           },
-          render: (args, value) => [{ type: 'text', text: value.markdown || (value.error ? `读取画布失败: ${value.error}` : JSON.stringify(value)) }]
+          render: (args, value) => [{
+            type: 'text',
+            text: value.error ? `目录浏览失败: ${value.error}` : JSON.stringify(value)
+          }]
         },
         isConcurrencySafe: () => true,
-        async execute() {
-          try {
-            const sb = canvasBridge.getStoryboard();
-            const panelLines = sb.panels.map(p =>
-              `- 镜${p.num === null ? '?' : p.num} [${p.shot || 'MS'}] ${p.prompt || '(空提示词)'}${p.hasImage ? ' (已出图)' : ''}${p.dialogue ? ' | 台词:' + p.dialogue : ''}`
-            ).join('\n');
-            const charLines = sb.characters.map(c => `- ${c.name} (${c.id})`).join('\n');
-            const markdown = [
-              `## 当前漫剧画布故事板 (工程 ${sb.projectId || 'legacy'})`,
-              '',
-              `分镜 ${sb.totalPanels} 格 | 通用节点 ${sb.totalItems} 个 | 连线 ${sb.totalEdges} 条 | 分组 ${sb.totalGroups} 个 | 生图模型: ${sb.activeModel || '默认'}`,
-              '',
-              '### 角色', charLines || '(暂无角色)',
-              '',
-              '### 分镜', panelLines || '(暂无分镜)'
-            ].join('\n');
-            return { success: true, totalPanels: sb.totalPanels, characters: sb.characters, panels: sb.panels, markdown };
-          } catch (err) {
-            return { success: false, error: err.message };
-          }
-        }
-      });
-
-      // 3.2 写入: 追加分镜 (写工程但不扣费，仍需人工确认防误改)
-      safeRegister({
-        name: 'winetoken_canvas_add_panel',
-        label: 'WineToken 漫剧画布·追加分镜',
-        category: 'canvas',
-        description: '【写入工具·不扣费】向当前漫剧画布工程追加一格分镜卡（自动续排镜号与坐标）。仅写入本地工程文件，不触发 AI 生成、不产生任何费用。修改后画布会在下次刷新/轮询时水合显示。需要用户在对话中明确同意修改画布。',
-        permission: 'sensitive',
-        parameters: {
-          type: 'object',
-          properties: {
-            prompt: { type: 'string', description: '该分镜的画面描述/提示词' },
-            dialogue: { type: 'string', description: '该分镜的角色台词 (可选)' },
-            shot: { type: 'string', enum: ['CU', 'MS', 'WS', 'FS'], description: '景别: 特写/中景/远景/全景，默认 MS', default: 'MS' },
-            characterId: { type: 'string', description: '关联角色 id (可选，可先用 get_storyboard 查询)' },
-            aspectRatio: { type: 'string', enum: ['2:3', '16:9', '1:1'], description: '画幅比例，默认 2:3', default: '2:3' }
-          },
-          required: ['prompt']
-        },
-        output: {
-          schema: {
-            type: 'object',
-            properties: {
-              success: { type: 'boolean' }, panelId: { type: 'string' },
-              num: { type: 'number' }, markdown: { type: 'string' }, error: { type: 'string' }
-            }
-          },
-          render: (args, value) => [{ type: 'text', text: value.markdown || (value.error ? `追加分镜失败: ${value.error}` : JSON.stringify(value)) }]
-        },
-        isConcurrencySafe: () => false,
         async execute(args) {
           try {
-            const result = canvasBridge.addPanel({
-              prompt: args.prompt || '', dialogue: args.dialogue || '',
-              shot: args.shot || 'MS', characterId: args.characterId || '',
-              aspectRatio: args.aspectRatio || '2:3'
+            const result = localFilesBridge.listDir(args.dir_path || '.', {
+              limit: args.limit,
+              roots: args.roots
             });
-            toolCircuitBreaker.recordSuccess(args.session_id || 'default');
+            if (!result.ok) {
+              return { success: false, error: result.reason || 'list-failed' };
+            }
             return {
               success: true,
-              panelId: result.panel.id,
-              num: result.panel.num,
-              markdown: `已在漫剧画布追加第 ${result.panel.num} 格分镜 (${result.panel.shotLabel})，提示词: ${result.panel.prompt || '(空)'}。画布将在下次水合刷新后显示。`
+              dir: result.dir,
+              items: result.items
             };
           } catch (err) {
-            // 写盘失败真实透传，但不计入「付费调用失败」熔断计数
             return { success: false, error: err.message };
           }
         }
       });
 
-      // 3.3 生成入队: 只写 WAL 存根，绝不宿主直发付费请求 (杜绝双花)
       safeRegister({
-        name: 'winetoken_canvas_generate',
-        label: 'WineToken 漫剧画布·排队生成',
-        category: 'canvas',
-        description: '【付费操作·仅入队】为指定分镜排队一次 AI 生成。本工具只把任务写入本地 WAL 存根，由画布前端消费执行真实请求，宿主绝不直接发包扣费，杜绝双花。调用前必须获得用户明确授权；单次仅入队 1 个任务。',
-        permission: 'sensitive',
+        name: 'winetoken_read_file',
+        label: 'WineToken 本地文件读取',
+        category: 'utility',
+        description: '【只读·零费用】读取本地白名单目录内指定文件的文本内容，返回文件名、类型、大小与正文（超过 32k 字符自动截断并标记 truncated）。仅放行文本类扩展名（txt/md/json/js/ts/yaml/csv/log 等）与 docx（自动提取正文）；图片返回 data URL 供垫图复用。路径必须落在白名单根目录内，拒绝越界、穿越与不支持类型。',
+        permission: 'safe',
         parameters: {
           type: 'object',
           properties: {
-            panelId: { type: 'string', description: '目标分镜 id (可先用 get_storyboard 查询)' },
-            prompt: { type: 'string', description: '覆盖提示词 (可选，留空则用分镜现有提示词)' },
-            kind: { type: 'string', enum: ['image', 'video'], description: '生成类型，默认 image', default: 'image' },
-            model: { type: 'string', description: '模型 id (可选，留空用画布当前模型)' },
-            confirmed: { type: 'boolean', description: '用户已明确授权本次付费入队的确认标志；未获授权不得传 true，0.3.x 宿主服务端强制校验。', default: false }
+            file_path: {
+              type: 'string',
+              description: '要读取的文件完整路径（绝对路径，必须在白名单根目录内）'
+            },
+            roots: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '临时白名单根目录数组（仅测试/隔离用，生产不开放）'
+            }
           },
-          required: ['panelId']
+          required: ['file_path']
         },
         output: {
           schema: {
             type: 'object',
             properties: {
-              success: { type: 'boolean' }, taskId: { type: 'string' },
-              status: { type: 'string' }, markdown: { type: 'string' }, error: { type: 'string' }
+              success: { type: 'boolean' },
+              path: { type: 'string' },
+              name: { type: 'string' },
+              kind: { type: 'string' },
+              size: { type: 'number' },
+              totalChars: { type: 'number' },
+              truncated: { type: 'boolean' },
+              text: { type: 'string' },
+              mime: { type: 'string' },
+              dataUrl: { type: 'string' },
+              hint: { type: 'string' },
+              error: { type: 'string' }
             }
           },
-          render: (args, value) => [{ type: 'text', text: value.markdown || (value.error ? `排队失败: ${value.error}` : JSON.stringify(value)) }]
+          render: (args, value) => [{
+            type: 'text',
+            text: value.error
+              ? `文件读取失败: ${value.error}`
+              : (value.kind === 'image'
+                ? `已读取图片 ${value.name}（${value.size} 字节），data URL 已返回供垫图复用。`
+                : `已读取 ${value.name}${value.truncated ? '（正文超过 32k 字符已截断）' : ''}：\n\n${value.text}`)
+          }]
         },
-        isConcurrencySafe: () => false,
+        isConcurrencySafe: () => true,
         async execute(args) {
-          const sessionId = args.session_id || 'default';
-          if (toolCircuitBreaker.isTripped(sessionId)) {
-            return { success: false, status: 'circuit_broken', error: '画布生成工具连续失败超限，已触发 30 秒熔断保护，请告知用户稍后手动重试。' };
-          }
-          // H3 双保险之二：付费入队同样受服务端硬闸门约束（0.3.x 提示词可能失效）
-          const guard = enforcePaidToolGuard({ toolName: 'winetoken_canvas_generate', args, detected });
-          if (!guard.ok) return { success: false, status: guard.status, error: guard.error };
           try {
-            const queued = canvasBridge.enqueueGeneration({
-              panelId: args.panelId || '', prompt: args.prompt || '',
-              kind: args.kind === 'video' ? 'video' : 'image', model: args.model || ''
+            const result = localFilesBridge.readFile(args.file_path, {
+              roots: args.roots
             });
-            toolCircuitBreaker.recordSuccess(sessionId);
+            if (!result.ok) {
+              return { success: false, error: result.reason || 'read-failed' };
+            }
             return {
-              success: true, taskId: queued.taskId, status: queued.status,
-              markdown: `已把 ${args.kind === 'video' ? '视频' : '图片'} 生成任务 ${queued.taskId} 排入画布队列，等待画布前端执行。任务仅入队，尚未产生扣费。`
+              success: true,
+              path: result.path,
+              name: result.name,
+              kind: result.kind,
+              size: result.size,
+              totalChars: result.totalChars,
+              truncated: result.truncated,
+              text: result.text,
+              mime: result.mime,
+              dataUrl: result.dataUrl,
+              hint: result.hint
             };
           } catch (err) {
-            toolCircuitBreaker.recordFailure(sessionId);
             return { success: false, error: err.message };
           }
         }
       });
     }
 
-    // Phase A：付费铁律 section 已在 registerHandler 之外无条件注入（见函数开头）。
-    // 此处不再重复注册同名 section——0.3.0 按 name 去重，重复会导致 assemble 冲突。
-    console.log('[WineToken Plugin] [OK] 成功注入 AI 绘图/视频生成/视频任务查询/画布协作 共 6 大原生 Tools/Skill。');
+    const toolCount = 3 + (localFilesBridge ? 2 : 0);
+    console.log(`[WineToken Plugin] [OK] 成功注入 AI 绘图/视频生成/视频任务查询${localFilesBridge ? '/本地文件' : ''} 共 ${toolCount} 大原生 Tools/Skill。`);
   };
 
   // 延迟注入分支：systemPrompt 服务若晚于 tools 就绪，需在 inject 回调里补注入（ensurePolicy 幂等）。
@@ -1279,5 +1263,6 @@ module.exports = {
   requestVideoGeneration,
   fetchVideoTaskStatus,
   queryVideoTask,
-  resolveGrokVideoResolution
+  resolveGrokVideoResolution,
+  localFilesBridge
 };
