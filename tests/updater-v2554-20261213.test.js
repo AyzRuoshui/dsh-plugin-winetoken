@@ -201,7 +201,113 @@ test('下载源白名单：非法版本号被拒绝，合法版本号只产两�
   assert.throws(() => updater.buildDownloadUrls('../../evil'), /非法版本号/);
   const urls = updater.buildDownloadUrls('2.5.55');
   assert.equal(urls.tarballUrls.length, 2);
-  assert.equal(urls.tarballUrls[0], 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.55.tar.gz');
+  // v2.5.66：tarball 必须与 checksums 同源——Release asset，禁止再指 GitHub 自动源码归档
+  assert.equal(urls.tarballUrls[0], 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases/download/v2.5.55/dsh-plugin-winetoken-v2.5.55.tar.gz');
   assert.equal(urls.tarballUrls[1].startsWith('https://ghproxy.net/https://github.com/'), true);
   assert.equal(updater.checkIntervalMs() >= 4 * 60 * 60 * 1000, true);
+});
+
+// v2.5.66 真实下载路径：用注入的假 https.get 覆盖 302 白名单跟随 / 恶意跳转拒绝 / 多 URL 回退，零真实网络。
+function fakeRes(statusCode, headers, chunks) {
+  const handlers = {};
+  const res = {
+    statusCode,
+    headers: headers || {},
+    resume() {},
+    destroy() {},
+    on(ev, fn) { handlers[ev] = fn; return res; },
+    emitBody() {
+      (chunks || []).forEach(c => handlers.data && handlers.data(Buffer.from(c)));
+      handlers.end && handlers.end();
+    }
+  };
+  return res;
+}
+function fakeReq() {
+  const req = { on() { return req; }, destroy() {} };
+  return req;
+}
+
+test('真实下载：302 到 GitHub CDN 白名单域自动跟随并落盘', async () => {
+  const root = tmpDir('dlredir');
+  const dest = path.join(root, 'pkg.tar.gz');
+  const seen = [];
+  const fetchGet = (url, opts, cb) => {
+    seen.push(String(url));
+    if (seen.length === 1) {
+      const r = fakeRes(302, { location: 'https://release-assets.githubusercontent.com/x/pkg.tar.gz' });
+      process.nextTick(() => cb(r));
+    } else {
+      const r = fakeRes(200, {}, ['PAYLOAD']);
+      process.nextTick(() => { cb(r); r.emitBody(); });
+    }
+    return fakeReq();
+  };
+  const res = await updater.downloadAsset(['https://github.com/x/y/releases/download/v1/pkg.tar.gz'], dest, { fetchGet });
+  assert.equal(res.ok, true);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].startsWith('https://release-assets.githubusercontent.com/'), true);
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'PAYLOAD');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('真实下载：302 到恶意域拒绝跟随，改试下一条 URL', async () => {
+  const root = tmpDir('dlevil');
+  const dest = path.join(root, 'pkg.tar.gz');
+  const good = 'https://ghproxy.net/https://github.com/x/y/releases/download/v1/pkg.tar.gz';
+  const seen = [];
+  const fetchGet = (url, opts, cb) => {
+    seen.push(String(url));
+    if (url.startsWith('https://evil')) throw new Error('不应访问恶意域: ' + url);
+    if (seen.length === 1) {
+      const r = fakeRes(302, { location: 'https://evil.example/payload' });
+      process.nextTick(() => cb(r));
+    } else {
+      const r = fakeRes(200, {}, ['OK2']);
+      process.nextTick(() => { cb(r); r.emitBody(); });
+    }
+    return fakeReq();
+  };
+  const res = await updater.downloadAsset(['https://github.com/x/y/releases/download/v1/pkg.tar.gz', good], dest, { fetchGet });
+  assert.equal(res.ok, true);
+  assert.equal(seen.includes(good), true);
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'OK2');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('真实下载：全部 URL 失败返回 download-failed（不写文件）', async () => {
+  const root = tmpDir('dlfail');
+  const dest = path.join(root, 'pkg.tar.gz');
+  const fetchGet = (url, opts, cb) => {
+    const r = fakeRes(302, { location: 'https://evil.example/x' });
+    process.nextTick(() => cb(r));
+    return fakeReq();
+  };
+  const res = await updater.downloadAsset(['https://github.com/a', 'https://github.com/b'], dest, { fetchGet });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'download-failed');
+  assert.equal(fs.existsSync(dest), false);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('版本检测回退：跳转解析 tag 构造合法 release 对象', async () => {
+  const rel = await updater.fetchReleaseViaRedirect(async (u) => {
+    assert.equal(u, 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases/latest');
+    return '/AyzRuoshui/dsh-plugin-winetoken/releases/tag/v2.5.66';
+  });
+  assert.equal(rel.tag_name, 'v2.5.66');
+  assert.equal(rel.html_url, 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases/tag/v2.5.66');
+  const v = updater.validateRelease(rel);
+  assert.equal(v.ok, true);
+  assert.equal(v.version, '2.5.66');
+  const none = await updater.fetchReleaseViaRedirect(async () => 'no tag here');
+  assert.equal(none, null);
+});
+
+test('安装白名单：scripts/*.cjs 放行（updater 依赖 tar-util 随包更新），越界路径仍拒', () => {
+  assert.equal(updater.isAllowedInstallPath('scripts/tar-util.cjs'), true);
+  assert.equal(updater.isAllowedInstallPath('dsh-plugin-winetoken-v2.5.66/scripts/release.cjs'), true);
+  assert.equal(updater.isAllowedInstallPath('scripts/evil.sh'), false);
+  assert.equal(updater.isAllowedInstallPath('src/config.json'), false);
+  assert.equal(updater.isAllowedInstallPath('../evil.js'), false);
 });

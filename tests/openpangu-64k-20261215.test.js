@@ -60,9 +60,9 @@ test('PG64K N5 相邻 DeepSeek 384K 基线不受误伤', () => {
   }
 });
 
-test('PG64K N6 版本 pin 2.5.65 且发布正文保留 ghproxy 加速地址', () => {
+test('PG64K N6 版本 pin 2.5.66 且发布正文保留 ghproxy 加速地址', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.5.65');
+  assert.equal(pkg.version, '2.5.66');
   const release = fs.readFileSync(path.join(ROOT, 'scripts', 'release.cjs'), 'utf8');
   assert.ok(release.includes('ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/'));
   assert.ok(release.includes(ID));

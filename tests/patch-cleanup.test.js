@@ -401,7 +401,7 @@ test('PatchCleanup - 装时先清后写自愈幂等与 ensureBaselineProviderInP
     assert.strictEqual(ensureBaselineProviderInPatch({ patchFile }), true);
     const afterHeal = fs.readFileSync(patchFile, 'utf-8');
     assert.strictEqual(inspectPatchState(afterHeal).isCleanSingleWineToken, true);
-    assert.strictEqual(inspectPatchState(afterHeal).winetokenModelCount, 27); // v2.5.65：下架 muse-ember-1.1 后自愈基线固定 27 条
+    assert.strictEqual(inspectPatchState(afterHeal).winetokenModelCount, 27); // v2.5.66：下架 muse-ember-1.1 后自愈基线固定 27 条
 
     // 2. 干净单段动态同步清单（模拟无标记的 configEditor 持久化）不应被基线覆盖
     const customOnline = [

@@ -22461,6 +22461,7 @@ ${script}` }
                   const [updatePhase, setUpdatePhase] = React.useState("");
                   const [updateFailure, setUpdateFailure] = React.useState("");
                   const [updateNonce] = React.useState(() => String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10));
+                  const updateAutoShownRef = React.useRef("");
                   const updateHostRequire = (mod) => {
                     try {
                       const req = typeof globalThis !== "undefined" && globalThis ? globalThis.__WINETOKEN_HOST_REQUIRE__ : null;
@@ -22557,6 +22558,13 @@ ${script}` }
                     writeUpdatePrefs({ ignoredVersion: updateStatus && updateStatus.latestVersion || null, snoozedUntil: 0 });
                     setShowUpdateModal(false);
                   };
+                  React.useEffect(() => {
+                    if (!updateAvailable || showPopover || showUpdateModal) return;
+                    const ver = String(updateStatus && updateStatus.latestVersion || "");
+                    if (!ver || updateAutoShownRef.current === ver) return;
+                    updateAutoShownRef.current = ver;
+                    setShowUpdateModal(true);
+                  }, [updateAvailable, showPopover, showUpdateModal, updateStatus]);
                   React.useEffect(() => {
                     const listener = (b) => setState(b);
                     listeners.add(listener);

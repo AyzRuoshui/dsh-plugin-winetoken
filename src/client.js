@@ -12048,6 +12048,9 @@ $owner.Dispose()
           const [updatePhase, setUpdatePhase] = React.useState('');
           const [updateFailure, setUpdateFailure] = React.useState('');
           const [updateNonce] = React.useState(() => String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10));
+          // v2.5.66：新版自动弹窗仅每版本每会话一次（手动关闭/稍后/忽略后本会话不再自动弹，
+          // 胶囊「新」徽标仍可随时手动打开）；账户弹窗打开中不抢占。
+          const updateAutoShownRef = React.useRef('');
 
           const updateHostRequire = (mod) => {
             try {
@@ -12145,6 +12148,14 @@ $owner.Dispose()
             writeUpdatePrefs({ ignoredVersion: (updateStatus && updateStatus.latestVersion) || null, snoozedUntil: 0 });
             setShowUpdateModal(false);
           };
+
+          React.useEffect(() => {
+            if (!updateAvailable || showPopover || showUpdateModal) return;
+            const ver = String((updateStatus && updateStatus.latestVersion) || '');
+            if (!ver || updateAutoShownRef.current === ver) return;
+            updateAutoShownRef.current = ver;
+            setShowUpdateModal(true);
+          }, [updateAvailable, showPopover, showUpdateModal, updateStatus]);
 
           React.useEffect(() => {
             const listener = (b) => setState(b);

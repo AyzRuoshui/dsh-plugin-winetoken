@@ -132,7 +132,9 @@ function shouldPrompt(status, prefs = {}, now = Date.now()) {
 function buildDownloadUrls(version) {
   if (!VER_RE.test(String(version || ''))) throw new Error('[updater] 非法版本号');
   const name = TARBALL_PREFIX + version + '.tar.gz';
-  const gh = `https://github.com/${REPO_OWNER}/${REPO_NAME}/archive/refs/tags/v${version}.tar.gz`;
+  // v2.5.66：下载源必须与 checksums 同源——release asset（release.cjs 产出并算 SHA 的那个包）。
+  // 此前误指 GitHub 自动源码归档（archive/refs/tags），与 checksums.txt 字节永远对不上，校验必挂。
+  const gh = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${version}/${name}`;
   const proxy = GH_PROXY + gh;
   return {
     tarballName: name,
@@ -178,6 +180,9 @@ function isAllowedInstallPath(name) {
   if (/^src\/[^/]+\.js$/.test(stripped)) return true;
   if (/^src\/vendor\/.+/.test(stripped)) return true;
   if (/^locale\/[^/]+\.json$/.test(stripped)) return true;
+  // v2.5.66：scripts/ 进安装白名单——updater 顶层 require ../scripts/tar-util.cjs，
+  // 发布包若不带 scripts/，从 Release asset 安装的用户更新器加载即失败。仅放行 .cjs 代码文件。
+  if (/^scripts\/[^/]+\.cjs$/.test(stripped)) return true;
   return false;
 }
 /** 纯解包白名单过滤（含 Zip-Slip 防御），供单测直接覆盖。 */
@@ -221,9 +226,62 @@ function fetchJSON(url, hops = 0) {
   });
 }
 
-async function fetchRelease() {
-  let release = await fetchJSON(API_URL);
-  if (!release) release = await fetchJSON(GH_PROXY + API_URL);
+// GET 文本（供版本检测跳转解析）。3xx 只白名单跟随 github.com / ghproxy.net / codeload.github.com，
+// 其余域名拒绝；非 200 或网络失败返回 null。与 fetchJSON 同口径，禁止跟随到任意第三方域。
+function fetchText(url, hops = 0) {
+  return new Promise((resolve) => {
+    if (hops > 5) return resolve(null);
+    https.get(url, {
+      headers: {
+        'User-Agent': 'WineToken-DSH-VersionChecker',
+        'Accept': 'text/html,application/json'
+      },
+      timeout: 8000
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        const loc = String(res.headers.location);
+        if (/^https:\/\/(github\.com|ghproxy\.net|codeload\.github\.com)\//.test(loc)) {
+          res.resume();
+          return resolve(fetchText(loc, hops + 1));
+        }
+        res.resume();
+        return resolve(null);
+      }
+      if (res.statusCode !== 200) { res.resume(); return resolve(null); }
+      let body = '';
+      res.on('data', chunk => { body += chunk; if (body.length > 512 * 1024) res.destroy(); });
+      res.on('end', () => resolve(body));
+    }).on('error', () => resolve(null))
+      .on('timeout', function () { this.destroy(); resolve(null); });
+  });
+}
+
+// v2.5.66：远程版本检测的三级回退。
+// 1) api.github.com 直连；2) ghproxy 代理 api（当前 ghproxy 对 api.github.com 返回 403，已证无效，保留兼容）；
+// 3) github.com/.../releases/latest 跳转解析 tag（ghproxy 可代理 github.com 域名，且支持跳转到 codeload/github 官方域）。
+// 第 3 级只取版本号、不取正文，releaseNotes 留空，validateRelease 的 URL 校验仍按固定前缀构造。
+const LATEST_RELEASE_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+
+async function fetchReleaseViaRedirect(fetchText) {
+  const text = await fetchText(LATEST_RELEASE_URL);
+  if (typeof text !== 'string') return null;
+  const m = /\/releases\/tag\/(v\d+\.\d+\.\d+)/.exec(text);
+  if (!m) return null;
+  const tag = m[1];
+  return {
+    tag_name: tag,
+    html_url: RELEASE_PREFIX + 'tag/' + tag,
+    body: ''
+  };
+}
+
+async function fetchRelease(options = {}) {
+  const fetchJsonFn = (typeof options.fetchJSON === 'function') ? options.fetchJSON : fetchJSON;
+  const fetchTextFn = (typeof options.fetchText === 'function') ? options.fetchText : fetchText;
+  let release = await fetchJsonFn(API_URL);
+  if (!release) release = await fetchJsonFn(GH_PROXY + API_URL);
+  if (!release) release = await fetchReleaseViaRedirect(fetchTextFn);
+  if (!release) release = await fetchReleaseViaRedirect(async (u) => fetchTextFn(GH_PROXY + u));
   return release;
 }
 
@@ -249,7 +307,7 @@ async function checkAndUpdate(options = {}) {
     loadFailStreak(options);
     const pkg = readJSON(path.join(pluginRoot(options), 'package.json'));
     const currentVersion = (pkg && pkg.version) || '0.0.0';
-    const release = await fetchRelease();
+    const release = await fetchRelease(options);
     if (!release) {
       bumpFailStreak(options);
       if (!options.quiet) console.warn('[WineToken Updater] 未能获取远程版本信息（静默降级）');
@@ -300,42 +358,58 @@ function getUpdateStatus(options = {}) {
 // ---------------------------------------------------------------------------
 // 用户点击后的可信安装链路
 // ---------------------------------------------------------------------------
+// GitHub 下载必经 302 跳转（release asset → release-assets.githubusercontent.com，
+// 自动归档 → codeload.github.com，ghproxy 镜像回源同理）。只允许跳到这些
+// GitHub 官方 CDN 域名，其余一律拒绝并继续下一条 URL（fail-closed）。
+const REDIRECT_ALLOW_RE = /^https:\/\/(release-assets\.githubusercontent\.com|codeload\.github\.com|objects\.githubusercontent\.com|github\.com|ghproxy\.net)\//;
+
 function downloadAsset(urls, dest, options = {}) {
   const timeoutMs = Number(options.downloadTimeoutMs) || 20000;
+  const getOnce = (typeof options.fetchGet === 'function') ? options.fetchGet : https.get.bind(https);
   return new Promise((resolve) => {
     let idx = 0;
     const tryNext = () => {
       if (idx >= urls.length) return resolve({ ok: false, reason: 'download-failed' });
       const url = urls[idx++];
-      https.get(url, {
-        headers: { 'User-Agent': 'WineToken-DSH-Updater', 'Accept': 'application/octet-stream' },
-        timeout: timeoutMs
-      }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          res.resume();
-          return resolve({ ok: false, reason: 'redirect-not-allowed' });
-        }
-        if (res.statusCode !== 200) { res.resume(); return tryNext(); }
-        let bytes = 0;
-        const chunks = [];
-        let aborted = false;
-        res.on('data', chunk => {
-          bytes += chunk.length;
-          if (bytes > MAX_ASSET_BYTES) {
-            aborted = true;
-            res.destroy();
-          } else {
-            chunks.push(chunk);
+      tryDownload(url, 0);
+    };
+    const tryDownload = (url, hops) => {
+      if (hops > 5) return tryNext();
+      let req;
+      try {
+        req = getOnce(url, {
+          headers: { 'User-Agent': 'WineToken-DSH-Updater', 'Accept': 'application/octet-stream' },
+          timeout: timeoutMs
+        }, (res) => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            const loc = String(res.headers.location);
+            res.resume();
+            if (REDIRECT_ALLOW_RE.test(loc)) return tryDownload(loc, hops + 1);
+            return tryNext();
           }
+          if (res.statusCode !== 200) { res.resume(); return tryNext(); }
+          let bytes = 0;
+          const chunks = [];
+          let aborted = false;
+          res.on('data', chunk => {
+            bytes += chunk.length;
+            if (bytes > MAX_ASSET_BYTES) {
+              aborted = true;
+              res.destroy();
+            } else {
+              chunks.push(chunk);
+            }
+          });
+          res.on('end', () => {
+            if (aborted) return resolve({ ok: false, reason: 'too-large' });
+            try {
+              fs.writeFileSync(dest, Buffer.concat(chunks));
+              resolve({ ok: true, bytes });
+            } catch (e) { resolve({ ok: false, reason: 'write-failed' }); }
+          });
         });
-        res.on('end', () => {
-          if (aborted) return resolve({ ok: false, reason: 'too-large' });
-          try {
-            fs.writeFileSync(dest, Buffer.concat(chunks));
-            resolve({ ok: true, bytes });
-          } catch (e) { resolve({ ok: false, reason: 'write-failed' }); }
-        });
-      }).on('error', () => tryNext())
+      } catch (_) { return tryNext(); }
+      req.on('error', () => tryNext())
         .on('timeout', function () { this.destroy(); tryNext(); });
     };
     tryNext();
@@ -468,6 +542,7 @@ module.exports = {
   // 纯函数
   compareSemver, plainText, validateRelease, shouldPrompt, buildDownloadUrls,
   verifyArtifacts, isAllowedInstallPath, stripTopDir, extractAndFilter, checkIntervalMs,
+  downloadAsset, fetchRelease, fetchReleaseViaRedirect,
   readPrefs, writePrefs, getUpdateStatus, consumeCommand,
   // 主链路
   checkAndUpdate, installUpdate,

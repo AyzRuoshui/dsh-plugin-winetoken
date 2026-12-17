@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 27, '基线模型数量必须严格为 27 个（v2.5.65 下架 muse-ember-1.1 后）');
+  assert.equal(models.length, 27, '基线模型数量必须严格为 27 个（v2.5.66 下架 muse-ember-1.1 后）');
 
   const expectedNames = {
     'claude-opus-5-5': 'Claude 5.5 Opus',
