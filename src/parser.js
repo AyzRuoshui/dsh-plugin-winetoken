@@ -339,6 +339,14 @@ const EXACT_MODEL_SPECS = {
     isReasoning: true,
     reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
+  'minimax-m4-highspeed': {
+    name: 'minimax-m4-highspeed',
+    contextWindow: 1048576,
+    maxTokens: 262144,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+  },
   // 千问 Qwen
   'qwen-3.8-flash': {
     name: 'qwen-3.8-flash',

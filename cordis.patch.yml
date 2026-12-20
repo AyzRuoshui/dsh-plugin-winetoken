@@ -306,6 +306,18 @@
               medium: medium
               high: high
               max: max
+          - id: minimax-m4-highspeed
+            name: minimax-m4-highspeed
+            contextWindow: 1048576
+            maxTokens: 262144
+            input:
+              - text
+              - image
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+              max: max
           - id: qwen-3.8-flash
             name: qwen-3.8-flash
             contextWindow: 1000000

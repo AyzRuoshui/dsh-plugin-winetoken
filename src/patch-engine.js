@@ -1124,6 +1124,7 @@ function getBaselineModels() {
     { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'minimax-m4', name: 'minimax-m4', contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
+    { id: 'minimax-m4-highspeed', name: 'minimax-m4-highspeed', contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'qwen-3.8-flash', name: 'qwen-3.8-flash', contextWindow: 1000000, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     // Meta Muse：官方上下文 1,048,576；Ember 最大输出 524,288（官方）；Spark 最大输出官方未公开，沿用清单兜底 131072
     { id: 'muse-spark', name: 'Meta Muse Spark', desc: 'Meta Muse 系列多模态推理模型，面向智能体主循环与复杂编码场景。支持图文理解、多档思考与并行工具调用，具备长上下文推理与结构化输出能力，在多步工具协作、知识密集问答、代码编写与长文档分析上表现均衡；可在单一会话内维持跨轮次上下文，适合规划与拆解复杂任务、驱动多轮工具链、完成研究与创作型工作，在多轮交互中保持稳定风格与事实一致性。兼顾推理质量与处理效率。', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } }

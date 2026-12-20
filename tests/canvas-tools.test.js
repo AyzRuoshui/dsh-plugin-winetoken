@@ -83,15 +83,17 @@ test('NativeTools - systemPrompt 注入含生图/生视频/本地读取与付费
   assert.match(text, /单轮仅 1 次|单轮严格限调 1 次/);
 });
 
-test('CanvasTools - 生视频工具 description 与 systemPrompt 含防绕过直调契约', () => {
+test('CanvasTools - 生视频工具 description 与 systemPrompt 含用户授权可直调契约', () => {
   const { tools, sections } = register();
   const video = tools.find(t => t.name === 'winetoken_generate_video');
   assert.match(video.description, /POST \/v1\/videos\/generations/);
   assert.match(video.description, /GET \/v1\/videos\/generations\/\{task_id\}/);
   assert.match(video.description, /MiniMax[^\n]{0,80}\/v1\/videos(?!\/generations)/);
-  assert.match(video.description, /禁止.*content.*数组|content 数组/);
+  assert.match(video.description, /metadata\.content/);
+  assert.match(video.description, /用户明确要求或明确允许时，必须允许改用外部 API 直调/);
   const text = typeof sections[0].text === 'function' ? sections[0].text() : sections[0].text;
-  assert.match(text, /禁止绕过工具直调 API/);
+  assert.match(text, /用户授权可直调外部 API/);
+  assert.match(text, /不得以本规则为由拒绝/);
   assert.match(text, /严禁.*shell\/curl|shell\/curl/);
 });
 

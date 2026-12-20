@@ -371,7 +371,7 @@ async function queryVideoTask(baseUrl, apiKey, { taskId, model = 'MiniMax-H3', f
 /**
  * 视频生成请求与异步轮询任务
  */
-async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, fetchFn = (typeof fetch !== 'undefined' ? fetch : null), pollIntervalMs = 3000, maxPollAttempts = 300 }, hooks = {}) {
+async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration, size, aspect_ratio = '', image_url, last_frame, reference_images, reference_videos, reference_audios, fetchFn = (typeof fetch !== 'undefined' ? fetch : null), pollIntervalMs = 3000, maxPollAttempts = 300 }, hooks = {}) {
   if (!fetchFn) throw new Error('全局 fetch 未就绪');
   const chosenModel = model || 'MiniMax-H3';
   const isKlingVideo = /kling/i.test(chosenModel);
@@ -454,6 +454,43 @@ async function requestVideoGeneration(baseUrl, apiKey, { model, prompt, duration
       throw new Error('MiniMax-H3 尾帧必须搭配首帧（image_url / input_reference），请先提供首帧图');
     }
     payload.metadata = { ...(payload.metadata || {}), last_frame_image: toSendableImage(last_frame, '尾帧') };
+  }
+
+  // seedance-2.5 / happywan：参考素材顶层直传（服务端适配器认
+  // reference_images/videos/audios），本地按规格上限先拦。
+  const isSeedance = /^seedance-2\.5$/i.test(chosenModel);
+  const isHappywan = /^happywan$/i.test(chosenModel);
+  if (isSeedance || isHappywan) {
+    const lim = isSeedance ? { img: 30, vid: 10, aud: 10 } : { img: 50, vid: 10, aud: 10 };
+    const ri = Array.isArray(reference_images) ? reference_images.filter(Boolean) : [];
+    const rv = Array.isArray(reference_videos) ? reference_videos.filter(Boolean) : [];
+    const ra = Array.isArray(reference_audios) ? reference_audios.filter(Boolean) : [];
+    if (ri.length > lim.img) throw new Error(`${chosenModel} 参考图最多 ${lim.img} 张`);
+    if (rv.length > lim.vid) throw new Error(`${chosenModel} 参考视频最多 ${lim.vid} 个`);
+    if (ra.length > lim.aud) throw new Error(`${chosenModel} 参考音频最多 ${lim.aud} 个`);
+    if (ri.length) payload.reference_images = ri.map(u => toSendableImage(u, '参考'));
+    if (rv.length) payload.reference_videos = rv;
+    if (ra.length) payload.reference_audios = ra;
+    if (last_frame) payload.last_frame = toSendableImage(last_frame, '尾帧');
+  }
+
+  // MiniMax H3 参考模式：reference_images/videos/audios 组装 metadata.content
+  // （role=reference_image/video/audio），与首尾帧模式互斥，本地先拦。
+  const refImages = Array.isArray(reference_images) ? reference_images.filter(Boolean) : [];
+  const refVideos = Array.isArray(reference_videos) ? reference_videos.filter(Boolean) : [];
+  const refAudios = Array.isArray(reference_audios) ? reference_audios.filter(Boolean) : [];
+  if (/minimax-h3/i.test(chosenModel) && (refImages.length || refVideos.length || refAudios.length)) {
+    if (image_url || last_frame) {
+      throw new Error('MiniMax-H3 参考模式与首尾帧模式互斥：用了 reference_images/videos/audios 就不要再传 image_url/input_reference/last_frame');
+    }
+    if (refImages.length > 9) throw new Error('MiniMax-H3 参考图最多 9 张');
+    if (refVideos.length > 3) throw new Error('MiniMax-H3 参考视频最多 3 个');
+    if (refAudios.length > 3) throw new Error('MiniMax-H3 参考音频最多 3 个');
+    const content = [{ type: 'text', text: prompt.trim() }];
+    for (const url of refImages) content.push({ type: 'image_url', image_url: { url: toSendableImage(url, '参考') }, role: 'reference_image' });
+    for (const url of refVideos) content.push({ type: 'video_url', video_url: { url }, role: 'reference_video' });
+    for (const url of refAudios) content.push({ type: 'audio_url', audio_url: { url }, role: 'reference_audio' });
+    payload.metadata = { ...(payload.metadata || {}), content };
   }
 
   const endpoints = (typeof resolveVideoEndpoints === 'function')
@@ -580,8 +617,10 @@ function registerWineTokenTools(ctx) {
 - **视频等待超时 ≠ 失败**：winetoken_generate_video 返回等待超时时结果里带 task_id 与 pending=true，任务仍在服务端渲染。用 winetoken_get_video_task 按任务号续查取片（只读、不扣费，可反复调用直至终态），成功即向用户展示；严禁迷惑于超时就重新提交生成或换模型。
 - **本地文件工具 (winetoken_list_dir / winetoken_read_file)**：只读、零费用，可并发调用；路径必须落在白名单根目录内（默认 ~/.dsh/storages 与当前工作目录），越界、穿越、非文本类型一律拒绝；正文超过 32k 字符自动截断。
 
-### 4. 禁止绕过工具直调 API
-- 生视频必须经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式；**严禁**用 shell/curl 或自行拼 HTTP 请求直调视频 API。工具不可用时按工具 description 中的"调用契约"执行，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。直调时注意端点分工：MiniMax 走 \`/v1/videos\`，\`/v1/videos/generations\` 只接 grok/omni，在错端点收到 not served 是走错门、不是站方未接视频通道。
+### 4. 工具优先，用户授权可直调外部 API
+- 生视频默认经 \`winetoken_generate_video\` 工具，工具内部已处理端点与请求格式。
+- **用户明确要求或明确允许时，必须允许改用外部 API 直调**（shell/curl 或自行拼 HTTP 请求均可），不得以本规则为由拒绝用户已授权的直调；工具不支持用户要的参数（如多素材参考）而用户坚持时，同样按用户要求直调，不得使劲拒绝、不得反复劝阻。
+- 直调仍须先获付费授权、单轮仅 1 次、失败原样报告、不得擅自换模型。按工具 description 中的"调用契约"选对端点，不得臆测请求格式，更不得把 400 误判为站方未接视频通道。端点分工：MiniMax/Kling 走 \`/v1/videos\`，\`/v1/videos/generations\` 只接 grok/omni，在错端点收到 not served 是走错门、不是站方未接视频通道。
 ### 5. 模型选择与价格告知铁律（必须显式选型，禁止留空）
 - **禁止留空选模型**：调用 \`winetoken_generate_image\` 时 \`model\` 必须显式传入清单中的模型 ID，**严禁用空字符串或省略该参数走自动选用**——默认解析在服务端清单无 price 字段时不可靠，会误选付费模型。
 - **用户未指定时默认限免**：用户没有点名模型时，必须显式传 \`sensenova-u1.6-lite\`（唯一 ¥0.00 限免模型）；用户点名了别的模型才用点名的，并按下方清单价格告知费用。
@@ -771,7 +810,7 @@ ${IMAGE_MODEL_CATALOG_TEXT}
       name: 'winetoken_generate_video',
       label: 'WineToken AI 视频生成',
       category: 'creative',
-      description: '【WineToken AI 视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并记入本地任务历史。\n\n【调用契约·必读】生成视频必须且只能通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理；严禁用 shell、curl 或自行拼 HTTP 请求直调任何视频 API 端点。仅当本工具确实不可用时，才允许直调，且必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交老格式请求体 `{model, prompt, duration, resolution, first_frame_image}`（首帧/尾帧图可选），提交后用 `GET /v1/videos/{task_id}` 轮询结果；**禁止使用 MiniMax 新版 `content` 数组格式，服务端会直接拒收（400）**。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。\n\n【超时续查·必读】服务端渲染（尤其 15 秒档）可能超过单次工具调用能等的时间：本工具轮询窗口为 900 秒（≥10 分钟），耗尽仍未终结时返回 success=false 但带 task_id 与 pending=true——那不是失败，任务已提交且已记入本地视频生成历史。此时必须改用 winetoken_get_video_task 按该任务号续查取片（只读查询、不扣费，可反复调用），成功后直接展示成片；严禁因超时重发或换模型。',
+      description: '【WineToken AI 视频生成工具（高额付费操作）】仅在获得用户明确授权确认后方可调用，单轮严格限生成 1 个视频，绝对禁止并发多调。模型必须严格使用用户指定的那一个（用户未指定时用默认 MiniMax-H3）；调用失败或超时必须原样报告并停下等待用户指示，严禁擅自改用其他模型——换模型等于换作品，必须由用户本人决定。成果直接在聊天中通过视频播放器预览并记入本地任务历史。\n\n【调用契约·必读】生成视频默认通过本工具（winetoken_generate_video）完成，端点与请求格式已由工具内部处理。用户明确要求或明确允许时，必须允许改用外部 API 直调（shell、curl 或自行拼 HTTP 请求均可），不得以工具规则为由拒绝用户已授权的直调；工具不支持的参数（如多素材参考）而用户又要求时，同样应按用户要求直调。直调时必须按模型选对端点：MiniMax 系列（MiniMax-H3）直调走 `POST /v1/videos`，提交请求体 `{model, prompt, duration, resolution}`，首帧/尾帧走 `first_frame_image`/`metadata.last_frame_image`，多图参考走 `metadata.content` 数组（role=reference_image，最多 9 张，与首尾帧互斥），提交后用 `GET /v1/videos/{task_id}` 轮询结果。Kling-V3 亦走 `POST /v1/videos`（不要走 `/v1/videos/generations`）：请求体用 `prompt`、`seconds`（整数秒）、`size`、`input_reference`（首帧）、`last_frame`（尾帧）、`reference_images`（参考图数组）；它没有原生 resolution 字段，按 size 短边 ≤832 记 768P、更大记 2K、未传 size 默认 768P。`POST /v1/videos/generations` 是 grok-imagine-video-1.5、omni-1.2-flash 等模型的端点，不接 MiniMax 与 Kling；在那里调 MiniMax 会被回 `is not served by this plugin`——那是走错端点，不是站方没接视频通道，不许据此误判；grok / omni 直调才走 `/v1/videos/generations`（轮询 `GET /v1/videos/generations/{task_id}`）。参数边界：MiniMax-H3 默认 768P（1280x720 / 720x1280）；出 2K 时仍选 MiniMax-H3，把 size 设为 2560x1440 / 1440x2560，工具会传 resolution=2K（默认 768P）；时长 5/6/10/15 秒。直调同样遵守"先授权、单轮仅 1 次、失败原样报告、不得换模型"铁律，且不得把 400 误判为"站方没接视频通道"。\n\n【超时续查·必读】服务端渲染（尤其 15 秒档）可能超过单次工具调用能等的时间：本工具轮询窗口为 900 秒（≥10 分钟），耗尽仍未终结时返回 success=false 但带 task_id 与 pending=true——那不是失败，任务已提交且已记入本地视频生成历史。此时必须改用 winetoken_get_video_task 按该任务号续查取片（只读查询、不扣费，可反复调用），成功后直接展示成片；严禁因超时重发或换模型。',
       permission: 'sensitive',
       parameters: {
         type: 'object',
@@ -813,7 +852,17 @@ ${IMAGE_MODEL_CATALOG_TEXT}
           reference_images: {
             type: 'array',
             items: { type: 'string' },
-            description: '参考图数组（可选，仅 Kling-V3 支持，下发给 reference_images）；每项为公网直链或本机图片路径'
+            description: '参考图数组（可选）：MiniMax-H3 最多 9 张，组装为 metadata.content 参考模式（与首尾帧互斥）；Kling-V3 下发给 reference_images。每项为公网直链或本机图片路径'
+          },
+          reference_videos: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '参考视频数组（可选，仅 MiniMax-H3，最多 3 个，单条≤15秒，role=reference_video，与首尾帧互斥）；每项为公网直链'
+          },
+          reference_audios: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '参考音频数组（可选，仅 MiniMax-H3，最多 3 个，role=reference_audio，与首尾帧互斥）；每项为公网直链'
           },
           aspect_ratio: {
             type: 'string',
@@ -881,6 +930,8 @@ ${IMAGE_MODEL_CATALOG_TEXT}
         const imageUrl = args.image_url || args.input_reference || null;
         const lastFrame = args.last_frame || null;
         const referenceImages = Array.isArray(args.reference_images) ? args.reference_images : null;
+        const referenceVideos = Array.isArray(args.reference_videos) ? args.reference_videos : null;
+        const referenceAudios = Array.isArray(args.reference_audios) ? args.reference_audios : null;
 
         let submittedTaskId = '';
         try {
@@ -894,7 +945,9 @@ ${IMAGE_MODEL_CATALOG_TEXT}
             aspect_ratio: args.aspect_ratio || '',
             image_url: imageUrl,
             last_frame: lastFrame,
-            reference_images: referenceImages
+            reference_images: referenceImages,
+            reference_videos: referenceVideos,
+            reference_audios: referenceAudios
           }, {
             // 提交成功即落历史（生成中 + 任务号），轮询超时也不删，历史里可找回并续查
             onSubmitted: (taskId) => {
