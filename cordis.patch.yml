@@ -200,6 +200,18 @@
               medium: medium
               high: high
               max: max
+          - id: kimi-k3.2-flash
+            name: Kimi K3.2 Flash
+            contextWindow: 1048576
+            maxTokens: 131072
+            input:
+              - text
+              - image
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+              max: max
           - id: mimo-v2.6-flash
             name: MiMo V2.6 Flash
             contextWindow: 1048576

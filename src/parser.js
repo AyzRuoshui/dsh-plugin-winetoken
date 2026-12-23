@@ -238,6 +238,19 @@ const EXACT_MODEL_SPECS = {
       max: 'max'
     }
   },
+  'kimi-k3.2-flash': {
+    name: 'Kimi K3.2 Flash',
+    contextWindow: 1048576, // 1M 上下文
+    maxTokens: 131072,
+    input: ['text', 'image'],
+    isReasoning: true,
+    reasoningEfforts: {
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      max: 'max'
+    }
+  },
 
   // 小米 MiMo 系列
   'mimo-v2.6-flash': {
