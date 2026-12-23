@@ -324,10 +324,12 @@ async function checkAndUpdate(options = {}) {
     const prefs = readPrefs(options);
     const newer = compareSemver(v.version, currentVersion) > 0;
     const ignored = !!(prefs.ignoredVersion && compareSemver(v.version, prefs.ignoredVersion) <= 0);
-    // 保护进行中的安装状态或同版本的安装回执，避免 checkAndUpdate 把刚写入的进度/失败原因冲回 idle
+    // 保护进行中的安装状态或同版本的安装回执，避免 checkAndUpdate 把刚写入的进度/失败原因冲回 idle；
+    // 对刚完成（ok === true && currentVersion === v.version）的回执保留 30 秒宽限窗口，防止前端未及轮询就丢提示。
     const prev = readJSON(statusPath(options)) || {};
     const keepInFlight = !!(prev.installPhase && prev.installPhase !== 'idle' && prev.installPhase !== 'done');
-    const keepSameVerResult = !!(prev.latestVersion === v.version && prev.installResult && !(prev.installResult.ok === true && currentVersion === v.version));
+    const recentDone = !!(prev.installResult && prev.installResult.ok === true && currentVersion === v.version && (Date.now() - Number(prev.checkedAt || 0) < 30 * 1000));
+    const keepSameVerResult = !!(prev.latestVersion === v.version && prev.installResult && (!(prev.installResult.ok === true && currentVersion === v.version) || recentDone));
     const preserveInstall = keepInFlight || keepSameVerResult;
     const statusData = {
       hasUpdate: newer && !ignored,

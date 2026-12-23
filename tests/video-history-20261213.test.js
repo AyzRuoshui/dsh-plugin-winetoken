@@ -94,8 +94,8 @@ test('VH5 聊天工具提交成功即触发 onSubmitted 回调（历史入口可
   assert.deepEqual(submitted, ['task_381_x']);
 });
 
-test('VH6 版本 pin 2.5.71，发布正文保留 ghproxy 与续查工具说明', () => {
-  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '2.5.71');
+test('VH6 版本 pin 2.5.72，发布正文保留 ghproxy 与续查工具说明', () => {
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '2.5.72');
   const rel = fs.readFileSync(path.join(ROOT, 'scripts', 'release.cjs'), 'utf8');
   assert.ok(rel.includes('gh-proxy.com'), 'Release 正文缺 ghproxy 国内加速地址');
   assert.ok(rel.includes('winetoken_get_video_task'), 'Release 正文缺视频续查工具保留说明');

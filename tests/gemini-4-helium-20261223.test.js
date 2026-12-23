@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.71 回归测试：
+ * v2.5.72 回归测试：
  *  1) gemini-4-hydrogen 下架 / gemini-4-helium 上架（三处离线基线）
  *  2) release.cjs / build-tarball.cjs 排除 src/config.json 且打包产物全部通过 updater 白名单
  *  3) gh-proxy.com 镜像切换（无 ghproxy.net 残留）
@@ -58,7 +58,7 @@ test('H2 release.cjs 与 build-tarball.cjs 排除 src/config.json 且所有 ship
   const blMatch = releaseSrc.match(/const blacklist = (\/.*\/i);/);
   assert.ok(blMatch, '未找到 release.cjs 的 blacklist 正则');
   const blacklist = eval(blMatch[1]);
-  const topDir = 'dsh-plugin-winetoken-v2.5.71/';
+  const topDir = 'dsh-plugin-winetoken-v2.5.72/';
   const files = [];
   const pushDir = (relDir) => {
     const abs = path.join(ROOT, relDir);
@@ -88,7 +88,7 @@ test('H2 release.cjs 与 build-tarball.cjs 排除 src/config.json 且所有 ship
 
 test('H3 国内加速镜像统一切换 gh-proxy.com（无 ghproxy.net 残留）', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.strictEqual(pkg.version, '2.5.71');
+  assert.strictEqual(pkg.version, '2.5.72');
   for (const rel of ['README.md', 'scripts/release.cjs', 'src/updater.js']) {
     const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.ok(!txt.includes('ghproxy.net'), `${rel} 不得残留 ghproxy.net`);
@@ -135,7 +135,7 @@ test('H4 updater downloadAsset 上报进度且 checkAndUpdate 不覆写进行中
     fs.writeFileSync(path.join(storages, 'winetoken_update_status.json'), JSON.stringify({
       hasUpdate: true,
       currentVersion: '2.5.69',
-      latestVersion: '2.5.71',
+      latestVersion: '2.5.72',
       installPhase: 'idle',
       installProgress: null,
       installResult: { ok: false, reason: 'unsafe-package' }
@@ -145,8 +145,8 @@ test('H4 updater downloadAsset 上报进度且 checkAndUpdate 不覆写进行中
       storageDir: storages,
       pluginRoot,
       fetchJSON: async () => ({
-        tag_name: 'v2.5.71',
-        html_url: 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases/tag/v2.5.71',
+        tag_name: 'v2.5.72',
+        html_url: 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases/tag/v2.5.72',
         body: 'notes'
       }),
       quiet: true
@@ -166,7 +166,7 @@ test('H5 update-bridge 同一次 edit 回写 updateResult，client.js 含进度�
       const entry = {
         options: { id: 'llm-pi-ai' },
         fiber: {},
-        config: { providers: { winetoken: { updateCommand: { action: 'install', version: '2.5.71', nonce: 'x' } } } }
+        config: { providers: { winetoken: { updateCommand: { action: 'install', version: '2.5.72', nonce: 'x' } } } }
       };
       return {
         entries: () => [entry],
@@ -177,7 +177,7 @@ test('H5 update-bridge 同一次 edit 回写 updateResult，client.js 含进度�
       };
     }
   };
-  await UB.clearUpdateCommand(ctx, { nonce: 'x', version: '2.5.71', ok: true, reason: 'ok', ts: 1 });
+  await UB.clearUpdateCommand(ctx, { nonce: 'x', version: '2.5.72', ok: true, reason: 'ok', ts: 1 });
   assert.ok(saved);
   assert.strictEqual(Object.prototype.hasOwnProperty.call(saved.providers.winetoken, 'updateCommand'), false);
   assert.strictEqual(saved.providers.winetoken.updateResult.ok, true);

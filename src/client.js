@@ -2519,6 +2519,7 @@
           const [updateDone, setUpdateDone] = React.useState(false);
           const [updateChannel, setUpdateChannel] = React.useState(null);
           const [updateSubmitting, setUpdateSubmitting] = React.useState(false);
+          const [updateTargetInfo, setUpdateTargetInfo] = React.useState(null);
           const [updateNonce, setUpdateNonce] = React.useState(() => String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10));
           // v2.5.66：新版自动弹窗仅每版本每会话一次（手动关闭/稍后/忽略后本会话不再自动弹，
           // 胶囊「新」徽标仍可随时手动打开）；账户弹窗打开中不抢占。
@@ -2683,6 +2684,14 @@
               setUpdateProgress(100);
               setUpdateChannel(null);
               setUpdateFailure('');
+              const doneVer = String(installResult.version || (effectiveStatus && effectiveStatus.latestVersion) || '').trim();
+              if (doneVer) {
+                setUpdateTargetInfo((prev) => prev || {
+                  version: doneVer,
+                  currentVersion: String((effectiveStatus && effectiveStatus.currentVersion) || ''),
+                  releaseNotes: String((effectiveStatus && effectiveStatus.releaseNotes) || '')
+                });
+              }
             }
             if (installProgress !== null) {
               setUpdateProgress(installProgress);
@@ -2757,11 +2766,22 @@
             if (updateSubmitting || updateDone || updateChannel) return;
             setUpdateFailure('');
             setUpdateDone(false);
-            const targetVer = (effectiveStatus && effectiveStatus.latestVersion) || '';
+            const targetVer = (effectiveStatus && effectiveStatus.latestVersion)
+              || (updateTargetInfo && updateTargetInfo.version) || '';
             if (!targetVer) {
               setUpdateFailure('未获取到目标版本号，请稍后重试');
               return;
             }
+            const curVerSnap = (effectiveStatus && effectiveStatus.currentVersion)
+              || (updateTargetInfo && updateTargetInfo.currentVersion)
+              || ((typeof __WINETOKEN_CLIENT_VERSION__ !== 'undefined' && __WINETOKEN_CLIENT_VERSION__) || '');
+            const notesSnap = (effectiveStatus && effectiveStatus.releaseNotes)
+              || (updateTargetInfo && updateTargetInfo.releaseNotes) || '';
+            setUpdateTargetInfo({
+              version: targetVer,
+              currentVersion: curVerSnap,
+              releaseNotes: notesSnap
+            });
             const nextNonce = String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10);
             setUpdateNonce(nextNonce);
             setUpdateSubmitting(true);
@@ -2884,12 +2904,30 @@
             ]);
           }
 
-          const modalLatestVer = (effectiveStatus && effectiveStatus.latestVersion) || '';
-          const modalCurrentVer = (effectiveStatus && effectiveStatus.currentVersion)
-            || ((typeof __WINETOKEN_CLIENT_VERSION__ !== 'undefined' && __WINETOKEN_CLIENT_VERSION__) || '');
-          const modalNotes = (effectiveStatus && effectiveStatus.releaseNotes) || '';
+          const updateInFlight = !!(updateSubmitting || updateChannel);
+          const canDismissModal = !updateInFlight;
+          const modalLatestVer = (updateTargetInfo && updateTargetInfo.version && (updateInFlight || updateDone))
+            ? updateTargetInfo.version
+            : ((effectiveStatus && effectiveStatus.latestVersion) || (updateTargetInfo && updateTargetInfo.version) || '');
+          const modalCurrentVer = (updateTargetInfo && updateTargetInfo.currentVersion && (updateInFlight || updateDone))
+            ? updateTargetInfo.currentVersion
+            : ((effectiveStatus && effectiveStatus.currentVersion)
+              || ((typeof __WINETOKEN_CLIENT_VERSION__ !== 'undefined' && __WINETOKEN_CLIENT_VERSION__) || ''));
+          const modalNotes = (updateTargetInfo && updateTargetInfo.releaseNotes && (updateInFlight || updateDone))
+            ? updateTargetInfo.releaseNotes
+            : ((effectiveStatus && effectiveStatus.releaseNotes) || (updateTargetInfo && updateTargetInfo.releaseNotes) || '');
+          const modalTitle = updateDone
+            ? `已更新至 v${modalLatestVer}`
+            : (updateInFlight ? `正在更新至 v${modalLatestVer}` : `发现新版本 v${modalLatestVer}`);
+          const showUpdateBadge = updateInFlight || updateDone || updateAvailable;
+          const updateBadgeText = updateInFlight ? '更' : (updateDone ? '重载' : '新');
+          const updateBadgeColor = updateInFlight ? '#06b6d4' : '#22c55e';
+          const updateBadgeBorder = updateInFlight ? 'rgba(6,182,212,0.55)' : 'rgba(34,197,94,0.5)';
 
-          const updateModalNode = (updateAvailable && showUpdateModal && effectiveStatus) ? h('div', {
+          // 更新进行中或已更新待重载期间，即使后台刷新把 hasUpdate 变为 false 也保持弹窗可展示，
+          // 避免 100% 完成提示一闪而没或进度条中途消失。
+          const modalVisible = showUpdateModal && (updateInFlight || updateDone || (updateAvailable && !!effectiveStatus));
+          const updateModalNode = modalVisible ? h('div', {
             key: 'update-modal',
             style: {
               position: 'fixed',
@@ -2911,7 +2949,8 @@
             },
             onClick: (e) => {
               if (e && e.stopPropagation) e.stopPropagation();
-              if (e && e.target === e.currentTarget) setShowUpdateModal(false);
+              // 更新进行中禁止点击遮罩误关弹窗；空闲或已更新完成时允许关闭。
+              if (canDismissModal && e && e.target === e.currentTarget) setShowUpdateModal(false);
             }
           }, h('div', {
             onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); },
@@ -2933,8 +2972,9 @@
             h('button', {
               key: 'close-btn',
               type: 'button',
+              disabled: !canDismissModal,
               'aria-label': '关闭更新弹窗',
-              onClick: () => setShowUpdateModal(false),
+              onClick: () => { if (canDismissModal) setShowUpdateModal(false); },
               style: {
                 position: 'absolute',
                 top: '14px',
@@ -2944,7 +2984,8 @@
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                cursor: 'pointer',
+                cursor: canDismissModal ? 'pointer' : 'not-allowed',
+                opacity: canDismissModal ? 1 : 0.35,
                 background: 'transparent',
                 border: 'none',
                 borderRadius: '6px',
@@ -2955,7 +2996,7 @@
               }
             }, '×'),
             h('div', { key: 'title', style: { fontSize: '15px', fontWeight: '700', marginBottom: '4px', paddingRight: '28px' } },
-              `发现新版本 v${modalLatestVer}`),
+              modalTitle),
             h('div', { key: 'cur-ver', style: { fontSize: '11px', color: theme.textMuted, marginBottom: '12px' } },
               `当前版本 v${modalCurrentVer}`),
             h('div', {
@@ -3036,8 +3077,10 @@
               h('button', {
                 key: 'snooze',
                 type: 'button',
+                disabled: updateInFlight,
                 style: {
-                  cursor: 'pointer',
+                  cursor: updateInFlight ? 'not-allowed' : 'pointer',
+                  opacity: updateInFlight ? 0.45 : 1,
                   fontSize: '12px',
                   color: theme.textMuted,
                   background: 'transparent',
@@ -3045,9 +3088,9 @@
                   borderRadius: '6px',
                   padding: '6px 12px'
                 },
-                onClick: handleSnooze
-              }, '稍后'),
-              h('button', {
+                onClick: updateDone ? (() => setShowUpdateModal(false)) : handleSnooze
+              }, updateDone ? '关闭' : '稍后'),
+              (!updateInFlight && !updateDone) ? h('button', {
                 key: 'ignore',
                 type: 'button',
                 style: {
@@ -3059,10 +3102,12 @@
                   padding: '6px 4px'
                 },
                 onClick: handleIgnoreVersion
-              }, '忽略本版本')
+              }, '忽略本版本') : null
             ]),
             h('div', { key: 'hint', style: { fontSize: '10px', color: theme.textMuted, marginTop: '12px', opacity: 0.8 } },
-              '更新完成后请点击宿主「重载窗口」或重启客户端生效。')
+              updateDone
+                ? '更新已写入磁盘，请点击宿主「重载窗口」或重启客户端生效。'
+                : '更新完成后请点击宿主「重载窗口」或重启客户端生效。')
           ])) : null;
 
           // 通过 Portal 挂到 document.body，脱离底部输入框祖先的 transform/backdrop-filter containing block
@@ -3090,21 +3135,21 @@
                 setShowPopover((prev) => !prev);
               }
             }, [
-              updateAvailable ? h('span', {
+              showUpdateBadge ? h('span', {
                 key: 'update-badge',
                 onClick: (e) => { if (e) e.stopPropagation(); setShowUpdateModal(true); },
                 style: {
                   cursor: 'pointer',
                   fontSize: '9px',
-                  color: '#22c55e',
-                  border: '1px solid rgba(34,197,94,0.5)',
+                  color: updateBadgeColor,
+                  border: `1px solid ${updateBadgeBorder}`,
                   borderRadius: '3px',
                   padding: '0 3px',
                   marginRight: '5px',
                   fontWeight: '700',
                   letterSpacing: '0.2px'
                 }
-              }, '新') : null,
+              }, updateBadgeText) : null,
               state.isSuper ? h('span', {
                 style: {
                   display: 'inline-flex',

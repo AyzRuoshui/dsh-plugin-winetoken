@@ -1,7 +1,7 @@
 # DeepSeek Harness (DSH) - WineToken 原生聚合插件
 
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-v0.2.2--rc.2-blue)](https://github.com/deepseek-ai/deepseek-harness)
-[![Version](https://img.shields.io/badge/version-2.5.71-green.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-2.5.72-green.svg)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Release](https://img.shields.io/github/v/release/AyzRuoshui/dsh-plugin-winetoken)](https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases)
 
@@ -37,11 +37,11 @@
 4. 粘贴安装地址：
    - **国内免魔法高速镜像**：
      ```text
-     https://gh-proxy.com/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.71.tar.gz
+     https://gh-proxy.com/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.72.tar.gz
      ```
    - **GitHub 官方直链**：
      ```text
-     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.71.tar.gz
+     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.72.tar.gz
      ```
 5. 点击确认完成安全增量安装；首次在底部点击状态胶囊配置 API Key 即可！
 
@@ -83,13 +83,14 @@ dsh-plugin-winetoken/
 │   └── publish_to_github.cjs   # 基于 GitHub REST API 的免 Git CLI 发布引擎 (带脱敏审计)
 ├── cordis.patch.yml            # 官方 Bundle 补丁定义
 ├── icon.svg                    # 官方规范矢量图标
-└── package.json                # 插件元数据与依赖定义 (v2.5.71)
+└── package.json                # 插件元数据与依赖定义 (v2.5.72)
 ```
 
 ---
 
 ## 兼容性与更新说明
 
+- **v2.5.72 升级弹窗交互与回执体验修复**：修复状态文件缺失时 `stale-command` 静默无回执问题（补跑 `checkAndUpdate` 并回写 `updateResult` 与提示文案）；更新进行中禁用点击遮罩/关闭按钮防误关进度条；安装完成或刷新状态时保留弹窗与胶囊「重载」徽标（`checkAndUpdate` 对刚完成回执保留 30 秒宽限），避免 100% 提示一闪而没。
 - **v2.5.71 模型切换与 0.3.x 升级弹窗彻底修复**：下架 `gemini-4-hydrogen` 并上架 `gemini-4-helium`（1M 上下文 / 65536 最大输出 / 图文 / 三档思考）；修复 DSH `0.3.x` 沙箱升级弹窗空指针、`createPortal` 全屏居中、`async requestUpdate`、安装进度条与终态回执轮询、`src/config.json` 打包排除；国内加速镜像切换至 `gh-proxy.com`。
 - **v2.5.70 上架 Kimi K3.2 Flash**：离线基线三处（src/parser.js / src/patch-engine.js / cordis.patch.yml）同步新增 1M 上下文 Flash 模型，双树测试全绿
 - **v2.5.70 精简内置创作工坊与画布**：彻底移除左侧「创作工坊」入口、`HostedCanvasPage`、`StudioPage`、13 个 `canvas-*.js` 与 `winetoken_canvas_*` 工具，客户端包体大幅瘦身（无限画布能力已独立迁移至 BeefTV 外部插件方案）；完整保留 5 个对话原生工具（`winetoken_generate_image`、`winetoken_generate_video`、`winetoken_get_video_task`、`winetoken_list_dir`、`winetoken_read_file`）、模型动态同步、双账轨胶囊及 L3 自更新。

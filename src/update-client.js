@@ -96,6 +96,7 @@ function failureLabel(reason) {
     case 'download-failed':
     case 'too-large': return '下载失败，未作任何改动，请稍后重试';
     case 'invalid-version': return '版本信息非法，已取消安装';
+    case 'stale-command': return '本地检测状态尚未就绪或版本已变更，请重试';
     default: return '安装未完成，原文件未改动';
   }
 }

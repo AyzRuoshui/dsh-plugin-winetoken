@@ -100,6 +100,8 @@
             return "\u4E0B\u8F7D\u5931\u8D25\uFF0C\u672A\u4F5C\u4EFB\u4F55\u6539\u52A8\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
           case "invalid-version":
             return "\u7248\u672C\u4FE1\u606F\u975E\u6CD5\uFF0C\u5DF2\u53D6\u6D88\u5B89\u88C5";
+          case "stale-command":
+            return "\u672C\u5730\u68C0\u6D4B\u72B6\u6001\u5C1A\u672A\u5C31\u7EEA\u6216\u7248\u672C\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u8BD5";
           default:
             return "\u5B89\u88C5\u672A\u5B8C\u6210\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8";
         }
@@ -2480,6 +2482,7 @@
                   const [updateDone, setUpdateDone] = React.useState(false);
                   const [updateChannel, setUpdateChannel] = React.useState(null);
                   const [updateSubmitting, setUpdateSubmitting] = React.useState(false);
+                  const [updateTargetInfo, setUpdateTargetInfo] = React.useState(null);
                   const [updateNonce, setUpdateNonce] = React.useState(() => String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10));
                   const updateAutoShownRef = React.useRef("");
                   const updateHostRequire = (mod) => {
@@ -2598,7 +2601,7 @@
                         });
                         if (!res.ok) return;
                         const data = await res.json();
-                        const cur = "2.5.71";
+                        const cur = "2.5.72";
                         const rel = UpdateClient.validateRemoteRelease(data, "AyzRuoshui", "dsh-plugin-winetoken", cur);
                         if (cancelled || !rel) return;
                         if (UpdateClient.compare(rel.latestVersion, cur) > 0) {
@@ -2631,6 +2634,14 @@
                       setUpdateProgress(100);
                       setUpdateChannel(null);
                       setUpdateFailure("");
+                      const doneVer = String(installResult.version || effectiveStatus && effectiveStatus.latestVersion || "").trim();
+                      if (doneVer) {
+                        setUpdateTargetInfo((prev) => prev || {
+                          version: doneVer,
+                          currentVersion: String(effectiveStatus && effectiveStatus.currentVersion || ""),
+                          releaseNotes: String(effectiveStatus && effectiveStatus.releaseNotes || "")
+                        });
+                      }
                     }
                     if (installProgress !== null) {
                       setUpdateProgress(installProgress);
@@ -2701,11 +2712,18 @@
                     if (updateSubmitting || updateDone || updateChannel) return;
                     setUpdateFailure("");
                     setUpdateDone(false);
-                    const targetVer = effectiveStatus && effectiveStatus.latestVersion || "";
+                    const targetVer = effectiveStatus && effectiveStatus.latestVersion || updateTargetInfo && updateTargetInfo.version || "";
                     if (!targetVer) {
                       setUpdateFailure("\u672A\u83B7\u53D6\u5230\u76EE\u6807\u7248\u672C\u53F7\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
                       return;
                     }
+                    const curVerSnap = effectiveStatus && effectiveStatus.currentVersion || updateTargetInfo && updateTargetInfo.currentVersion || "2.5.72";
+                    const notesSnap = effectiveStatus && effectiveStatus.releaseNotes || updateTargetInfo && updateTargetInfo.releaseNotes || "";
+                    setUpdateTargetInfo({
+                      version: targetVer,
+                      currentVersion: curVerSnap,
+                      releaseNotes: notesSnap
+                    });
                     const nextNonce = String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10);
                     setUpdateNonce(nextNonce);
                     setUpdateSubmitting(true);
@@ -2818,10 +2836,18 @@
                       h("span", { style: { fontSize: "10px", opacity: 0.8, fontFamily: "monospace" } }, `${pct}%`)
                     ]);
                   }
-                  const modalLatestVer = effectiveStatus && effectiveStatus.latestVersion || "";
-                  const modalCurrentVer = effectiveStatus && effectiveStatus.currentVersion || "2.5.71";
-                  const modalNotes = effectiveStatus && effectiveStatus.releaseNotes || "";
-                  const updateModalNode = updateAvailable && showUpdateModal && effectiveStatus ? h("div", {
+                  const updateInFlight = !!(updateSubmitting || updateChannel);
+                  const canDismissModal = !updateInFlight;
+                  const modalLatestVer = updateTargetInfo && updateTargetInfo.version && (updateInFlight || updateDone) ? updateTargetInfo.version : effectiveStatus && effectiveStatus.latestVersion || updateTargetInfo && updateTargetInfo.version || "";
+                  const modalCurrentVer = updateTargetInfo && updateTargetInfo.currentVersion && (updateInFlight || updateDone) ? updateTargetInfo.currentVersion : effectiveStatus && effectiveStatus.currentVersion || "2.5.72";
+                  const modalNotes = updateTargetInfo && updateTargetInfo.releaseNotes && (updateInFlight || updateDone) ? updateTargetInfo.releaseNotes : effectiveStatus && effectiveStatus.releaseNotes || updateTargetInfo && updateTargetInfo.releaseNotes || "";
+                  const modalTitle = updateDone ? `\u5DF2\u66F4\u65B0\u81F3 v${modalLatestVer}` : updateInFlight ? `\u6B63\u5728\u66F4\u65B0\u81F3 v${modalLatestVer}` : `\u53D1\u73B0\u65B0\u7248\u672C v${modalLatestVer}`;
+                  const showUpdateBadge = updateInFlight || updateDone || updateAvailable;
+                  const updateBadgeText = updateInFlight ? "\u66F4" : updateDone ? "\u91CD\u8F7D" : "\u65B0";
+                  const updateBadgeColor = updateInFlight ? "#06b6d4" : "#22c55e";
+                  const updateBadgeBorder = updateInFlight ? "rgba(6,182,212,0.55)" : "rgba(34,197,94,0.5)";
+                  const modalVisible = showUpdateModal && (updateInFlight || updateDone || updateAvailable && !!effectiveStatus);
+                  const updateModalNode = modalVisible ? h("div", {
                     key: "update-modal",
                     style: {
                       position: "fixed",
@@ -2843,7 +2869,7 @@
                     },
                     onClick: (e) => {
                       if (e && e.stopPropagation) e.stopPropagation();
-                      if (e && e.target === e.currentTarget) setShowUpdateModal(false);
+                      if (canDismissModal && e && e.target === e.currentTarget) setShowUpdateModal(false);
                     }
                   }, h("div", {
                     onClick: (e) => {
@@ -2867,8 +2893,11 @@
                     h("button", {
                       key: "close-btn",
                       type: "button",
+                      disabled: !canDismissModal,
                       "aria-label": "\u5173\u95ED\u66F4\u65B0\u5F39\u7A97",
-                      onClick: () => setShowUpdateModal(false),
+                      onClick: () => {
+                        if (canDismissModal) setShowUpdateModal(false);
+                      },
                       style: {
                         position: "absolute",
                         top: "14px",
@@ -2878,7 +2907,8 @@
                         display: "inline-flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        cursor: "pointer",
+                        cursor: canDismissModal ? "pointer" : "not-allowed",
+                        opacity: canDismissModal ? 1 : 0.35,
                         background: "transparent",
                         border: "none",
                         borderRadius: "6px",
@@ -2891,7 +2921,7 @@
                     h(
                       "div",
                       { key: "title", style: { fontSize: "15px", fontWeight: "700", marginBottom: "4px", paddingRight: "28px" } },
-                      `\u53D1\u73B0\u65B0\u7248\u672C v${modalLatestVer}`
+                      modalTitle
                     ),
                     h(
                       "div",
@@ -2975,8 +3005,10 @@
                       h("button", {
                         key: "snooze",
                         type: "button",
+                        disabled: updateInFlight,
                         style: {
-                          cursor: "pointer",
+                          cursor: updateInFlight ? "not-allowed" : "pointer",
+                          opacity: updateInFlight ? 0.45 : 1,
                           fontSize: "12px",
                           color: theme.textMuted,
                           background: "transparent",
@@ -2984,9 +3016,9 @@
                           borderRadius: "6px",
                           padding: "6px 12px"
                         },
-                        onClick: handleSnooze
-                      }, "\u7A0D\u540E"),
-                      h("button", {
+                        onClick: updateDone ? (() => setShowUpdateModal(false)) : handleSnooze
+                      }, updateDone ? "\u5173\u95ED" : "\u7A0D\u540E"),
+                      !updateInFlight && !updateDone ? h("button", {
                         key: "ignore",
                         type: "button",
                         style: {
@@ -2998,12 +3030,12 @@
                           padding: "6px 4px"
                         },
                         onClick: handleIgnoreVersion
-                      }, "\u5FFD\u7565\u672C\u7248\u672C")
+                      }, "\u5FFD\u7565\u672C\u7248\u672C") : null
                     ]),
                     h(
                       "div",
                       { key: "hint", style: { fontSize: "10px", color: theme.textMuted, marginTop: "12px", opacity: 0.8 } },
-                      "\u66F4\u65B0\u5B8C\u6210\u540E\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002"
+                      updateDone ? "\u66F4\u65B0\u5DF2\u5199\u5165\u78C1\u76D8\uFF0C\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002" : "\u66F4\u65B0\u5B8C\u6210\u540E\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002"
                     )
                   ])) : null;
                   const updateModalPortal = updateModalNode && ReactDOM && typeof ReactDOM.createPortal === "function" && typeof document !== "undefined" && document.body ? ReactDOM.createPortal(updateModalNode, document.body) : updateModalNode;
@@ -3026,7 +3058,7 @@
                         setShowPopover((prev) => !prev);
                       }
                     }, [
-                      updateAvailable ? h("span", {
+                      showUpdateBadge ? h("span", {
                         key: "update-badge",
                         onClick: (e) => {
                           if (e) e.stopPropagation();
@@ -3035,15 +3067,15 @@
                         style: {
                           cursor: "pointer",
                           fontSize: "9px",
-                          color: "#22c55e",
-                          border: "1px solid rgba(34,197,94,0.5)",
+                          color: updateBadgeColor,
+                          border: `1px solid ${updateBadgeBorder}`,
                           borderRadius: "3px",
                           padding: "0 3px",
                           marginRight: "5px",
                           fontWeight: "700",
                           letterSpacing: "0.2px"
                         }
-                      }, "\u65B0") : null,
+                      }, updateBadgeText) : null,
                       state.isSuper ? h("span", {
                         style: {
                           display: "inline-flex",

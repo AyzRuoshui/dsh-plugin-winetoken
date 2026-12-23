@@ -48,7 +48,7 @@ function writeJSON(file, data) {
  *   2) 多行缩进块映射：
  *      updateCommand:
  *        action: install
- *        version: "2.5.71"
+ *        version: "2.5.72"
  *        nonce: "1798030:abc"
  */
 function parseYamlScalar(raw) {
@@ -179,12 +179,28 @@ async function consumeSettingsCommand(ctx, options = {}) {
   const last = loadLastNonce(options);
   if (last === nonce) return { ok: false, reason: 'already-consumed' };
 
-  // 与状态文件 latestVersion 一致才安装（与 updater.consumeCommand 同判据）
-  const { getUpdateStatus, installUpdate } = require('./updater.js');
-  const status = getUpdateStatus(options) || {};
+  // 与状态文件 latestVersion 一致才安装（与 updater.consumeCommand 同判据）。
+  // 若 Node 侧尚未生成状态文件（例如 0.3.x 渲染端 fetch 先行触发弹窗），当场补跑一次只读检查。
+  const { getUpdateStatus, checkAndUpdate, installUpdate } = require('./updater.js');
+  let status = getUpdateStatus(options) || {};
+  if (!status.latestVersion && options.autoCheck !== false) {
+    try {
+      const checked = await checkAndUpdate(Object.assign({}, options, { quiet: true }));
+      if (checked && checked.ok) status = checked;
+      else status = getUpdateStatus(options) || status;
+    } catch (_) {}
+  }
   if (cmd.version !== status.latestVersion || status.hasUpdate !== true) {
-    // 命令与当前检测状态不一致：记录 nonce 防止反复重试，但不安装
+    // 命令与当前检测状态不一致：记录 nonce 防止反复重试，同时回写终态回执避免渲染端干等 90 秒超时
     saveLastNonce(nonce, options);
+    const staleResult = {
+      nonce,
+      version,
+      ok: false,
+      reason: 'stale-command',
+      ts: Date.now()
+    };
+    try { clearUpdateCommand(ctx, staleResult); } catch (_) {}
     return { ok: false, reason: 'stale-command', latestVersion: status.latestVersion || null };
   }
 

@@ -401,7 +401,7 @@ test('PatchCleanup - 装时先清后写自愈幂等与 ensureBaselineProviderInP
     assert.strictEqual(ensureBaselineProviderInPatch({ patchFile }), true);
     const afterHeal = fs.readFileSync(patchFile, 'utf-8');
     assert.strictEqual(inspectPatchState(afterHeal).isCleanSingleWineToken, true);
-    assert.strictEqual(inspectPatchState(afterHeal).winetokenModelCount, 29); // v2.5.71：补 kimi-k3.2-flash 后自愈基线固定 29 条
+    assert.strictEqual(inspectPatchState(afterHeal).winetokenModelCount, 29); // v2.5.72：补 kimi-k3.2-flash 后自愈基线固定 29 条
 
     // 2. 干净单段动态同步清单（模拟无标记的 configEditor 持久化）不应被基线覆盖
     const customOnline = [

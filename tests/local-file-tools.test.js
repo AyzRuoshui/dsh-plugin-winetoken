@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-// v2.5.71 C 档本地文件工具：注册、权限、execute 离线零网络、路径白名单、截断、docx、图片。
+// v2.5.72 C 档本地文件工具：注册、权限、execute 离线零网络、路径白名单、截断、docx、图片。
 // 全程临时目录 fixture，零网络、零真实生成。
 const assert = require('node:assert/strict');
 const test = require('node:test');

@@ -50,12 +50,12 @@ test('K32-2 三处基线文件不出现 262144 上下文或渠道来源/价格�
   }
 });
 
-test('K32-3 版本 pin 2.5.71、发布正文含 ghproxy 与模型说明', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.5.71');
+test('K32-3 版本 pin 2.5.72、发布正文含 ghproxy 与模型说明', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.5.72');
   const rel = read('scripts/release.cjs');
   assert.ok(rel.includes('Kimi K3.2 Flash'));
   assert.ok(rel.includes('https://gh-proxy.com/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/${version}.tar.gz'));
-  assert.ok(read('README.md').includes('2.5.71'));
+  assert.ok(read('README.md').includes('2.5.72'));
 });
 
 test('K32-4 dist 产物静态审计：0 裸 require / 0 相对 require', () => {
