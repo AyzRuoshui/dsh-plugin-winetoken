@@ -1331,6 +1331,8 @@
         }
         const React = require('react');
         const h = React.createElement;
+        let ReactDOM = null;
+        try { ReactDOM = require('react-dom'); } catch (_) {}
 
         // v2.5.18 第三部分（路线 D）：把工作 require 注入 sibling 加载，必须在任何组件定义消费绑定之前
         ensureSiblingModules(require);
@@ -2484,13 +2486,40 @@
           // 文件桥整条失效。检测改双通道：文件桥优先（0.2.x），不可用则渲染端直接 fetch
           // GitHub API（CORS 开放）；「立即更新」命令走 settings.mutate 写
           // providers.winetoken.updateCommand，由宿主 Node 侧 watcher/轮询消费。
+          const UPDATE_PREFS_STORAGE_KEY = '__WINETOKEN_UPDATE_PREFS__';
+          const readLocalUpdatePrefs = () => {
+            try {
+              if (typeof localStorage === 'undefined' || !localStorage) return null;
+              const raw = localStorage.getItem(UPDATE_PREFS_STORAGE_KEY);
+              if (!raw) return null;
+              const parsed = JSON.parse(raw);
+              return (UpdateClient && typeof UpdateClient.sanitizePrefs === 'function')
+                ? UpdateClient.sanitizePrefs(parsed)
+                : { ignoredVersion: parsed && parsed.ignoredVersion || null, snoozedUntil: Number(parsed && parsed.snoozedUntil) || 0 };
+            } catch (_) { return null; }
+          };
+          const writeLocalUpdatePrefs = (prefs) => {
+            try {
+              if (typeof localStorage === 'undefined' || !localStorage) return false;
+              const clean = (UpdateClient && typeof UpdateClient.sanitizePrefs === 'function')
+                ? UpdateClient.sanitizePrefs(prefs)
+                : { ignoredVersion: prefs && prefs.ignoredVersion || null, snoozedUntil: Number(prefs && prefs.snoozedUntil) || 0 };
+              localStorage.setItem(UPDATE_PREFS_STORAGE_KEY, JSON.stringify(clean));
+              return true;
+            } catch (_) { return false; }
+          };
+
           const [updateStatus, setUpdateStatus] = React.useState(null);
           const [webStatus, setWebStatus] = React.useState(null); // fetch 通道的检测结果（0.3.x 兜底）
-          const [updatePrefs, setUpdatePrefs] = React.useState({ ignoredVersion: null, snoozedUntil: 0 });
+          const [updatePrefs, setUpdatePrefs] = React.useState(() => readLocalUpdatePrefs() || { ignoredVersion: null, snoozedUntil: 0 });
           const [showUpdateModal, setShowUpdateModal] = React.useState(false);
           const [updatePhase, setUpdatePhase] = React.useState('');
           const [updateFailure, setUpdateFailure] = React.useState('');
-          const [updateNonce] = React.useState(() => String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10));
+          const [updateProgress, setUpdateProgress] = React.useState(null);
+          const [updateDone, setUpdateDone] = React.useState(false);
+          const [updateChannel, setUpdateChannel] = React.useState(null);
+          const [updateSubmitting, setUpdateSubmitting] = React.useState(false);
+          const [updateNonce, setUpdateNonce] = React.useState(() => String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10));
           // v2.5.66：新版自动弹窗仅每版本每会话一次（手动关闭/稍后/忽略后本会话不再自动弹，
           // 胶囊「新」徽标仍可随时手动打开）；账户弹窗打开中不抢占。
           const updateAutoShownRef = React.useRef('');
@@ -2514,37 +2543,59 @@
             try {
               const fsMod = updateHostRequire('fs');
               const base = updateBridgeBase();
-              if (!fsMod || !base || typeof fsMod.readFileSync !== 'function') return;
+              if (!fsMod || !base || typeof fsMod.readFileSync !== 'function') {
+                const localPrefs = readLocalUpdatePrefs();
+                if (localPrefs) setUpdatePrefs(localPrefs);
+                return;
+              }
               try {
                 const st = JSON.parse(fsMod.readFileSync(base + 'winetoken_update_status.json', 'utf8'));
                 if (st && typeof st === 'object') setUpdateStatus(st);
               } catch (_) {}
+              let loadedPrefs = false;
               try {
                 const pr = JSON.parse(fsMod.readFileSync(base + 'winetoken_update_prefs.json', 'utf8'));
-                if (pr && typeof pr === 'object') setUpdatePrefs({ ignoredVersion: pr.ignoredVersion || null, snoozedUntil: Number(pr.snoozedUntil) || 0 });
+                if (pr && typeof pr === 'object') {
+                  const clean = (UpdateClient && typeof UpdateClient.sanitizePrefs === 'function')
+                    ? UpdateClient.sanitizePrefs(pr)
+                    : { ignoredVersion: pr.ignoredVersion || null, snoozedUntil: Number(pr.snoozedUntil) || 0 };
+                  setUpdatePrefs(clean);
+                  writeLocalUpdatePrefs(clean);
+                  loadedPrefs = true;
+                }
               } catch (_) {}
+              if (!loadedPrefs) {
+                const localPrefs = readLocalUpdatePrefs();
+                if (localPrefs) setUpdatePrefs(localPrefs);
+              }
             } catch (_) {}
           }, []);
           const writeUpdatePrefs = React.useCallback((next) => {
-            setUpdatePrefs(next);
+            const clean = (UpdateClient && typeof UpdateClient.sanitizePrefs === 'function')
+              ? UpdateClient.sanitizePrefs(next)
+              : { ignoredVersion: next && next.ignoredVersion || null, snoozedUntil: Number(next && next.snoozedUntil) || 0 };
+            setUpdatePrefs(clean);
+            // 始终同步 localStorage，保证 0.3.x 禁 fs 环境下「稍后 / 忽略本版本」重启后依然生效。
+            writeLocalUpdatePrefs(clean);
             try {
               const fsMod = updateHostRequire('fs');
               const base = updateBridgeBase();
               if (fsMod && base && typeof fsMod.writeFileSync === 'function') {
-                fsMod.writeFileSync(base + 'winetoken_update_prefs.json', JSON.stringify(next, null, 2), 'utf8');
+                fsMod.writeFileSync(base + 'winetoken_update_prefs.json', JSON.stringify(clean, null, 2), 'utf8');
               }
             } catch (_) {}
           }, []);
-          const writeInstallCommand = React.useCallback((version) => {
+          const writeInstallCommand = React.useCallback(async (version, nonce) => {
+            const activeNonce = String(nonce || updateNonce);
             try {
               const fsMod = updateHostRequire('fs');
               const base = updateBridgeBase();
               if (fsMod && base && typeof fsMod.writeFileSync === 'function') {
                 const cmd = (UpdateClient && typeof UpdateClient.createInstallCommand === 'function')
-                  ? UpdateClient.createInstallCommand(version, updateNonce)
-                  : { action: 'install', version: String(version || ''), ts: Date.now(), nonce: updateNonce };
+                  ? UpdateClient.createInstallCommand(version, activeNonce)
+                  : { action: 'install', version: String(version || ''), ts: Date.now(), nonce: activeNonce };
                 fsMod.writeFileSync(base + 'winetoken_update_command.json', JSON.stringify(cmd, null, 2), 'utf8');
-                return true;
+                return { ok: true, channel: 'file', nonce: activeNonce };
               }
             } catch (_) {}
             // v2.5.68：0.3.x 回退通道——settings.mutate 写 providers.winetoken.updateCommand，
@@ -2552,11 +2603,19 @@
             try {
               const bridge = (typeof window !== 'undefined' && window.__winetoken_provider_config_bridge) || null;
               if (bridge && typeof bridge.requestUpdate === 'function') {
-                const r = bridge.requestUpdate(version, updateNonce);
-                return !!(r && r.ok);
+                const r = await bridge.requestUpdate(version, activeNonce);
+                if (r && r.ok) return { ok: true, channel: 'settings', nonce: activeNonce };
+                return {
+                  ok: false,
+                  channel: 'settings',
+                  reason: (r && r.reason) || 'settings-rejected',
+                  message: (r && r.message) || ''
+                };
               }
-            } catch (_) {}
-            return false;
+            } catch (e) {
+              return { ok: false, channel: 'settings', reason: 'request-update-threw', message: (e && e.message) || '' };
+            }
+            return { ok: false, channel: 'none', reason: 'no-bridge' };
           }, [updateNonce]);
 
           React.useEffect(() => {
@@ -2588,7 +2647,7 @@
                 if (!res.ok) return;
                 const data = await res.json();
                 const cur = (typeof __WINETOKEN_CLIENT_VERSION__ !== 'undefined' && __WINETOKEN_CLIENT_VERSION__) || '';
-                const rel = UpdateClient.validateRemoteRelease(data, 'AyzRuoshui', 'dsh-plugin-winetoken');
+                const rel = UpdateClient.validateRemoteRelease(data, 'AyzRuoshui', 'dsh-plugin-winetoken', cur);
                 if (cancelled || !rel) return;
                 if (UpdateClient.compare(rel.latestVersion, cur) > 0) {
                   setWebStatus(rel);
@@ -2609,27 +2668,133 @@
           const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === 'function')
             ? UpdateClient.shouldPrompt(effectiveStatus, updatePrefs)
             : !!(effectiveStatus && effectiveStatus.hasUpdate);
-          const installPhase = updateStatus && updateStatus.installPhase;
-          const installResult = updateStatus && updateStatus.installResult;
+          const installPhase = effectiveStatus && effectiveStatus.installPhase;
+          const installResult = effectiveStatus && effectiveStatus.installResult;
+          const installProgress = effectiveStatus && typeof effectiveStatus.installProgress === 'number'
+            ? effectiveStatus.installProgress : null;
           React.useEffect(() => {
             if (installResult && installResult.ok === false) {
               setUpdateFailure(UpdateClient && typeof UpdateClient.failureLabel === 'function'
                 ? UpdateClient.failureLabel(installResult.reason) : '安装未完成，原文件未改动');
+              setUpdateChannel(null);
+              setUpdateDone(false);
+            } else if (installResult && installResult.ok === true) {
+              setUpdateDone(true);
+              setUpdateProgress(100);
+              setUpdateChannel(null);
+              setUpdateFailure('');
+            }
+            if (installProgress !== null) {
+              setUpdateProgress(installProgress);
             }
             if (installPhase && installPhase !== 'idle') {
               setUpdatePhase(UpdateClient && typeof UpdateClient.phaseLabel === 'function'
-                ? UpdateClient.phaseLabel(installPhase, updateStatus && updateStatus.latestVersion) : installPhase);
+                ? UpdateClient.phaseLabel(installPhase, effectiveStatus && effectiveStatus.latestVersion) : installPhase);
             }
-          }, [installPhase, installResult]);
+          }, [installPhase, installResult, installProgress, effectiveStatus]);
 
-          const handleInstallClick = () => {
+          // 安装期间进度追踪：
+          //  - file 通道（0.2.x）：400ms 轮询状态文件吃真实下载百分比与结果；
+          //  - settings 通道（0.3.x）：平滑推进估算进度条（12% -> 86%），并 1200ms 只读 settings.describe()
+          //    等待 Node 侧在同一次清理 updateCommand 时写回的终态 updateResult。
+          React.useEffect(() => {
+            if (!updateChannel || updateDone || updateFailure) return;
+            let cancelled = false;
+            const startedAt = Date.now();
+            if (updateChannel === 'file') {
+              const t = setInterval(() => {
+                if (!cancelled) readUpdateBridge();
+              }, 400);
+              return () => { cancelled = true; clearInterval(t); };
+            }
+            if (updateChannel === 'settings') {
+              const progressTimer = setInterval(() => {
+                if (cancelled) return;
+                const elapsed = Date.now() - startedAt;
+                setUpdateProgress((prev) => {
+                  const base = typeof prev === 'number' ? prev : 12;
+                  const target = elapsed < 4000 ? 45 : (elapsed < 10000 ? 72 : 86);
+                  if (base >= target) return base;
+                  return Math.min(target, base + Math.max(1, Math.round((target - base) * 0.22)));
+                });
+              }, 350);
+              const pollTimer = setInterval(async () => {
+                if (cancelled) return;
+                if (Date.now() - startedAt > 90000) {
+                  setUpdateChannel(null);
+                  setUpdatePhase('后台仍在处理中或未返回回执，请稍后重载窗口确认');
+                  return;
+                }
+                try {
+                  const bridge = (typeof window !== 'undefined' && window.__winetoken_provider_config_bridge) || null;
+                  if (!bridge || typeof bridge.readUpdateResult !== 'function') return;
+                  const res = await bridge.readUpdateResult();
+                  if (cancelled || !res || !res.ok || !res.result) return;
+                  const ur = res.result;
+                  if (String(ur.nonce || '') !== String(updateNonce)) return;
+                  if (ur.ok === true) {
+                    setUpdateProgress(100);
+                    setUpdateDone(true);
+                    setUpdateFailure('');
+                    setUpdatePhase(`已更新到 v${ur.version || (effectiveStatus && effectiveStatus.latestVersion) || ''}，请点击宿主「重载窗口」或重启客户端生效`);
+                  } else {
+                    setUpdatePhase('');
+                    setUpdateFailure(UpdateClient && typeof UpdateClient.failureLabel === 'function'
+                      ? UpdateClient.failureLabel(ur.reason) : '安装未完成，原文件未改动');
+                  }
+                  setUpdateChannel(null);
+                } catch (_) {}
+              }, 1200);
+              return () => {
+                cancelled = true;
+                clearInterval(progressTimer);
+                clearInterval(pollTimer);
+              };
+            }
+          }, [updateChannel, updateDone, updateFailure, updateNonce, readUpdateBridge, effectiveStatus]);
+
+          const handleInstallClick = async () => {
+            if (updateSubmitting || updateDone || updateChannel) return;
             setUpdateFailure('');
-            const targetVer = (effectiveStatus && effectiveStatus.latestVersion)
-              || (updateStatus && updateStatus.latestVersion) || '';
-            if (targetVer && writeInstallCommand(targetVer)) {
-              setUpdatePhase('下载中…');
-            } else {
-              setUpdateFailure('无法写入更新命令，请检查宿主文件访问权限');
+            setUpdateDone(false);
+            const targetVer = (effectiveStatus && effectiveStatus.latestVersion) || '';
+            if (!targetVer) {
+              setUpdateFailure('未获取到目标版本号，请稍后重试');
+              return;
+            }
+            const nextNonce = String(Date.now()) + ':' + Math.random().toString(36).slice(2, 10);
+            setUpdateNonce(nextNonce);
+            setUpdateSubmitting(true);
+            setUpdateProgress(8);
+            setUpdatePhase('正在提交更新命令…');
+            try {
+              const res = await writeInstallCommand(targetVer, nextNonce);
+              if (res && res.ok) {
+                setUpdateChannel(res.channel || 'file');
+                setUpdateProgress(12);
+                setUpdatePhase(res.channel === 'file'
+                  ? '下载中…'
+                  : '已提交更新请求，后台下载校验安装中…');
+              } else {
+                setUpdatePhase('');
+                setUpdateProgress(null);
+                setUpdateChannel(null);
+                const reason = res && res.reason;
+                if (reason === 'settings-timeout') {
+                  setUpdateFailure('写入更新命令超时，请稍后重试');
+                } else if (reason === 'no-settings' || reason === 'no-remote-namespace' || reason === 'no-bridge') {
+                  setUpdateFailure('无法写入更新命令，请检查宿主权限或手动安装最新版');
+                } else {
+                  setUpdateFailure('提交更新命令失败，请稍后重试');
+                }
+              }
+            } catch (_) {
+              setUpdatePhase('');
+              setUpdateProgress(null);
+              setUpdateChannel(null);
+              setUpdateFailure('提交更新命令失败，请稍后重试');
+            } finally {
+              setUpdateSubmitting(false);
             }
           };
           const handleSnooze = () => {
@@ -2719,6 +2884,193 @@
             ]);
           }
 
+          const modalLatestVer = (effectiveStatus && effectiveStatus.latestVersion) || '';
+          const modalCurrentVer = (effectiveStatus && effectiveStatus.currentVersion)
+            || ((typeof __WINETOKEN_CLIENT_VERSION__ !== 'undefined' && __WINETOKEN_CLIENT_VERSION__) || '');
+          const modalNotes = (effectiveStatus && effectiveStatus.releaseNotes) || '';
+
+          const updateModalNode = (updateAvailable && showUpdateModal && effectiveStatus) ? h('div', {
+            key: 'update-modal',
+            style: {
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: '100vw',
+              height: '100vh',
+              zIndex: 12000,
+              background: 'rgba(0,0,0,0.58)',
+              backdropFilter: 'blur(3px)',
+              WebkitBackdropFilter: 'blur(3px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px',
+              boxSizing: 'border-box'
+            },
+            onClick: (e) => {
+              if (e && e.stopPropagation) e.stopPropagation();
+              if (e && e.target === e.currentTarget) setShowUpdateModal(false);
+            }
+          }, h('div', {
+            onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); },
+            style: {
+              position: 'relative',
+              width: 'min(460px, calc(100vw - 32px))',
+              background: theme.bgCard,
+              color: theme.textPrimary,
+              border: `1px solid ${theme.borderSubtle}`,
+              borderRadius: '14px',
+              padding: '20px 22px',
+              boxShadow: '0 24px 70px rgba(0,0,0,0.5)',
+              fontFamily: 'inherit',
+              textAlign: 'left',
+              boxSizing: 'border-box',
+              margin: 0
+            }
+          }, [
+            h('button', {
+              key: 'close-btn',
+              type: 'button',
+              'aria-label': '关闭更新弹窗',
+              onClick: () => setShowUpdateModal(false),
+              style: {
+                position: 'absolute',
+                top: '14px',
+                right: '14px',
+                width: '24px',
+                height: '24px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                background: 'transparent',
+                border: 'none',
+                borderRadius: '6px',
+                color: theme.textMuted,
+                fontSize: '16px',
+                lineHeight: 1,
+                padding: 0
+              }
+            }, '×'),
+            h('div', { key: 'title', style: { fontSize: '15px', fontWeight: '700', marginBottom: '4px', paddingRight: '28px' } },
+              `发现新版本 v${modalLatestVer}`),
+            h('div', { key: 'cur-ver', style: { fontSize: '11px', color: theme.textMuted, marginBottom: '12px' } },
+              `当前版本 v${modalCurrentVer}`),
+            h('div', {
+              key: 'notes',
+              style: {
+                fontSize: '12px',
+                lineHeight: 1.7,
+                color: theme.textSecondary,
+                maxHeight: '180px',
+                overflowY: 'auto',
+                marginBottom: '14px',
+                wordBreak: 'break-word'
+              }
+            }, UpdateClient && typeof UpdateClient.formatNotes === 'function'
+              ? UpdateClient.formatNotes(modalNotes) : String(modalNotes)),
+            updatePhase ? h('div', {
+              key: 'phase',
+              style: { fontSize: '12px', color: updateDone ? '#22c55e' : '#06b6d4', marginBottom: '6px' }
+            }, updatePhase) : null,
+            (updateProgress !== null) ? h('div', {
+              key: 'progress-wrap',
+              style: {
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '12px'
+              }
+            }, [
+              h('div', {
+                key: 'track',
+                style: {
+                  flex: 1,
+                  height: '6px',
+                  borderRadius: '999px',
+                  background: theme.isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)',
+                  overflow: 'hidden'
+                }
+              }, h('div', {
+                key: 'fill',
+                style: {
+                  width: `${Math.max(0, Math.min(100, Math.round(updateProgress)))}%`,
+                  height: '100%',
+                  borderRadius: '999px',
+                  background: updateFailure ? '#ef4444' : (updateDone ? '#22c55e' : 'linear-gradient(90deg, #06b6d4, #38bdf8)'),
+                  transition: 'width 0.3s ease, background 0.25s ease'
+                }
+              })),
+              h('span', {
+                key: 'pct',
+                style: {
+                  fontSize: '11px',
+                  fontFamily: 'monospace',
+                  color: updateFailure ? '#ef4444' : (updateDone ? '#22c55e' : theme.textMuted),
+                  minWidth: '34px',
+                  textAlign: 'right'
+                }
+              }, `${Math.max(0, Math.min(100, Math.round(updateProgress)))}%`)
+            ]) : null,
+            updateFailure ? h('div', { key: 'failure', style: { fontSize: '12px', color: '#ef4444', marginBottom: '10px' } }, updateFailure) : null,
+            h('div', { key: 'actions', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+              h('button', {
+                key: 'install',
+                type: 'button',
+                disabled: updateSubmitting || !!updateChannel || updateDone,
+                style: {
+                  cursor: (updateSubmitting || updateChannel) ? 'wait' : (updateDone ? 'default' : 'pointer'),
+                  opacity: (updateSubmitting || updateChannel || updateDone) ? 0.65 : 1,
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  color: updateDone ? '#22c55e' : '#06b6d4',
+                  background: updateDone ? 'rgba(34,197,94,0.10)' : 'rgba(6,182,212,0.10)',
+                  border: updateDone ? '1px solid rgba(34,197,94,0.45)' : '1px solid rgba(6,182,212,0.45)',
+                  borderRadius: '6px',
+                  padding: '6px 12px'
+                },
+                onClick: handleInstallClick
+              }, updateDone ? '已更新' : (updateSubmitting ? '提交中…' : (updateChannel ? '更新中…' : (updateFailure ? '重试更新' : '立即更新')))),
+              h('button', {
+                key: 'snooze',
+                type: 'button',
+                style: {
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  color: theme.textMuted,
+                  background: 'transparent',
+                  border: `1px solid ${theme.borderSubtle}`,
+                  borderRadius: '6px',
+                  padding: '6px 12px'
+                },
+                onClick: handleSnooze
+              }, '稍后'),
+              h('button', {
+                key: 'ignore',
+                type: 'button',
+                style: {
+                  cursor: 'pointer',
+                  fontSize: '11px',
+                  color: theme.textMuted,
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '6px 4px'
+                },
+                onClick: handleIgnoreVersion
+              }, '忽略本版本')
+            ]),
+            h('div', { key: 'hint', style: { fontSize: '10px', color: theme.textMuted, marginTop: '12px', opacity: 0.8 } },
+              '更新完成后请点击宿主「重载窗口」或重启客户端生效。')
+          ])) : null;
+
+          // 通过 Portal 挂到 document.body，脱离底部输入框祖先的 transform/backdrop-filter containing block
+          const updateModalPortal = (updateModalNode && ReactDOM && typeof ReactDOM.createPortal === 'function'
+            && typeof document !== 'undefined' && document.body)
+            ? ReactDOM.createPortal(updateModalNode, document.body)
+            : updateModalNode;
+
           return h('span', {
             className: 'hNGZaa_anchor',
             'data-composer-stat': 'winetoken-balance',
@@ -2800,92 +3152,7 @@
             showPopover && h(WineTokenAccountPopover, {
               onClose: () => setShowPopover(false)
             }),
-            updateAvailable && showUpdateModal && h('div', {
-              key: 'update-modal',
-              style: {
-                position: 'fixed',
-                inset: 0,
-                zIndex: 12000,
-                background: 'rgba(0,0,0,0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '16px'
-              },
-              onClick: (e) => { if (e && e.target === e.currentTarget) setShowUpdateModal(false); }
-            }, h('div', {
-              style: {
-                width: 'min(460px, 100%)',
-                background: theme.bgCard,
-                color: theme.textPrimary,
-                border: `1px solid ${theme.borderSubtle}`,
-                borderRadius: '14px',
-                padding: '20px 22px',
-                boxShadow: '0 24px 70px rgba(0,0,0,0.45)',
-                fontFamily: 'inherit'
-              }
-            }, [
-              h('div', { style: { fontSize: '15px', fontWeight: '700', marginBottom: '4px' } },
-                `发现新版本 v${updateStatus.latestVersion}`),
-              h('div', { style: { fontSize: '11px', color: theme.textMuted, marginBottom: '12px' } },
-                `当前版本 v${updateStatus.currentVersion}`),
-              h('div', {
-                style: {
-                  fontSize: '12px',
-                  lineHeight: 1.7,
-                  color: theme.textSecondary,
-                  maxHeight: '180px',
-                  overflowY: 'auto',
-                  marginBottom: '14px'
-                }
-              }, UpdateClient && typeof UpdateClient.formatNotes === 'function'
-                ? UpdateClient.formatNotes(updateStatus.releaseNotes || '') : String(updateStatus.releaseNotes || '')),
-              updatePhase ? h('div', { style: { fontSize: '12px', color: '#06b6d4', marginBottom: '10px' } }, updatePhase) : null,
-              updateFailure ? h('div', { style: { fontSize: '12px', color: '#ef4444', marginBottom: '10px' } }, updateFailure) : null,
-              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
-                h('button', {
-                  type: 'button',
-                  style: {
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                    fontWeight: '600',
-                    color: '#06b6d4',
-                    background: 'rgba(6,182,212,0.10)',
-                    border: '1px solid rgba(6,182,212,0.45)',
-                    borderRadius: '6px',
-                    padding: '6px 12px'
-                  },
-                  onClick: handleInstallClick
-                }, '立即更新'),
-                h('button', {
-                  type: 'button',
-                  style: {
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                    color: theme.textMuted,
-                    background: 'transparent',
-                    border: `1px solid ${theme.borderSubtle}`,
-                    borderRadius: '6px',
-                    padding: '6px 12px'
-                  },
-                  onClick: handleSnooze
-                }, '稍后'),
-                h('button', {
-                  type: 'button',
-                  style: {
-                    cursor: 'pointer',
-                    fontSize: '11px',
-                    color: theme.textMuted,
-                    background: 'transparent',
-                    border: 'none',
-                    padding: '6px 4px'
-                  },
-                  onClick: handleIgnoreVersion
-                }, '忽略本版本')
-              ]),
-              h('div', { style: { fontSize: '10px', color: theme.textMuted, marginTop: '12px', opacity: 0.8 } },
-                '更新完成后请点击宿主「重载窗口」或重启客户端生效。')
-            ]))
+            updateModalPortal
           ]);
         }
 
@@ -3215,6 +3482,21 @@
                       return r && r.ok ? { ok: true } : { ok: false, reason: (r && r.reason) || 'settings-rejected' };
                     } catch (e) {
                       return { ok: false, reason: 'request-update-threw', message: e && e.message };
+                    }
+                  },
+
+                  // 只读读取宿主 providers.winetoken.updateResult（供 0.3.x 渲染端接收安装终态回执）
+                  async readUpdateResult() {
+                    try {
+                      if (!resolveRemote()) return { ok: false, reason: 'no-remote-namespace' };
+                      const settings = resolveSettings();
+                      if (!settings || typeof settings.describe !== 'function') return { ok: false, reason: 'no-settings' };
+                      const view = await withTimeout(readLlmPiAi(settings), 3000);
+                      if (view && view.__timeout) return { ok: false, reason: 'timeout' };
+                      const p = providerOf(view);
+                      return { ok: true, result: (p && p.updateResult && typeof p.updateResult === 'object') ? p.updateResult : null };
+                    } catch (e) {
+                      return { ok: false, reason: 'read-update-result-threw', message: e && e.message };
                     }
                   },
 

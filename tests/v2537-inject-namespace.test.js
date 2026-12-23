@@ -210,11 +210,11 @@ function makeCredentialsStub(opts = {}) {
 // T1–T10
 // ---------------------------------------------------------------------------
 
-test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.68', () => {
+test('T1 inject 声明存在性：两树 package.json 含 conversation + api-remotes，版本 2.5.71', () => {
   for (const root of [ROOT, PUBLIC_ROOT]) {
     const pkgPath = path.join(root, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    assert.equal(pkg.version, '2.5.68', `${root}: 版本必须是 2.5.68`);
+    assert.equal(pkg.version, '2.5.71', `${root}: 版本必须是 2.5.71`);
     const inject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
     assert.ok(Array.isArray(inject), `${root}: dsh.client.inject 必须是数组`);
     assert.ok(inject.includes('@deepseek-ai/dsh-client-ui-conversation'), `${root}: 必须保留 conversation`);

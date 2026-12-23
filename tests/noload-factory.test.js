@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-// v2.5.68 全量打包：无模块加载器 / 忠实宿主 makeRequire 下的 sibling 加载回归测试。
+// v2.5.71 全量打包：无模块加载器 / 忠实宿主 makeRequire 下的 sibling 加载回归测试。
 // 生产路径 = 构建期把兄弟模块打进 globalThis.__WINETOKEN_BUNDLED_SIBLINGS__，
 // 运行时同步查表；宿主 require 只认 seed，相对 require 必抛 missed the module table。
 const test = require('node:test');

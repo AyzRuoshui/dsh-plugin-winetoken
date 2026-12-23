@@ -39,7 +39,7 @@
         if (Number(prefs.snoozedUntil) > now) return false;
         return true;
       }
-      function validateRemoteRelease(release, repoOwner, repoName) {
+      function validateRemoteRelease(release, repoOwner, repoName, currentVersion = "") {
         if (!release || typeof release !== "object") return null;
         const tag = String(release.tag_name || "");
         if (!TAG_RE.test(tag)) return null;
@@ -50,6 +50,7 @@
         const flat = body.replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]+>/g, " ").replace(/[#*_`>|~]/g, " ").replace(/\s+/g, " ").trim();
         return {
           hasUpdate: true,
+          currentVersion: String(currentVersion || "").replace(/^v/, ""),
           latestVersion: tag.slice(1),
           tagName: tag,
           releaseNotes: flat.slice(0, 200),
@@ -1324,6 +1325,11 @@
                 }
                 const React = require2("react");
                 const h = React.createElement;
+                let ReactDOM = null;
+                try {
+                  ReactDOM = require2("react-dom");
+                } catch (_) {
+                }
                 ensureSiblingModules(require2);
                 const THEME_DARK = {
                   isDark: true,
@@ -2442,13 +2448,39 @@
                   const theme = useTheme();
                   const [state, setState] = React.useState({ ...billingState });
                   const [showPopover, setShowPopover] = React.useState(false);
+                  const UPDATE_PREFS_STORAGE_KEY = "__WINETOKEN_UPDATE_PREFS__";
+                  const readLocalUpdatePrefs = () => {
+                    try {
+                      if (typeof localStorage === "undefined" || !localStorage) return null;
+                      const raw = localStorage.getItem(UPDATE_PREFS_STORAGE_KEY);
+                      if (!raw) return null;
+                      const parsed = JSON.parse(raw);
+                      return UpdateClient && typeof UpdateClient.sanitizePrefs === "function" ? UpdateClient.sanitizePrefs(parsed) : { ignoredVersion: parsed && parsed.ignoredVersion || null, snoozedUntil: Number(parsed && parsed.snoozedUntil) || 0 };
+                    } catch (_) {
+                      return null;
+                    }
+                  };
+                  const writeLocalUpdatePrefs = (prefs) => {
+                    try {
+                      if (typeof localStorage === "undefined" || !localStorage) return false;
+                      const clean = UpdateClient && typeof UpdateClient.sanitizePrefs === "function" ? UpdateClient.sanitizePrefs(prefs) : { ignoredVersion: prefs && prefs.ignoredVersion || null, snoozedUntil: Number(prefs && prefs.snoozedUntil) || 0 };
+                      localStorage.setItem(UPDATE_PREFS_STORAGE_KEY, JSON.stringify(clean));
+                      return true;
+                    } catch (_) {
+                      return false;
+                    }
+                  };
                   const [updateStatus, setUpdateStatus] = React.useState(null);
                   const [webStatus, setWebStatus] = React.useState(null);
-                  const [updatePrefs, setUpdatePrefs] = React.useState({ ignoredVersion: null, snoozedUntil: 0 });
+                  const [updatePrefs, setUpdatePrefs] = React.useState(() => readLocalUpdatePrefs() || { ignoredVersion: null, snoozedUntil: 0 });
                   const [showUpdateModal, setShowUpdateModal] = React.useState(false);
                   const [updatePhase, setUpdatePhase] = React.useState("");
                   const [updateFailure, setUpdateFailure] = React.useState("");
-                  const [updateNonce] = React.useState(() => String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10));
+                  const [updateProgress, setUpdateProgress] = React.useState(null);
+                  const [updateDone, setUpdateDone] = React.useState(false);
+                  const [updateChannel, setUpdateChannel] = React.useState(null);
+                  const [updateSubmitting, setUpdateSubmitting] = React.useState(false);
+                  const [updateNonce, setUpdateNonce] = React.useState(() => String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10));
                   const updateAutoShownRef = React.useRef("");
                   const updateHostRequire = (mod) => {
                     try {
@@ -2472,51 +2504,75 @@
                     try {
                       const fsMod = updateHostRequire("fs");
                       const base = updateBridgeBase();
-                      if (!fsMod || !base || typeof fsMod.readFileSync !== "function") return;
+                      if (!fsMod || !base || typeof fsMod.readFileSync !== "function") {
+                        const localPrefs = readLocalUpdatePrefs();
+                        if (localPrefs) setUpdatePrefs(localPrefs);
+                        return;
+                      }
                       try {
                         const st = JSON.parse(fsMod.readFileSync(base + "winetoken_update_status.json", "utf8"));
                         if (st && typeof st === "object") setUpdateStatus(st);
                       } catch (_) {
                       }
+                      let loadedPrefs = false;
                       try {
                         const pr = JSON.parse(fsMod.readFileSync(base + "winetoken_update_prefs.json", "utf8"));
-                        if (pr && typeof pr === "object") setUpdatePrefs({ ignoredVersion: pr.ignoredVersion || null, snoozedUntil: Number(pr.snoozedUntil) || 0 });
+                        if (pr && typeof pr === "object") {
+                          const clean = UpdateClient && typeof UpdateClient.sanitizePrefs === "function" ? UpdateClient.sanitizePrefs(pr) : { ignoredVersion: pr.ignoredVersion || null, snoozedUntil: Number(pr.snoozedUntil) || 0 };
+                          setUpdatePrefs(clean);
+                          writeLocalUpdatePrefs(clean);
+                          loadedPrefs = true;
+                        }
                       } catch (_) {
+                      }
+                      if (!loadedPrefs) {
+                        const localPrefs = readLocalUpdatePrefs();
+                        if (localPrefs) setUpdatePrefs(localPrefs);
                       }
                     } catch (_) {
                     }
                   }, []);
                   const writeUpdatePrefs = React.useCallback((next) => {
-                    setUpdatePrefs(next);
+                    const clean = UpdateClient && typeof UpdateClient.sanitizePrefs === "function" ? UpdateClient.sanitizePrefs(next) : { ignoredVersion: next && next.ignoredVersion || null, snoozedUntil: Number(next && next.snoozedUntil) || 0 };
+                    setUpdatePrefs(clean);
+                    writeLocalUpdatePrefs(clean);
                     try {
                       const fsMod = updateHostRequire("fs");
                       const base = updateBridgeBase();
                       if (fsMod && base && typeof fsMod.writeFileSync === "function") {
-                        fsMod.writeFileSync(base + "winetoken_update_prefs.json", JSON.stringify(next, null, 2), "utf8");
+                        fsMod.writeFileSync(base + "winetoken_update_prefs.json", JSON.stringify(clean, null, 2), "utf8");
                       }
                     } catch (_) {
                     }
                   }, []);
-                  const writeInstallCommand = React.useCallback((version) => {
+                  const writeInstallCommand = React.useCallback(async (version, nonce) => {
+                    const activeNonce = String(nonce || updateNonce);
                     try {
                       const fsMod = updateHostRequire("fs");
                       const base = updateBridgeBase();
                       if (fsMod && base && typeof fsMod.writeFileSync === "function") {
-                        const cmd = UpdateClient && typeof UpdateClient.createInstallCommand === "function" ? UpdateClient.createInstallCommand(version, updateNonce) : { action: "install", version: String(version || ""), ts: Date.now(), nonce: updateNonce };
+                        const cmd = UpdateClient && typeof UpdateClient.createInstallCommand === "function" ? UpdateClient.createInstallCommand(version, activeNonce) : { action: "install", version: String(version || ""), ts: Date.now(), nonce: activeNonce };
                         fsMod.writeFileSync(base + "winetoken_update_command.json", JSON.stringify(cmd, null, 2), "utf8");
-                        return true;
+                        return { ok: true, channel: "file", nonce: activeNonce };
                       }
                     } catch (_) {
                     }
                     try {
                       const bridge = typeof window !== "undefined" && window.__winetoken_provider_config_bridge || null;
                       if (bridge && typeof bridge.requestUpdate === "function") {
-                        const r = bridge.requestUpdate(version, updateNonce);
-                        return !!(r && r.ok);
+                        const r = await bridge.requestUpdate(version, activeNonce);
+                        if (r && r.ok) return { ok: true, channel: "settings", nonce: activeNonce };
+                        return {
+                          ok: false,
+                          channel: "settings",
+                          reason: r && r.reason || "settings-rejected",
+                          message: r && r.message || ""
+                        };
                       }
-                    } catch (_) {
+                    } catch (e) {
+                      return { ok: false, channel: "settings", reason: "request-update-threw", message: e && e.message || "" };
                     }
-                    return false;
+                    return { ok: false, channel: "none", reason: "no-bridge" };
                   }, [updateNonce]);
                   React.useEffect(() => {
                     readUpdateBridge();
@@ -2542,8 +2598,8 @@
                         });
                         if (!res.ok) return;
                         const data = await res.json();
-                        const cur = "2.5.70";
-                        const rel = UpdateClient.validateRemoteRelease(data, "AyzRuoshui", "dsh-plugin-winetoken");
+                        const cur = "2.5.71";
+                        const rel = UpdateClient.validateRemoteRelease(data, "AyzRuoshui", "dsh-plugin-winetoken", cur);
                         if (cancelled || !rel) return;
                         if (UpdateClient.compare(rel.latestVersion, cur) > 0) {
                           setWebStatus(rel);
@@ -2562,23 +2618,125 @@
                   }, [fileBridgeAlive]);
                   const effectiveStatus = updateStatus && updateStatus.tagName ? updateStatus : webStatus || null;
                   const updateAvailable = !!(UpdateClient && typeof UpdateClient.shouldPrompt === "function") ? UpdateClient.shouldPrompt(effectiveStatus, updatePrefs) : !!(effectiveStatus && effectiveStatus.hasUpdate);
-                  const installPhase = updateStatus && updateStatus.installPhase;
-                  const installResult = updateStatus && updateStatus.installResult;
+                  const installPhase = effectiveStatus && effectiveStatus.installPhase;
+                  const installResult = effectiveStatus && effectiveStatus.installResult;
+                  const installProgress = effectiveStatus && typeof effectiveStatus.installProgress === "number" ? effectiveStatus.installProgress : null;
                   React.useEffect(() => {
                     if (installResult && installResult.ok === false) {
                       setUpdateFailure(UpdateClient && typeof UpdateClient.failureLabel === "function" ? UpdateClient.failureLabel(installResult.reason) : "\u5B89\u88C5\u672A\u5B8C\u6210\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8");
+                      setUpdateChannel(null);
+                      setUpdateDone(false);
+                    } else if (installResult && installResult.ok === true) {
+                      setUpdateDone(true);
+                      setUpdateProgress(100);
+                      setUpdateChannel(null);
+                      setUpdateFailure("");
+                    }
+                    if (installProgress !== null) {
+                      setUpdateProgress(installProgress);
                     }
                     if (installPhase && installPhase !== "idle") {
-                      setUpdatePhase(UpdateClient && typeof UpdateClient.phaseLabel === "function" ? UpdateClient.phaseLabel(installPhase, updateStatus && updateStatus.latestVersion) : installPhase);
+                      setUpdatePhase(UpdateClient && typeof UpdateClient.phaseLabel === "function" ? UpdateClient.phaseLabel(installPhase, effectiveStatus && effectiveStatus.latestVersion) : installPhase);
                     }
-                  }, [installPhase, installResult]);
-                  const handleInstallClick = () => {
+                  }, [installPhase, installResult, installProgress, effectiveStatus]);
+                  React.useEffect(() => {
+                    if (!updateChannel || updateDone || updateFailure) return;
+                    let cancelled = false;
+                    const startedAt = Date.now();
+                    if (updateChannel === "file") {
+                      const t = setInterval(() => {
+                        if (!cancelled) readUpdateBridge();
+                      }, 400);
+                      return () => {
+                        cancelled = true;
+                        clearInterval(t);
+                      };
+                    }
+                    if (updateChannel === "settings") {
+                      const progressTimer = setInterval(() => {
+                        if (cancelled) return;
+                        const elapsed = Date.now() - startedAt;
+                        setUpdateProgress((prev) => {
+                          const base = typeof prev === "number" ? prev : 12;
+                          const target = elapsed < 4e3 ? 45 : elapsed < 1e4 ? 72 : 86;
+                          if (base >= target) return base;
+                          return Math.min(target, base + Math.max(1, Math.round((target - base) * 0.22)));
+                        });
+                      }, 350);
+                      const pollTimer = setInterval(async () => {
+                        if (cancelled) return;
+                        if (Date.now() - startedAt > 9e4) {
+                          setUpdateChannel(null);
+                          setUpdatePhase("\u540E\u53F0\u4ECD\u5728\u5904\u7406\u4E2D\u6216\u672A\u8FD4\u56DE\u56DE\u6267\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8F7D\u7A97\u53E3\u786E\u8BA4");
+                          return;
+                        }
+                        try {
+                          const bridge = typeof window !== "undefined" && window.__winetoken_provider_config_bridge || null;
+                          if (!bridge || typeof bridge.readUpdateResult !== "function") return;
+                          const res = await bridge.readUpdateResult();
+                          if (cancelled || !res || !res.ok || !res.result) return;
+                          const ur = res.result;
+                          if (String(ur.nonce || "") !== String(updateNonce)) return;
+                          if (ur.ok === true) {
+                            setUpdateProgress(100);
+                            setUpdateDone(true);
+                            setUpdateFailure("");
+                            setUpdatePhase(`\u5DF2\u66F4\u65B0\u5230 v${ur.version || effectiveStatus && effectiveStatus.latestVersion || ""}\uFF0C\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548`);
+                          } else {
+                            setUpdatePhase("");
+                            setUpdateFailure(UpdateClient && typeof UpdateClient.failureLabel === "function" ? UpdateClient.failureLabel(ur.reason) : "\u5B89\u88C5\u672A\u5B8C\u6210\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u52A8");
+                          }
+                          setUpdateChannel(null);
+                        } catch (_) {
+                        }
+                      }, 1200);
+                      return () => {
+                        cancelled = true;
+                        clearInterval(progressTimer);
+                        clearInterval(pollTimer);
+                      };
+                    }
+                  }, [updateChannel, updateDone, updateFailure, updateNonce, readUpdateBridge, effectiveStatus]);
+                  const handleInstallClick = async () => {
+                    if (updateSubmitting || updateDone || updateChannel) return;
                     setUpdateFailure("");
-                    const targetVer = effectiveStatus && effectiveStatus.latestVersion || updateStatus && updateStatus.latestVersion || "";
-                    if (targetVer && writeInstallCommand(targetVer)) {
-                      setUpdatePhase("\u4E0B\u8F7D\u4E2D\u2026");
-                    } else {
-                      setUpdateFailure("\u65E0\u6CD5\u5199\u5165\u66F4\u65B0\u547D\u4EE4\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u6587\u4EF6\u8BBF\u95EE\u6743\u9650");
+                    setUpdateDone(false);
+                    const targetVer = effectiveStatus && effectiveStatus.latestVersion || "";
+                    if (!targetVer) {
+                      setUpdateFailure("\u672A\u83B7\u53D6\u5230\u76EE\u6807\u7248\u672C\u53F7\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+                      return;
+                    }
+                    const nextNonce = String(Date.now()) + ":" + Math.random().toString(36).slice(2, 10);
+                    setUpdateNonce(nextNonce);
+                    setUpdateSubmitting(true);
+                    setUpdateProgress(8);
+                    setUpdatePhase("\u6B63\u5728\u63D0\u4EA4\u66F4\u65B0\u547D\u4EE4\u2026");
+                    try {
+                      const res = await writeInstallCommand(targetVer, nextNonce);
+                      if (res && res.ok) {
+                        setUpdateChannel(res.channel || "file");
+                        setUpdateProgress(12);
+                        setUpdatePhase(res.channel === "file" ? "\u4E0B\u8F7D\u4E2D\u2026" : "\u5DF2\u63D0\u4EA4\u66F4\u65B0\u8BF7\u6C42\uFF0C\u540E\u53F0\u4E0B\u8F7D\u6821\u9A8C\u5B89\u88C5\u4E2D\u2026");
+                      } else {
+                        setUpdatePhase("");
+                        setUpdateProgress(null);
+                        setUpdateChannel(null);
+                        const reason = res && res.reason;
+                        if (reason === "settings-timeout") {
+                          setUpdateFailure("\u5199\u5165\u66F4\u65B0\u547D\u4EE4\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+                        } else if (reason === "no-settings" || reason === "no-remote-namespace" || reason === "no-bridge") {
+                          setUpdateFailure("\u65E0\u6CD5\u5199\u5165\u66F4\u65B0\u547D\u4EE4\uFF0C\u8BF7\u68C0\u67E5\u5BBF\u4E3B\u6743\u9650\u6216\u624B\u52A8\u5B89\u88C5\u6700\u65B0\u7248");
+                        } else {
+                          setUpdateFailure("\u63D0\u4EA4\u66F4\u65B0\u547D\u4EE4\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+                        }
+                      }
+                    } catch (_) {
+                      setUpdatePhase("");
+                      setUpdateProgress(null);
+                      setUpdateChannel(null);
+                      setUpdateFailure("\u63D0\u4EA4\u66F4\u65B0\u547D\u4EE4\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+                    } finally {
+                      setUpdateSubmitting(false);
                     }
                   };
                   const handleSnooze = () => {
@@ -2660,6 +2818,195 @@
                       h("span", { style: { fontSize: "10px", opacity: 0.8, fontFamily: "monospace" } }, `${pct}%`)
                     ]);
                   }
+                  const modalLatestVer = effectiveStatus && effectiveStatus.latestVersion || "";
+                  const modalCurrentVer = effectiveStatus && effectiveStatus.currentVersion || "2.5.71";
+                  const modalNotes = effectiveStatus && effectiveStatus.releaseNotes || "";
+                  const updateModalNode = updateAvailable && showUpdateModal && effectiveStatus ? h("div", {
+                    key: "update-modal",
+                    style: {
+                      position: "fixed",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      width: "100vw",
+                      height: "100vh",
+                      zIndex: 12e3,
+                      background: "rgba(0,0,0,0.58)",
+                      backdropFilter: "blur(3px)",
+                      WebkitBackdropFilter: "blur(3px)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: "16px",
+                      boxSizing: "border-box"
+                    },
+                    onClick: (e) => {
+                      if (e && e.stopPropagation) e.stopPropagation();
+                      if (e && e.target === e.currentTarget) setShowUpdateModal(false);
+                    }
+                  }, h("div", {
+                    onClick: (e) => {
+                      if (e && e.stopPropagation) e.stopPropagation();
+                    },
+                    style: {
+                      position: "relative",
+                      width: "min(460px, calc(100vw - 32px))",
+                      background: theme.bgCard,
+                      color: theme.textPrimary,
+                      border: `1px solid ${theme.borderSubtle}`,
+                      borderRadius: "14px",
+                      padding: "20px 22px",
+                      boxShadow: "0 24px 70px rgba(0,0,0,0.5)",
+                      fontFamily: "inherit",
+                      textAlign: "left",
+                      boxSizing: "border-box",
+                      margin: 0
+                    }
+                  }, [
+                    h("button", {
+                      key: "close-btn",
+                      type: "button",
+                      "aria-label": "\u5173\u95ED\u66F4\u65B0\u5F39\u7A97",
+                      onClick: () => setShowUpdateModal(false),
+                      style: {
+                        position: "absolute",
+                        top: "14px",
+                        right: "14px",
+                        width: "24px",
+                        height: "24px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        background: "transparent",
+                        border: "none",
+                        borderRadius: "6px",
+                        color: theme.textMuted,
+                        fontSize: "16px",
+                        lineHeight: 1,
+                        padding: 0
+                      }
+                    }, "\xD7"),
+                    h(
+                      "div",
+                      { key: "title", style: { fontSize: "15px", fontWeight: "700", marginBottom: "4px", paddingRight: "28px" } },
+                      `\u53D1\u73B0\u65B0\u7248\u672C v${modalLatestVer}`
+                    ),
+                    h(
+                      "div",
+                      { key: "cur-ver", style: { fontSize: "11px", color: theme.textMuted, marginBottom: "12px" } },
+                      `\u5F53\u524D\u7248\u672C v${modalCurrentVer}`
+                    ),
+                    h("div", {
+                      key: "notes",
+                      style: {
+                        fontSize: "12px",
+                        lineHeight: 1.7,
+                        color: theme.textSecondary,
+                        maxHeight: "180px",
+                        overflowY: "auto",
+                        marginBottom: "14px",
+                        wordBreak: "break-word"
+                      }
+                    }, UpdateClient && typeof UpdateClient.formatNotes === "function" ? UpdateClient.formatNotes(modalNotes) : String(modalNotes)),
+                    updatePhase ? h("div", {
+                      key: "phase",
+                      style: { fontSize: "12px", color: updateDone ? "#22c55e" : "#06b6d4", marginBottom: "6px" }
+                    }, updatePhase) : null,
+                    updateProgress !== null ? h("div", {
+                      key: "progress-wrap",
+                      style: {
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginBottom: "12px"
+                      }
+                    }, [
+                      h("div", {
+                        key: "track",
+                        style: {
+                          flex: 1,
+                          height: "6px",
+                          borderRadius: "999px",
+                          background: theme.isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)",
+                          overflow: "hidden"
+                        }
+                      }, h("div", {
+                        key: "fill",
+                        style: {
+                          width: `${Math.max(0, Math.min(100, Math.round(updateProgress)))}%`,
+                          height: "100%",
+                          borderRadius: "999px",
+                          background: updateFailure ? "#ef4444" : updateDone ? "#22c55e" : "linear-gradient(90deg, #06b6d4, #38bdf8)",
+                          transition: "width 0.3s ease, background 0.25s ease"
+                        }
+                      })),
+                      h("span", {
+                        key: "pct",
+                        style: {
+                          fontSize: "11px",
+                          fontFamily: "monospace",
+                          color: updateFailure ? "#ef4444" : updateDone ? "#22c55e" : theme.textMuted,
+                          minWidth: "34px",
+                          textAlign: "right"
+                        }
+                      }, `${Math.max(0, Math.min(100, Math.round(updateProgress)))}%`)
+                    ]) : null,
+                    updateFailure ? h("div", { key: "failure", style: { fontSize: "12px", color: "#ef4444", marginBottom: "10px" } }, updateFailure) : null,
+                    h("div", { key: "actions", style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, [
+                      h("button", {
+                        key: "install",
+                        type: "button",
+                        disabled: updateSubmitting || !!updateChannel || updateDone,
+                        style: {
+                          cursor: updateSubmitting || updateChannel ? "wait" : updateDone ? "default" : "pointer",
+                          opacity: updateSubmitting || updateChannel || updateDone ? 0.65 : 1,
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          color: updateDone ? "#22c55e" : "#06b6d4",
+                          background: updateDone ? "rgba(34,197,94,0.10)" : "rgba(6,182,212,0.10)",
+                          border: updateDone ? "1px solid rgba(34,197,94,0.45)" : "1px solid rgba(6,182,212,0.45)",
+                          borderRadius: "6px",
+                          padding: "6px 12px"
+                        },
+                        onClick: handleInstallClick
+                      }, updateDone ? "\u5DF2\u66F4\u65B0" : updateSubmitting ? "\u63D0\u4EA4\u4E2D\u2026" : updateChannel ? "\u66F4\u65B0\u4E2D\u2026" : updateFailure ? "\u91CD\u8BD5\u66F4\u65B0" : "\u7ACB\u5373\u66F4\u65B0"),
+                      h("button", {
+                        key: "snooze",
+                        type: "button",
+                        style: {
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          color: theme.textMuted,
+                          background: "transparent",
+                          border: `1px solid ${theme.borderSubtle}`,
+                          borderRadius: "6px",
+                          padding: "6px 12px"
+                        },
+                        onClick: handleSnooze
+                      }, "\u7A0D\u540E"),
+                      h("button", {
+                        key: "ignore",
+                        type: "button",
+                        style: {
+                          cursor: "pointer",
+                          fontSize: "11px",
+                          color: theme.textMuted,
+                          background: "transparent",
+                          border: "none",
+                          padding: "6px 4px"
+                        },
+                        onClick: handleIgnoreVersion
+                      }, "\u5FFD\u7565\u672C\u7248\u672C")
+                    ]),
+                    h(
+                      "div",
+                      { key: "hint", style: { fontSize: "10px", color: theme.textMuted, marginTop: "12px", opacity: 0.8 } },
+                      "\u66F4\u65B0\u5B8C\u6210\u540E\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002"
+                    )
+                  ])) : null;
+                  const updateModalPortal = updateModalNode && ReactDOM && typeof ReactDOM.createPortal === "function" && typeof document !== "undefined" && document.body ? ReactDOM.createPortal(updateModalNode, document.body) : updateModalNode;
                   return h("span", {
                     className: "hNGZaa_anchor",
                     "data-composer-stat": "winetoken-balance",
@@ -2744,102 +3091,7 @@
                     showPopover && h(WineTokenAccountPopover, {
                       onClose: () => setShowPopover(false)
                     }),
-                    updateAvailable && showUpdateModal && h("div", {
-                      key: "update-modal",
-                      style: {
-                        position: "fixed",
-                        inset: 0,
-                        zIndex: 12e3,
-                        background: "rgba(0,0,0,0.55)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        padding: "16px"
-                      },
-                      onClick: (e) => {
-                        if (e && e.target === e.currentTarget) setShowUpdateModal(false);
-                      }
-                    }, h("div", {
-                      style: {
-                        width: "min(460px, 100%)",
-                        background: theme.bgCard,
-                        color: theme.textPrimary,
-                        border: `1px solid ${theme.borderSubtle}`,
-                        borderRadius: "14px",
-                        padding: "20px 22px",
-                        boxShadow: "0 24px 70px rgba(0,0,0,0.45)",
-                        fontFamily: "inherit"
-                      }
-                    }, [
-                      h(
-                        "div",
-                        { style: { fontSize: "15px", fontWeight: "700", marginBottom: "4px" } },
-                        `\u53D1\u73B0\u65B0\u7248\u672C v${updateStatus.latestVersion}`
-                      ),
-                      h(
-                        "div",
-                        { style: { fontSize: "11px", color: theme.textMuted, marginBottom: "12px" } },
-                        `\u5F53\u524D\u7248\u672C v${updateStatus.currentVersion}`
-                      ),
-                      h("div", {
-                        style: {
-                          fontSize: "12px",
-                          lineHeight: 1.7,
-                          color: theme.textSecondary,
-                          maxHeight: "180px",
-                          overflowY: "auto",
-                          marginBottom: "14px"
-                        }
-                      }, UpdateClient && typeof UpdateClient.formatNotes === "function" ? UpdateClient.formatNotes(updateStatus.releaseNotes || "") : String(updateStatus.releaseNotes || "")),
-                      updatePhase ? h("div", { style: { fontSize: "12px", color: "#06b6d4", marginBottom: "10px" } }, updatePhase) : null,
-                      updateFailure ? h("div", { style: { fontSize: "12px", color: "#ef4444", marginBottom: "10px" } }, updateFailure) : null,
-                      h("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, [
-                        h("button", {
-                          type: "button",
-                          style: {
-                            cursor: "pointer",
-                            fontSize: "12px",
-                            fontWeight: "600",
-                            color: "#06b6d4",
-                            background: "rgba(6,182,212,0.10)",
-                            border: "1px solid rgba(6,182,212,0.45)",
-                            borderRadius: "6px",
-                            padding: "6px 12px"
-                          },
-                          onClick: handleInstallClick
-                        }, "\u7ACB\u5373\u66F4\u65B0"),
-                        h("button", {
-                          type: "button",
-                          style: {
-                            cursor: "pointer",
-                            fontSize: "12px",
-                            color: theme.textMuted,
-                            background: "transparent",
-                            border: `1px solid ${theme.borderSubtle}`,
-                            borderRadius: "6px",
-                            padding: "6px 12px"
-                          },
-                          onClick: handleSnooze
-                        }, "\u7A0D\u540E"),
-                        h("button", {
-                          type: "button",
-                          style: {
-                            cursor: "pointer",
-                            fontSize: "11px",
-                            color: theme.textMuted,
-                            background: "transparent",
-                            border: "none",
-                            padding: "6px 4px"
-                          },
-                          onClick: handleIgnoreVersion
-                        }, "\u5FFD\u7565\u672C\u7248\u672C")
-                      ]),
-                      h(
-                        "div",
-                        { style: { fontSize: "10px", color: theme.textMuted, marginTop: "12px", opacity: 0.8 } },
-                        "\u66F4\u65B0\u5B8C\u6210\u540E\u8BF7\u70B9\u51FB\u5BBF\u4E3B\u300C\u91CD\u8F7D\u7A97\u53E3\u300D\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548\u3002"
-                      )
-                    ]))
+                    updateModalPortal
                   ]);
                 }
                 return {
@@ -3145,6 +3397,20 @@
                               return r && r.ok ? { ok: true } : { ok: false, reason: r && r.reason || "settings-rejected" };
                             } catch (e) {
                               return { ok: false, reason: "request-update-threw", message: e && e.message };
+                            }
+                          },
+                          // 只读读取宿主 providers.winetoken.updateResult（供 0.3.x 渲染端接收安装终态回执）
+                          async readUpdateResult() {
+                            try {
+                              if (!resolveRemote()) return { ok: false, reason: "no-remote-namespace" };
+                              const settings = resolveSettings();
+                              if (!settings || typeof settings.describe !== "function") return { ok: false, reason: "no-settings" };
+                              const view = await withTimeout(readLlmPiAi(settings), 3e3);
+                              if (view && view.__timeout) return { ok: false, reason: "timeout" };
+                              const p = providerOf(view);
+                              return { ok: true, result: p && p.updateResult && typeof p.updateResult === "object" ? p.updateResult : null };
+                            } catch (e) {
+                              return { ok: false, reason: "read-update-result-threw", message: e && e.message };
                             }
                           },
                           async setApiKey(key) {

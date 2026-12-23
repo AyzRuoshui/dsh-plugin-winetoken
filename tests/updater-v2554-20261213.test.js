@@ -203,7 +203,7 @@ test('下载源白名单：非法版本号被拒绝，合法版本号只产两�
   assert.equal(urls.tarballUrls.length, 2);
   // v2.5.66：tarball 必须与 checksums 同源——Release asset，禁止再指 GitHub 自动源码归档
   assert.equal(urls.tarballUrls[0], 'https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases/download/v2.5.55/dsh-plugin-winetoken-v2.5.55.tar.gz');
-  assert.equal(urls.tarballUrls[1].startsWith('https://ghproxy.net/https://github.com/'), true);
+  assert.equal(urls.tarballUrls[1].startsWith('https://gh-proxy.com/https://github.com/'), true);
   assert.equal(updater.checkIntervalMs() >= 4 * 60 * 60 * 1000, true);
 });
 
@@ -254,7 +254,7 @@ test('真实下载：302 到 GitHub CDN 白名单域自动跟随并落盘', asyn
 test('真实下载：302 到恶意域拒绝跟随，改试下一条 URL', async () => {
   const root = tmpDir('dlevil');
   const dest = path.join(root, 'pkg.tar.gz');
-  const good = 'https://ghproxy.net/https://github.com/x/y/releases/download/v1/pkg.tar.gz';
+  const good = 'https://gh-proxy.com/https://github.com/x/y/releases/download/v1/pkg.tar.gz';
   const seen = [];
   const fetchGet = (url, opts, cb) => {
     seen.push(String(url));

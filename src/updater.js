@@ -22,7 +22,7 @@ const REPO_OWNER = 'AyzRuoshui';
 const REPO_NAME = 'dsh-plugin-winetoken';
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
 const API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
-const GH_PROXY = 'https://ghproxy.net/';
+const GH_PROXY = 'https://gh-proxy.com/';
 const RELEASE_PREFIX = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/`;
 const TAG_RE = /^v\d+\.\d+\.\d+$/;
 const VER_RE = /^\d+\.\d+\.\d+$/;
@@ -177,7 +177,7 @@ function isAllowedInstallPath(name) {
   if (typeof name !== 'string' || !name) return false;
   const stripped = stripTopDir(name);
   if (EXACT_INSTALL_FILES.has(stripped)) return true;
-  if (/^src\/[^/]+\.js$/.test(stripped)) return true;
+  if (/^src\/[^/]+\.m?js$/.test(stripped)) return true;
   if (/^src\/vendor\/.+/.test(stripped)) return true;
   if (/^locale\/[^/]+\.json$/.test(stripped)) return true;
   // v2.5.66：scripts/ 进安装白名单——updater 顶层 require ../scripts/tar-util.cjs，
@@ -210,7 +210,7 @@ function fetchJSON(url, hops = 0) {
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         const loc = String(res.headers.location);
-        if (/^https:\/\/(api\.github\.com|github\.com|ghproxy\.net)\//.test(loc)) {
+        if (/^https:\/\/(api\.github\.com|github\.com|gh-proxy\.com)\//.test(loc)) {
           res.resume();
           return resolve(fetchJSON(loc, hops + 1));
         }
@@ -226,7 +226,7 @@ function fetchJSON(url, hops = 0) {
   });
 }
 
-// GET 文本（供版本检测跳转解析）。3xx 只白名单跟随 github.com / ghproxy.net / codeload.github.com，
+// GET 文本（供版本检测跳转解析）。3xx 只白名单跟随 github.com / gh-proxy.com / codeload.github.com，
 // 其余域名拒绝；非 200 或网络失败返回 null。与 fetchJSON 同口径，禁止跟随到任意第三方域。
 function fetchText(url, hops = 0) {
   return new Promise((resolve) => {
@@ -240,7 +240,7 @@ function fetchText(url, hops = 0) {
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         const loc = String(res.headers.location);
-        if (/^https:\/\/(github\.com|ghproxy\.net|codeload\.github\.com)\//.test(loc)) {
+        if (/^https:\/\/(github\.com|gh-proxy\.com|codeload\.github\.com)\//.test(loc)) {
           res.resume();
           return resolve(fetchText(loc, hops + 1));
         }
@@ -324,6 +324,11 @@ async function checkAndUpdate(options = {}) {
     const prefs = readPrefs(options);
     const newer = compareSemver(v.version, currentVersion) > 0;
     const ignored = !!(prefs.ignoredVersion && compareSemver(v.version, prefs.ignoredVersion) <= 0);
+    // 保护进行中的安装状态或同版本的安装回执，避免 checkAndUpdate 把刚写入的进度/失败原因冲回 idle
+    const prev = readJSON(statusPath(options)) || {};
+    const keepInFlight = !!(prev.installPhase && prev.installPhase !== 'idle' && prev.installPhase !== 'done');
+    const keepSameVerResult = !!(prev.latestVersion === v.version && prev.installResult && !(prev.installResult.ok === true && currentVersion === v.version));
+    const preserveInstall = keepInFlight || keepSameVerResult;
     const statusData = {
       hasUpdate: newer && !ignored,
       currentVersion,
@@ -332,8 +337,9 @@ async function checkAndUpdate(options = {}) {
       releaseNotes: v.releaseNotes,
       releaseUrl: v.releaseUrl,
       checkedAt: Date.now(),
-      installPhase: 'idle',
-      installResult: null,
+      installPhase: preserveInstall ? (prev.installPhase || 'idle') : 'idle',
+      installProgress: preserveInstall ? (typeof prev.installProgress === 'number' ? prev.installProgress : null) : null,
+      installResult: preserveInstall ? (prev.installResult || null) : null,
       ignored,
       failStreak: 0
     };
@@ -361,7 +367,7 @@ function getUpdateStatus(options = {}) {
 // GitHub 下载必经 302 跳转（release asset → release-assets.githubusercontent.com，
 // 自动归档 → codeload.github.com，ghproxy 镜像回源同理）。只允许跳到这些
 // GitHub 官方 CDN 域名，其余一律拒绝并继续下一条 URL（fail-closed）。
-const REDIRECT_ALLOW_RE = /^https:\/\/(release-assets\.githubusercontent\.com|codeload\.github\.com|objects\.githubusercontent\.com|github\.com|ghproxy\.net)\//;
+const REDIRECT_ALLOW_RE = /^https:\/\/(release-assets\.githubusercontent\.com|codeload\.github\.com|objects\.githubusercontent\.com|github\.com|gh-proxy\.com)\//;
 
 function downloadAsset(urls, dest, options = {}) {
   const timeoutMs = Number(options.downloadTimeoutMs) || 20000;
@@ -389,6 +395,10 @@ function downloadAsset(urls, dest, options = {}) {
           }
           if (res.statusCode !== 200) { res.resume(); return tryNext(); }
           let bytes = 0;
+          const totalBytes = Number(res.headers && res.headers['content-length']) || 0;
+          const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+          let lastReportAt = 0;
+          let lastReportPct = -1;
           const chunks = [];
           let aborted = false;
           res.on('data', chunk => {
@@ -398,10 +408,22 @@ function downloadAsset(urls, dest, options = {}) {
               res.destroy();
             } else {
               chunks.push(chunk);
+              if (onProgress) {
+                const now = Date.now();
+                const pct = totalBytes > 0 ? Math.min(100, Math.round((bytes / totalBytes) * 100)) : null;
+                if ((pct !== null && pct >= lastReportPct + 5) || (now - lastReportAt >= 200)) {
+                  lastReportAt = now;
+                  if (pct !== null) lastReportPct = pct;
+                  try { onProgress({ receivedBytes: bytes, totalBytes, percent: pct }); } catch (_) {}
+                }
+              }
             }
           });
           res.on('end', () => {
             if (aborted) return resolve({ ok: false, reason: 'too-large' });
+            if (onProgress) {
+              try { onProgress({ receivedBytes: bytes, totalBytes: totalBytes || bytes, percent: 100 }); } catch (_) {}
+            }
             try {
               fs.writeFileSync(dest, Buffer.concat(chunks));
               resolve({ ok: true, bytes });
@@ -416,11 +438,15 @@ function downloadAsset(urls, dest, options = {}) {
   });
 }
 
-function writeInstallStatus(options, phase, installResult) {
+function writeInstallStatus(options, phase, installResult, progress = null) {
   try {
     const cur = readJSON(statusPath(options)) || {};
+    const nextProgress = (typeof progress === 'number' && Number.isFinite(progress))
+      ? Math.max(0, Math.min(100, Math.round(progress)))
+      : (progress === null ? null : (typeof cur.installProgress === 'number' ? cur.installProgress : null));
     writeJSON(statusPath(options), Object.assign({}, cur, {
       installPhase: phase,
+      installProgress: nextProgress,
       installResult: installResult || null,
       checkedAt: Date.now()
     }));
@@ -457,30 +483,40 @@ async function installUpdate(options = {}) {
     if (options.artifacts && Buffer.isBuffer(options.artifacts.tarball)) {
       tarball = options.artifacts.tarball;
       checksums = options.artifacts.checksums || '';
-      writeInstallStatus(options, 'verifying', null);
+      writeInstallStatus(options, 'verifying', null, 82);
     } else {
-      writeInstallStatus(options, 'downloading', null);
+      writeInstallStatus(options, 'downloading', null, 5);
       const tbPath = path.join(work, tarballName);
       const csPath = path.join(work, 'checksums.txt');
-      const r1 = await downloadAsset(tarballUrls, tbPath, options);
+      const r1 = await downloadAsset(tarballUrls, tbPath, Object.assign({}, options, {
+        onProgress: ({ percent }) => {
+          const mapped = percent === null ? 30 : (5 + Math.round(percent * 0.65));
+          writeInstallStatus(options, 'downloading', null, mapped);
+        }
+      }));
       if (!r1.ok) {
-        writeInstallStatus(options, 'idle', { ok: false, reason: r1.reason });
+        writeInstallStatus(options, 'idle', { ok: false, reason: r1.reason }, null);
         return { ok: false, reason: r1.reason };
       }
-      writeInstallStatus(options, 'downloading', null);
-      const r2 = await downloadAsset(checksumsUrls, csPath, options);
+      writeInstallStatus(options, 'downloading', null, 72);
+      const r2 = await downloadAsset(checksumsUrls, csPath, Object.assign({}, options, {
+        onProgress: ({ percent }) => {
+          const mapped = percent === null ? 75 : (72 + Math.round(percent * 0.06));
+          writeInstallStatus(options, 'downloading', null, mapped);
+        }
+      }));
       if (!r2.ok) {
-        writeInstallStatus(options, 'idle', { ok: false, reason: r2.reason });
+        writeInstallStatus(options, 'idle', { ok: false, reason: r2.reason }, null);
         return { ok: false, reason: r2.reason };
       }
       tarball = fs.readFileSync(tbPath);
       checksums = fs.readFileSync(csPath, 'utf8');
-      writeInstallStatus(options, 'verifying', null);
+      writeInstallStatus(options, 'verifying', null, 82);
     }
 
     const verified = verifyArtifacts(tarball, checksums, version);
     if (!verified.ok) {
-      writeInstallStatus(options, 'idle', { ok: false, reason: verified.reason });
+      writeInstallStatus(options, 'idle', { ok: false, reason: verified.reason }, null);
       return verified;
     }
 
@@ -489,11 +525,11 @@ async function installUpdate(options = {}) {
       files = extractAndFilter(tarball, options);
     } catch (e) {
       const reason = 'unsafe-package';
-      writeInstallStatus(options, 'idle', { ok: false, reason });
+      writeInstallStatus(options, 'idle', { ok: false, reason }, null);
       return { ok: false, reason, detail: e && e.message };
     }
 
-    writeInstallStatus(options, 'installing', null);
+    writeInstallStatus(options, 'installing', null, 92);
     ensureDir(backupDir);
     const stamp = Date.now();
     const backups = [];
@@ -517,11 +553,11 @@ async function installUpdate(options = {}) {
     } catch (e) {
       rollback(backups);
       const result = { ok: false, reason: 'write-failed', detail: e && e.message };
-      writeInstallStatus(options, 'idle', result);
+      writeInstallStatus(options, 'idle', result, null);
       return result;
     }
 
-    writeInstallStatus(options, 'done', { ok: true, needReload: true, version, sha256: verified.sha256 });
+    writeInstallStatus(options, 'done', { ok: true, needReload: true, version, sha256: verified.sha256 }, 100);
     return { ok: true, needReload: true, version, sha256: verified.sha256 };
   } finally {
     try { fs.rmSync(work, { recursive: true, force: true }); } catch (_) {}

@@ -78,7 +78,7 @@ test('PatchEngine - 绝对幂等性测试 (内容一致时不产生字符变动)
 test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契约', () => {
   const models = getBaselineModels();
   assert.ok(Array.isArray(models), '基线模型必须为数组');
-  assert.equal(models.length, 28, '基线模型数量必须严格为 28 个（2026-12-20 补 minimax-m4-highspeed 后）');
+  assert.equal(models.length, 29, '基线模型数量必须严格为 29 个（2026-12-23 补 kimi-k3.2-flash 后）');
 
   const expectedNames = {
     'claude-opus-5-5': 'Claude 5.5 Opus',
@@ -96,13 +96,14 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'hy4-flash': '腾讯混元 Hy4 Flash',
     'kimi-k3': 'kimi-k3',
     'kimi-k3.1-pro': 'Kimi K3.1 Pro',
+    'kimi-k3.2-flash': 'Kimi K3.2 Flash',
     'mimo-v2.6-flash': 'MiMo V2.6 Flash',
     'mimo-v2.6-pro': 'MiMo V2.6 Pro',
     'minimax-m3.1-flash': 'MiniMax M3.1 Flash',
     'sensenova-6.9-flash': 'SenseNova 6.9 Flash',
     'step-5': 'Step 5',
     'qwen4-max': 'Qwen4 Max',
-    'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
+    'gemini-4-helium': 'Gemini 4 Helium',
     'gemini-4-neon': 'Gemini 4 Neon',
     'minimax-m4': 'minimax-m4',
     'minimax-m4-highspeed': 'minimax-m4-highspeed',
@@ -115,7 +116,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   assert.deepEqual(
     [...modelIds].sort(),
     Object.keys(expectedNames).sort(),
-    '基线模型 ID 集合必须与 28 款预期阵容完全一致'
+    '基线模型 ID 集合必须与 29 款预期阵容完全一致'
   );
 
   for (const m of models) {
@@ -142,7 +143,8 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'claude-fable-5-2',
     'nemotron-3.5-super-vl',
     'gpt-6.2-astra',
-    'muse-ember-1.1'
+    'muse-ember-1.1',
+    'gemini-4-hydrogen'
   ];
   for (const id of removedModels) {
     assert.ok(!modelIds.has(id), `已下架模型严禁出现: ${id}`);
@@ -176,7 +178,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   }
 
   // 3c. 验证 gemini 双型号为三档、无 xhigh/max
-  for (const id of ['gemini-4-hydrogen', 'gemini-4-neon']) {
+  for (const id of ['gemini-4-helium', 'gemini-4-neon']) {
     const m = models.find(x => x.id === id);
     assert.deepEqual(m.reasoningEfforts, {
       low: 'low',
@@ -214,7 +216,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
 
 test('PatchEngine - 所有基线模型名称均不含 "(" 或 "（" 且硬编码兜底完全一致', () => {
   const fromPatch = getBaselineModels();
-  assert.equal(fromPatch.length, 28);
+  assert.equal(fromPatch.length, 29);
   for (const m of fromPatch) {
     assert.ok(!m.name.includes('(') && !m.name.includes('（'), `基线模型 ${m.id} 名称不应包含括号: ${m.name}`);
   }

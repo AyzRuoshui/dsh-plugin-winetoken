@@ -35,7 +35,7 @@ function shouldPrompt(status, prefs = {}, now = Date.now()) {
  * v2.5.68：GitHub API release 对象 → 本地状态对象（纯函数，与 updater.validateRelease 同口径）。
  * tag 必须 v\d+\.\d+\.\d+，html_url 必须以 releases/ 前缀开头；不合法返回 null（调用方静默跳过）。
  */
-function validateRemoteRelease(release, repoOwner, repoName) {
+function validateRemoteRelease(release, repoOwner, repoName, currentVersion = '') {
   if (!release || typeof release !== 'object') return null;
   const tag = String(release.tag_name || '');
   if (!TAG_RE.test(tag)) return null;
@@ -52,6 +52,7 @@ function validateRemoteRelease(release, repoOwner, repoName) {
     .trim();
   return {
     hasUpdate: true,
+    currentVersion: String(currentVersion || '').replace(/^v/, ''),
     latestVersion: tag.slice(1),
     tagName: tag,
     releaseNotes: flat.slice(0, 200),

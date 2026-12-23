@@ -1122,7 +1122,7 @@ function getBaselineModels() {
     // ---- 审计补录：原走启发式推断，官方规格与之冲突，改为显式条目 ----
     { id: 'step-5', name: 'Step 5', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'qwen4-max', name: 'Qwen4 Max', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
+    { id: 'gemini-4-helium', name: 'Gemini 4 Helium', desc: 'Gemini 4 Helium 是面向日常智能体与高频协作的轻量级多模态推理模型，主打极速响应与高性价比。支持 1M 超长上下文与原生图文理解，内置 low、medium、high 三档可调思考强度，兼顾工具调用稳定性与结构化输出能力。适合作为智能体默认工作模型，高效胜任多轮对话、信息检索、代码编写与长文档分析等任务，在响应速度与推理质量之间取得均衡。', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon', contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
     { id: 'minimax-m4', name: 'minimax-m4', contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
     { id: 'minimax-m4-highspeed', name: 'minimax-m4-highspeed', contextWindow: 1048576, maxTokens: 262144, input: ['text', 'image'], reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },

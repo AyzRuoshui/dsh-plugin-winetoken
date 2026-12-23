@@ -26,7 +26,7 @@ const {
 
 const LIVE_CHAT_IDS = [
   'claude-opus-5-5', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
-  'gemini-4-hydrogen', 'gemini-4-neon', 'glm-5.3',
+  'gemini-4-helium', 'gemini-4-neon', 'glm-5.3',
   'glm-5.3-flash', 'glm-5.4', 'gpt-5.6-luna', 'gpt-6-luna', 'gpt-6.3-astra',
   'gpt-6.2-sol', 'grok-4.7', 'hy4', 'hy4-flash', 'kimi-k3', 'kimi-k3.1-pro',
   'mimo-v2.6-flash', 'mimo-v2.6-pro', 'minimax-m3.1-flash', 'minimax-m4',
@@ -308,7 +308,7 @@ test('用例9 - 网关 /v1/models 回退经闸门过滤为空时整块跳过宿�
 
 test('用例10 - getBaselineModels 必须为 26 个 chat id 且零生成模型', () => {
   const models = getBaselineModels();
-  assert.equal(models.length, 28); // 2026-12-20 补 minimax-m4-highspeed 后基线为 28
+  assert.equal(models.length, 29); // 2026-12-23 补 kimi-k3.2-flash 后基线为 29
   const ids = new Set(models.map(m => m.id));
   for (const gen of GENERATION_IDS) {
     assert.ok(!ids.has(gen), `基线严禁含 ${gen}`);

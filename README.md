@@ -1,7 +1,7 @@
 # DeepSeek Harness (DSH) - WineToken 原生聚合插件
 
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-v0.2.2--rc.2-blue)](https://github.com/deepseek-ai/deepseek-harness)
-[![Version](https://img.shields.io/badge/version-2.5.68-green.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-2.5.71-green.svg)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Release](https://img.shields.io/github/v/release/AyzRuoshui/dsh-plugin-winetoken)](https://github.com/AyzRuoshui/dsh-plugin-winetoken/releases)
 
@@ -37,11 +37,11 @@
 4. 粘贴安装地址：
    - **国内免魔法高速镜像**：
      ```text
-     https://ghproxy.net/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.68.tar.gz
+     https://gh-proxy.com/https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.71.tar.gz
      ```
    - **GitHub 官方直链**：
      ```text
-     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.68.tar.gz
+     https://github.com/AyzRuoshui/dsh-plugin-winetoken/archive/refs/tags/v2.5.71.tar.gz
      ```
 5. 点击确认完成安全增量安装；首次在底部点击状态胶囊配置 API Key 即可！
 
@@ -83,14 +83,16 @@ dsh-plugin-winetoken/
 │   └── publish_to_github.cjs   # 基于 GitHub REST API 的免 Git CLI 发布引擎 (带脱敏审计)
 ├── cordis.patch.yml            # 官方 Bundle 补丁定义
 ├── icon.svg                    # 官方规范矢量图标
-└── package.json                # 插件元数据与依赖定义 (v2.5.68)
+└── package.json                # 插件元数据与依赖定义 (v2.5.71)
 ```
 
 ---
 
 ## 兼容性与更新说明
 
-- **v2.5.68 精简内置创作工坊与画布**：彻底移除左侧「创作工坊」入口、`HostedCanvasPage`、`StudioPage`、13 个 `canvas-*.js` 与 `winetoken_canvas_*` 工具，客户端包体大幅瘦身（无限画布能力已独立迁移至 BeefTV 外部插件方案）；完整保留 5 个对话原生工具（`winetoken_generate_image`、`winetoken_generate_video`、`winetoken_get_video_task`、`winetoken_list_dir`、`winetoken_read_file`）、模型动态同步、双账轨胶囊及 L3 自更新。
+- **v2.5.71 模型切换与 0.3.x 升级弹窗彻底修复**：下架 `gemini-4-hydrogen` 并上架 `gemini-4-helium`（1M 上下文 / 65536 最大输出 / 图文 / 三档思考）；修复 DSH `0.3.x` 沙箱升级弹窗空指针、`createPortal` 全屏居中、`async requestUpdate`、安装进度条与终态回执轮询、`src/config.json` 打包排除；国内加速镜像切换至 `gh-proxy.com`。
+- **v2.5.70 上架 Kimi K3.2 Flash**：离线基线三处（src/parser.js / src/patch-engine.js / cordis.patch.yml）同步新增 1M 上下文 Flash 模型，双树测试全绿
+- **v2.5.70 精简内置创作工坊与画布**：彻底移除左侧「创作工坊」入口、`HostedCanvasPage`、`StudioPage`、13 个 `canvas-*.js` 与 `winetoken_canvas_*` 工具，客户端包体大幅瘦身（无限画布能力已独立迁移至 BeefTV 外部插件方案）；完整保留 5 个对话原生工具（`winetoken_generate_image`、`winetoken_generate_video`、`winetoken_get_video_task`、`winetoken_list_dir`、`winetoken_read_file`）、模型动态同步、双账轨胶囊及 L3 自更新。
 - **DSH 0.3.0 已放行**：本版 `engines.dsh` 为 `>=0.2.2-rc.2 <0.4.0-0`，已在 DSH 0.3.0-rc.2 真机验收通过（装载与 v03 形态探测、对话模型在线同步、付费工具硬校验、Key 存读与钱包收敛）。0.2.x 仍可安装；宿主后续 0.3.x 小版本如遇接口变化，请先更新插件或用官方 `dsh-upgrade-plugin` 技能引导修复已安装插件。
 - **可信一键更新（从下一版起生效）**：插件开机与每 4 小时只读检查新版本，状态写入 `~/.dsh/storages/`；有更新时底部胶囊显示「新」徽标并弹出更新卡片，可选[立即更新][稍后][忽略本版本]。仅点击后立即下载 Release 包与 `checksums.txt`，SHA-256 校验通过且备份后才逐文件安装，失败回滚，完成后需重载窗口生效。
 - **音频模型不在插件内展示**：站内与 API 照常提供语音合成/转写服务，插件目录与价格显示不再出现音频模型。

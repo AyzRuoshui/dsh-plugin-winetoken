@@ -25,12 +25,12 @@ function collectShippingFiles() {
       else if (name.isFile()) entries.push({ name: topDir + path.join(relDir, name.name).replace(/\\/g, '/'), full });
     }
   };
-  ['src', 'dist', 'locale'].forEach(pushDir);
+  ['src', 'dist', 'locale', 'scripts'].forEach(pushDir);
   ['cordis.patch.yml', 'icon.svg', 'README.md', 'package.json'].forEach((name) => {
     const full = path.join(rootDir, name);
     if (fs.existsSync(full)) entries.push({ name: topDir + name, full });
   });
-  const blacklist = /\.credentials|update_status\.json$|update_prefs\.json$|update_command\.json$|failstreak\.json$/i;
+  const blacklist = /\.credentials|update_status\.json$|update_prefs\.json$|update_command\.json$|failstreak\.json$|\/src\/config\.json$|\.release-upload-tmp\.cjs$|\/gen-upload-tmp\.cjs$/i;
   return entries.filter(e => !blacklist.test(e.name)).sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -21,7 +21,9 @@ const { homedir } = require('os');
 const VER_RE = /^\d+\.\d+\.\d+$/;
 const LAST_NONCE_FILE = 'winetoken_update_lastnonce.json';
 
-function storagesDir() {
+function storagesDir(options = {}) {
+  if (options && options.storageDir) return options.storageDir;
+  if (options && options.home) return path.join(options.home, 'storages');
   return path.join(homedir(), '.dsh', 'storages');
 }
 
@@ -41,29 +43,77 @@ function writeJSON(file, data) {
 
 /**
  * 从 patch 文本提取 providers.winetoken.updateCommand（零依赖行解析）。
- * updateCommand 值由宿主 YAML 序列化（patch-engine 透传 JSON）或 configEditor 写入，
- * 形态为单行流式映射；本解析只认 key: 后跟 {…} 或多行 - k: v 缩进块。
+ * 兼容两种 YAML 形态：
+ *   1) 单行 JSON / 流式映射：updateCommand: {"action":"install",...}
+ *   2) 多行缩进块映射：
+ *      updateCommand:
+ *        action: install
+ *        version: "2.5.71"
+ *        nonce: "1798030:abc"
  */
+function parseYamlScalar(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    const inner = s.slice(1, -1);
+    return s.startsWith('"') ? inner.replace(/\\"/g, '"').replace(/\\\\/g, '\\') : inner.replace(/''/g, "'");
+  }
+  if (s === 'null' || s === '~') return null;
+  if (s === 'true') return true;
+  if (s === 'false') return false;
+  if (/^-?\d+(?:\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    if (Number.isFinite(n)) return n;
+  }
+  return s;
+}
+
 function readUpdateCommandFromPatchText(content, pId = 'winetoken') {
   const out = { found: false, command: null };
   if (!content) return out;
   const lines = content.split(/\r?\n/);
   const providerRe = new RegExp(`^([ \\t]+)` + pId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + `:\\s*$`);
-  const cmdRe = /^[ \t]+updateCommand:\s*(.+?)\s*$/;
+  const cmdRe = /^([ \t]+)updateCommand:[ \t]*(.*)$/;
   let inProvider = false;
   let providerIndent = -1;
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const m = line.match(providerRe);
     if (m) { inProvider = true; providerIndent = m[1].length; continue; }
     if (!inProvider) continue;
     const indent = (line.match(/^[ \t]*/) || [''])[0].length;
     if (line.trim() && indent <= providerIndent) { inProvider = false; continue; }
     const cm = line.match(cmdRe);
-    if (cm) {
-      out.found = true;
-      try { out.command = JSON.parse(cm[1]); } catch (_) { out.command = null; }
+    if (!cm) continue;
+    out.found = true;
+    const cmdIndent = cm[1].length;
+    const inlineVal = cm[2].trim();
+    if (inlineVal) {
+      if (inlineVal === 'null' || inlineVal === '~') {
+        out.command = null;
+      } else {
+        try { out.command = JSON.parse(inlineVal); } catch (_) { out.command = null; }
+      }
       break;
     }
+    // 多行缩进块映射解析（在第一个冒号处分割，保留 nonce 中的冒号）
+    const obj = {};
+    let parsedAny = false;
+    for (let j = i + 1; j < lines.length; j++) {
+      const sub = lines[j];
+      if (!sub.trim() || /^\s*#/.test(sub)) continue;
+      const subIndent = (sub.match(/^[ \t]*/) || [''])[0].length;
+      if (subIndent <= cmdIndent) break;
+      const kv = sub.match(/^[ \t]+([A-Za-z_][A-Za-z0-9_-]*)[ \t]*:[ \t]*(.*)$/);
+      if (!kv) {
+        parsedAny = false;
+        break;
+      }
+      obj[kv[1]] = parseYamlScalar(kv[2]);
+      parsedAny = true;
+    }
+    out.command = parsedAny ? obj : null;
+    break;
   }
   return out;
 }
@@ -97,13 +147,13 @@ function readUpdateCommand(ctx, patchFile) {
   return { found: false, command: null, source: null };
 }
 
-function loadLastNonce() {
-  const data = readJSON(path.join(storagesDir(), LAST_NONCE_FILE), null);
+function loadLastNonce(options = {}) {
+  const data = readJSON(path.join(storagesDir(options), LAST_NONCE_FILE), null);
   return (data && typeof data.nonce === 'string') ? data.nonce : '';
 }
 
-function saveLastNonce(nonce) {
-  writeJSON(path.join(storagesDir(), LAST_NONCE_FILE), { nonce: String(nonce || ''), ts: Date.now() });
+function saveLastNonce(nonce, options = {}) {
+  writeJSON(path.join(storagesDir(options), LAST_NONCE_FILE), { nonce: String(nonce || ''), ts: Date.now() });
 }
 
 /**
@@ -126,7 +176,7 @@ async function consumeSettingsCommand(ctx, options = {}) {
   if (!VER_RE.test(version) || !nonce) return { ok: false, reason: 'invalid-command' };
 
   // nonce 幂等：与本机上次已消费命令相同则跳过（settings 里的命令写入后长期驻留，不能重复安装）
-  const last = loadLastNonce();
+  const last = loadLastNonce(options);
   if (last === nonce) return { ok: false, reason: 'already-consumed' };
 
   // 与状态文件 latestVersion 一致才安装（与 updater.consumeCommand 同判据）
@@ -134,11 +184,11 @@ async function consumeSettingsCommand(ctx, options = {}) {
   const status = getUpdateStatus(options) || {};
   if (cmd.version !== status.latestVersion || status.hasUpdate !== true) {
     // 命令与当前检测状态不一致：记录 nonce 防止反复重试，但不安装
-    saveLastNonce(nonce);
+    saveLastNonce(nonce, options);
     return { ok: false, reason: 'stale-command', latestVersion: status.latestVersion || null };
   }
 
-  saveLastNonce(nonce);
+  saveLastNonce(nonce, options);
   let result;
   try {
     result = await installUpdate(Object.assign({}, options, { version, nonce }));
@@ -146,16 +196,22 @@ async function consumeSettingsCommand(ctx, options = {}) {
     result = { ok: false, reason: 'install-threw', message: e && e.message };
   }
 
-  // v2.5.68：消费后清理——无论成败都把 updateCommand 从宿主配置中移除，
-  // 避免瞬态字段长期驻留（also 防 0.3.x strict schema 对未知 provider 字段敏感）。
-  // 清理失败不影响安装结果（nonce 幂等已保证不重复安装）。
-  try { clearUpdateCommand(ctx); } catch (_) {}
+  // v2.5.68+：消费后在同一次 editor.edit 中清理 updateCommand 并回写终态 updateResult
+  // （供 0.3.x 渲染端只读 settings.describe() 拉取成败回执与 100%/失败进度条，零额外热重载）。
+  const finalResult = {
+    nonce,
+    version,
+    ok: !!(result && result.ok),
+    reason: (result && result.reason) || (result && result.ok ? 'ok' : 'unknown'),
+    ts: Date.now()
+  };
+  try { clearUpdateCommand(ctx, finalResult); } catch (_) {}
 
   return Object.assign({ consumed: true, version }, result);
 }
 
-/** 从宿主 configEditor 条目移除 providers.winetoken.updateCommand（尽力而为，同步内部已 try/catch）。 */
-function clearUpdateCommand(ctx) {
+/** 从宿主 configEditor 条目移除 providers.winetoken.updateCommand，并可选同一次写入终态 updateResult。 */
+function clearUpdateCommand(ctx, finalResult = null) {
   const editor = ctx && typeof ctx.get === 'function' ? ctx.get('configEditor') : null;
   const entry = editor && typeof editor.entries === 'function'
     ? editor.entries().find((e) => e && e.options && e.options.id === 'llm-pi-ai') : null;
@@ -163,9 +219,14 @@ function clearUpdateCommand(ctx) {
   return Promise.resolve(editor.edit(entry, (current) => {
     const providers = { ...(current.providers || {}) };
     const p = providers.winetoken;
-    if (!p || !Object.prototype.hasOwnProperty.call(p, 'updateCommand')) return current;
+    if (!p) return current;
+    const hasCmd = Object.prototype.hasOwnProperty.call(p, 'updateCommand');
+    if (!hasCmd && !finalResult) return current;
     const next = Object.assign({}, p);
     delete next.updateCommand;
+    if (finalResult && typeof finalResult === 'object') {
+      next.updateResult = finalResult;
+    }
     providers.winetoken = next;
     return { ...current, providers };
   })).catch(() => false);
