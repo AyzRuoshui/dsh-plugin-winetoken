@@ -194,7 +194,7 @@ const EXACT_MODEL_SPECS = {
   'hy4': {
     name: '腾讯混元 Hy4',
     contextWindow: 1048576, // 1M 上下文
-    maxTokens: 65536,       // 64K 最大输出
+    maxTokens: 64000,       // 64K 最大输出
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
@@ -203,10 +203,10 @@ const EXACT_MODEL_SPECS = {
       high: 'high'
     }
   },
-  'hy4-flash': {
-    name: '腾讯混元 Hy4 Flash',
-    contextWindow: 1048576, // 1M 上下文
-    maxTokens: 65536,       // 64K 最大输出
+  'hy4.1-flash': {
+    name: '腾讯混元 Hy4.1 Flash',
+    contextWindow: 960000, // 1M 上下文
+    maxTokens: 64000,       // 64K 最大输出
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {

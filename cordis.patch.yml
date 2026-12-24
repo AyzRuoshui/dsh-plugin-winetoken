@@ -165,10 +165,10 @@
               low: low
               medium: medium
               high: high
-          - id: hy4-flash
-            name: 腾讯混元 Hy4 Flash
-            contextWindow: 1048576
-            maxTokens: 65536
+          - id: hy4.1-flash
+            name: 腾讯混元 Hy4.1 Flash
+            contextWindow: 960000
+            maxTokens: 64000
             input:
               - text
               - image

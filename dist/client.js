@@ -2601,7 +2601,7 @@
                         });
                         if (!res.ok) return;
                         const data = await res.json();
-                        const cur = "2.5.72";
+                        const cur = "2.5.73";
                         const rel = UpdateClient.validateRemoteRelease(data, "AyzRuoshui", "dsh-plugin-winetoken", cur);
                         if (cancelled || !rel) return;
                         if (UpdateClient.compare(rel.latestVersion, cur) > 0) {
@@ -2717,7 +2717,7 @@
                       setUpdateFailure("\u672A\u83B7\u53D6\u5230\u76EE\u6807\u7248\u672C\u53F7\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
                       return;
                     }
-                    const curVerSnap = effectiveStatus && effectiveStatus.currentVersion || updateTargetInfo && updateTargetInfo.currentVersion || "2.5.72";
+                    const curVerSnap = effectiveStatus && effectiveStatus.currentVersion || updateTargetInfo && updateTargetInfo.currentVersion || "2.5.73";
                     const notesSnap = effectiveStatus && effectiveStatus.releaseNotes || updateTargetInfo && updateTargetInfo.releaseNotes || "";
                     setUpdateTargetInfo({
                       version: targetVer,
@@ -2839,7 +2839,7 @@
                   const updateInFlight = !!(updateSubmitting || updateChannel);
                   const canDismissModal = !updateInFlight;
                   const modalLatestVer = updateTargetInfo && updateTargetInfo.version && (updateInFlight || updateDone) ? updateTargetInfo.version : effectiveStatus && effectiveStatus.latestVersion || updateTargetInfo && updateTargetInfo.version || "";
-                  const modalCurrentVer = updateTargetInfo && updateTargetInfo.currentVersion && (updateInFlight || updateDone) ? updateTargetInfo.currentVersion : effectiveStatus && effectiveStatus.currentVersion || "2.5.72";
+                  const modalCurrentVer = updateTargetInfo && updateTargetInfo.currentVersion && (updateInFlight || updateDone) ? updateTargetInfo.currentVersion : effectiveStatus && effectiveStatus.currentVersion || "2.5.73";
                   const modalNotes = updateTargetInfo && updateTargetInfo.releaseNotes && (updateInFlight || updateDone) ? updateTargetInfo.releaseNotes : effectiveStatus && effectiveStatus.releaseNotes || updateTargetInfo && updateTargetInfo.releaseNotes || "";
                   const modalTitle = updateDone ? `\u5DF2\u66F4\u65B0\u81F3 v${modalLatestVer}` : updateInFlight ? `\u6B63\u5728\u66F4\u65B0\u81F3 v${modalLatestVer}` : `\u53D1\u73B0\u65B0\u7248\u672C v${modalLatestVer}`;
                   const showUpdateBadge = updateInFlight || updateDone || updateAvailable;

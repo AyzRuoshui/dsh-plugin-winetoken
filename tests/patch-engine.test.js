@@ -93,7 +93,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'gpt-6-luna': 'GPT-6 Luna',
     'grok-4.7': 'Grok 4.7',
     'hy4': '腾讯混元 Hy4',
-    'hy4-flash': '腾讯混元 Hy4 Flash',
+    'hy4.1-flash': '腾讯混元 Hy4.1 Flash',
     'kimi-k3': 'kimi-k3',
     'kimi-k3.1-pro': 'Kimi K3.1 Pro',
     'kimi-k3.2-flash': 'Kimi K3.2 Flash',

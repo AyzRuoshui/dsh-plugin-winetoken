@@ -151,7 +151,7 @@ test('D03-08 生图 count 物理限制在所有版本生效', () => {
 
 test('D03-09 normalizeModelProfile: strict 模式仅保留 0.3.x PiAiModelProfile 字段', () => {
   const model = {
-    id: 'hy4-flash', name: 'Hy4 Flash', desc: '扩展描述', contextWindow: 1048576,
+    id: 'hy4.1-flash', name: 'Hy4.1 Flash', desc: '扩展描述', contextWindow: 1048576,
     maxTokens: 65536, input: ['text', 'image', 'audio'], reasoningEfforts: { high: 'high' }
   };
   const strict = normalizeModelProfile(model, { strict: true });
