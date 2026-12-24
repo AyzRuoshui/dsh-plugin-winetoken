@@ -2542,7 +2542,7 @@
                         });
                         if (!res.ok) return;
                         const data = await res.json();
-                        const cur = "2.5.70";
+                        const cur = "2.5.71";
                         const rel = UpdateClient.validateRemoteRelease(data, "AyzRuoshui", "dsh-plugin-winetoken");
                         if (cancelled || !rel) return;
                         if (UpdateClient.compare(rel.latestVersion, cur) > 0) {

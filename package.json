@@ -1,6 +1,6 @@
 {
   "name": "@winetoken/dsh-plugin-winetoken",
-  "version": "2.5.70",
+  "version": "2.5.71",
   "description": "WineToken 全平台推理模型自动同步、双账轨资产监控、AI 生图/视频工具与本地只读文件助手。",
   "author": "AyzRuoshui",
   "license": "MIT",

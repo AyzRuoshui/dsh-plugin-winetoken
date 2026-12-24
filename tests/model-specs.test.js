@@ -37,7 +37,7 @@ test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具
     'gpt-6-luna',
     'grok-4.7',
     'hy4',
-    'hy4-flash',
+    'hy4.1-flash',
     'kimi-k3.1-pro',
     'mimo-v2.6-flash',
     'mimo-v2.6-pro',
@@ -84,17 +84,17 @@ test('ModelParser - 20 款在架对话推理模型必须全部通过解析并具
     });
   }
 
-  // 2. 验证 hy4 与 hy4-flash 规格
+  // 2. 验证 hy4 与 hy4.1-flash 规格
   const hy4 = parsed.find(m => m.id === 'hy4');
   assert.ok(hy4, '必须解析出 hy4');
   assert.equal(hy4.name, '腾讯混元 Hy4');
   assert.equal(hy4.contextWindow, 1048576);
   assert.deepEqual(hy4.input, ['text', 'image']);
 
-  const hy4Flash = parsed.find(m => m.id === 'hy4-flash');
-  assert.ok(hy4Flash, '必须解析出 hy4-flash');
-  assert.equal(hy4Flash.name, '腾讯混元 Hy4 Flash');
-  assert.equal(hy4Flash.contextWindow, 1048576);
+  const hy4Flash = parsed.find(m => m.id === 'hy4.1-flash');
+  assert.ok(hy4Flash, '必须解析出 hy4.1-flash');
+  assert.equal(hy4Flash.name, '腾讯混元 Hy4.1 Flash');
+  assert.equal(hy4Flash.contextWindow, 960000);
   assert.deepEqual(hy4Flash.input, ['text', 'image']);
 
   // 3. 验证本次补齐的 3 款模型（manifest 逐字规格；minimax-m4 / qwen-3.8-flash 按站长 2026-12-04 官方核对更正）

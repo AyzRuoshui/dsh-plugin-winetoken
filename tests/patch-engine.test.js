@@ -93,7 +93,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'gpt-6-luna': 'GPT-6 Luna',
     'grok-4.7': 'Grok 4.7',
     'hy4': '腾讯混元 Hy4',
-    'hy4-flash': '腾讯混元 Hy4 Flash',
+    'hy4.1-flash': '腾讯混元 Hy4.1 Flash',
     'kimi-k3': 'kimi-k3',
     'kimi-k3.1-pro': 'Kimi K3.1 Pro',
     'mimo-v2.6-flash': 'MiMo V2.6 Flash',
@@ -102,7 +102,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
     'sensenova-6.9-flash': 'SenseNova 6.9 Flash',
     'step-5': 'Step 5',
     'qwen4-max': 'Qwen4 Max',
-    'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
+    'gemini-4-helium': 'Gemini 4 Helium',
     'gemini-4-neon': 'Gemini 4 Neon',
     'minimax-m4': 'minimax-m4',
     'minimax-m4-highspeed': 'minimax-m4-highspeed',
@@ -176,7 +176,7 @@ test('PatchEngine - 基线模型读取完整性与 v2.5.5 线上对齐阵容契�
   }
 
   // 3c. 验证 gemini 双型号为三档、无 xhigh/max
-  for (const id of ['gemini-4-hydrogen', 'gemini-4-neon']) {
+  for (const id of ['gemini-4-helium', 'gemini-4-neon']) {
     const m = models.find(x => x.id === id);
     assert.deepEqual(m.reasoningEfforts, {
       low: 'low',

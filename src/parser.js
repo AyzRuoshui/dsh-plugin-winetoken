@@ -203,10 +203,10 @@ const EXACT_MODEL_SPECS = {
       high: 'high'
     }
   },
-  'hy4-flash': {
-    name: '腾讯混元 Hy4 Flash',
-    contextWindow: 1048576, // 1M 上下文
-    maxTokens: 65536,       // 64K 最大输出
+  'hy4.1-flash': {
+    name: '腾讯混元 Hy4.1 Flash',
+    contextWindow: 960000, // 960K 上下文
+    maxTokens: 64000,       // 64K 最大输出
     input: ['text', 'image'],
     isReasoning: true,
     reasoningEfforts: {
@@ -327,8 +327,8 @@ const EXACT_MODEL_SPECS = {
     isReasoning: true,
     reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' }
   },
-  'gemini-4-hydrogen': {
-    name: 'Gemini 4 Hydrogen',
+  'gemini-4-helium': {
+    name: 'Gemini 4 Helium',
     contextWindow: 1048576,
     maxTokens: 65536, // 存疑：官方长解码可达 1048576
     input: ['text', 'image'],
