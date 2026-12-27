@@ -897,7 +897,7 @@ ${IMAGE_MODEL_CATALOG_TEXT}
         },
         render: (args, value) => [{
           type: 'text',
-          text: value.markdown || (value.error ? `AI 绘图失败: ${value.error}` : JSON.stringify(value))
+          text: value.markdown || (value.error ? `AI 视频生成失败: ${value.error}` : JSON.stringify(value))
         }]
       },
       isConcurrencySafe: () => false,

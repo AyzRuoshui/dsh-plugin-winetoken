@@ -1,6 +1,6 @@
 {
   "name": "@winetoken/dsh-plugin-winetoken",
-  "version": "2.5.73",
+  "version": "2.5.74",
   "description": "WineToken 全平台推理模型自动同步、双账轨资产监控、AI 生图/视频工具与本地只读文件助手。",
   "author": "AyzRuoshui",
   "license": "MIT",
@@ -24,9 +24,12 @@
     "icon.svg",
     "README.md"
   ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.2 <0.5.0-0"
+  },
   "dsh": {
     "engines": {
-      "dsh": ">=0.2.2-rc.2 <0.4.0-0"
+      "dsh": ">=0.2.2-rc.2 <0.5.0-0"
     },
     "bundle": {
       "patch": "./cordis.patch.yml"

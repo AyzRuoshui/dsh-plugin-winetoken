@@ -1,10 +1,10 @@
 // -*- coding: utf-8 -*-
 /**
- * v2.5.72 发版：打 shipping tarball（含顶层目录，对齐 gh-proxy.com 归档布局）->
+ * v2.5.74 发版：打 shipping tarball（含顶层目录，对齐 gh-proxy.com 归档布局）->
  * 算 SHA-256 -> 产 checksums.txt -> 创建 Release -> 上传两个 asset（供 L3 可信更新校验安装）。
  * 保留 GitHub / gh-proxy.com 手动安装直链；不上传任何内部文档或 src/config.json。
  *
- * v2.5.72 变更：修复 stale-command 静默无回执；更新进行中禁用遮罩误关；已更新待重载保留弹窗与胶囊「重载」徽标，checkAndUpdate 保留 30 秒完成回执宽限。
+ * v2.5.74 变更：DSH 0.3.0-rc.5 / 0.4.0-rc.1 适配（顶层 engines.dsh、SEED_WORDS 更新、动态 User-Agent、视频错误前缀修正），合并 v2.5.73 的 hy4.1-flash 离线基线。
  * 保留项：v2.5.71 Gemini 4 Helium 切换与 0.3.x 升级弹窗/进度条修复、v2.5.67 创作工坊与画布下线、v2.5.66 内置一键更新修复。
  */
 const fs = require('fs');
@@ -109,15 +109,15 @@ async function createRelease() {
   const artifacts = buildArtifacts();
   console.log(`[Release] Tarball ${tarballName}: ${artifacts.fileCount} files, SHA-256 ${artifacts.sha256}`);
 
-  const releaseTitle = `Release ${version} - 升级弹窗交互与回执体验修复`;
+  const releaseTitle = `Release ${version} - DSH 0.4.0-rc.1 适配与 hy4.1-flash 基线合并`;
   const releaseBody = `## DeepSeek WineToken 插件 ${version}
 
-- **修复升级弹窗误关与完成后提示一闪而没（本版）**：更新进行中禁用点击遮罩、关闭按钮与「稍后」防误触关掉进度条；安装完成后（\`updateDone\`）保持弹窗并显示绿色 \`100%\` 完成提示与「关闭」按钮，胶囊同步保留「重载」徽标便于随时点开查看
-- **修复 \`stale-command\` 静默无回执与完成回执宽限（本版）**：Node 侧状态文件缺失时自动补跑 \`checkAndUpdate\` 并在 \`stale-command\` 分支回写 \`updateResult\`（渲染端补对应错误文案）；\`checkAndUpdate\` 对刚完成（\`ok: true\` 且版本已对齐）的回执保留 30 秒宽限窗口，防止前端未及轮询就清回 \`idle\`
-- **模型阵容同步（保留 v2.5.71）**：下架 \`gemini-4-hydrogen\`，上架 \`gemini-4-helium\`（1M 上下文 / 65536 最大输出 / 原生图文 / low、medium、high 三档思考），离线基线三处（src/parser.js / src/patch-engine.js / cordis.patch.yml）已对齐
+- **DSH 0.3.0-rc.5 / 0.4.0-rc.1 适配（本版）**：新增顶层 \`engines.dsh: ">=0.2.2-rc.2 <0.5.0-0"\`（同步镜像 \`dsh.engines.dsh\`），对齐宿主 \`plugin-compatibility.ts\` 校验路径；已在 DSH \`0.3.0-rc.5\` 与 \`0.4.0-rc.1\` 隔离环境完成安装、\`--dump-config\`、\`0.4.0-rc.1\` Host 启动（5 大工具与动态模型同步正常、stderr 为空）及 WineToken 网关 \`pi-ai 1.8+\` 请求体兼容性实测
+- **合并 v2.5.73 模型基线**：离线基线三处（\`src/parser.js\` / \`src/patch-engine.js\` / \`cordis.patch.yml\`）保留 \`hy4.1-flash\`（960K / 64K / 图文 / 三档思考）并对齐 \`hy4\` \`maxTokens: 64000\`
+- **清理与小修复（本版）**：\`scripts/build-client.cjs\` \`SEED_WORDS\` 更新为 \`@deepseek-ai/dsh-client-*\`；\`src/sync.js\` \`User-Agent\` 改为动态读取 \`package.json\` 版本；修正 \`winetoken_generate_video\` 兜底错误前缀为 \`AI 视频生成失败:\`
+- **保留历史修复**：保留 \`v2.5.72\` 升级弹窗防误关 / 完成回执宽限、\`gemini-4-helium\`、\`Kimi K3.2 Flash\`、\`openpangu-2.1-pro\`、\`winetoken_get_video_task\` 续查工具与底部双账轨胶囊
 - **加速镜像**：国内加速下载地址使用 \`gh-proxy.com\`
-- **保留全部对话模型同步、绘图/视频工具与账户能力**：保留 \`Kimi K3.2 Flash\`、\`openpangu-2.1-pro\` 等全量对话模型、\`winetoken_get_video_task\` 视频续查工具、底部双账轨胶囊、服务器主站/大陆入口切换与 API Key 凭据同步；创作工坊与画布已于 v2.5.67 下线（画布能力独立迁移至 BeefTV 插件方案）
-- **DSH 0.2.x 与 0.3.x 双兼容**：engines.dsh 为 >=0.2.2-rc.2 <0.4.0-0
+- **DSH 0.2.x / 0.3.x / 0.4.0-rc.1 兼容**：顶层 engines.dsh（及 dsh.engines.dsh）为 >=0.2.2-rc.2 <0.5.0-0（注：DSH \`>=0.2.3-alpha.1\` CLI/源码运行要求 Node.js \`>=24.22.3\`，桌面端自带运行时不受影响）
 - 发布安全：Release 提供 tarball 与 checksums.txt 两个 asset，供更新器校验安装；不下载或执行远程 JS
 
 SHA-256: ${artifacts.sha256}

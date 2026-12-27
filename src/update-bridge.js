@@ -48,7 +48,7 @@ function writeJSON(file, data) {
  *   2) 多行缩进块映射：
  *      updateCommand:
  *        action: install
- *        version: "2.5.72"
+ *        version: "2.5.74"
  *        nonce: "1798030:abc"
  */
 function parseYamlScalar(raw) {

@@ -35,10 +35,10 @@ const SEED_WORDS = [
   '@deepseek-ai/cordis',
   'zod',
   '@tanstack/react-virtual',
-  '@deepseek-ai/agent-client-store',
-  '@deepseek-ai/agent-client-ui-slots',
-  '@deepseek-ai/agent-client-ui-primitives',
-  '@deepseek-ai/agent-client-ui-dockkit'
+  '@deepseek-ai/dsh-client-store',
+  '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-dockkit'
 ];
 
 const SEED_WORD_SET = new Set(SEED_WORDS);

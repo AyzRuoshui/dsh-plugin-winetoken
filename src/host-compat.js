@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * DSH 0.2.x / 0.3.x 双版本兼容适配层（Phase A 保命）
+ * DSH 0.2.x / 0.3.x / 0.4.0-rc.1 多版本兼容适配层（Phase A 保命）
  *
  * 设计原则（见 dsh03-adapt-plan-20261213.md §3）：
  *   1. 特性探测优先，版本判断仅兜底；
@@ -18,7 +18,7 @@ const PAID_TOOL_NAMES = Object.freeze(new Set([
   'winetoken_generate_video'
 ]));
 
-/** 0.3.0-rc.1 `@deepseek-ai/dsh-llm-pi-ai` PiAiModelProfile 允许的字段。 */
+/** 0.3.0-rc.x / 0.4.0-rc.1 `@deepseek-ai/dsh-llm-pi-ai` PiAiModelProfile 允许的字段（2026-12-27 已对照 0.4.0-rc.1 源码复核一致）。 */
 const V03_MODEL_FIELDS = Object.freeze([
   'id', 'name', 'contextWindow', 'maxTokens', 'input', 'reasoningEfforts', 'compat'
 ]);

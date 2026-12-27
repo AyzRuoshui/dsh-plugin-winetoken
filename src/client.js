@@ -1,5 +1,5 @@
 /**
- * WineToken DSH Client Module (v2.5.53)
+ * WineToken DSH Client Module (v2.5.74 / 运行时版本由 __WINETOKEN_CLIENT_VERSION__ 注入)
  * 1. 消除鼠标悬停余额按钮上的原生提示浮层 (Zero-Distraction Tooltip Removal)
  *    - 移除底部状态栏与工坊顶栏余额按钮原生 title 提示，呈现极简纯净的交互体验
  * 2. 订阅限时额度与钱包永久余额双账轨分离 (Dual-Track Balance Engine)
@@ -3202,6 +3202,9 @@
         }
 
         return {
+          // 兼容注记（DSH 0.4.0-rc.1）：0.4.0-alpha.1 起 Cordis 关联服务分隔符由 '.' 改为 ':'
+          // （remote:settings / remote:credentials），但 0.4.0-rc.1 内嵌补丁 P19 仍无告警兼容 '.'；
+          // 因 0.2.x/0.3.x 不存在 ':' 键名，此处暂保持 '.' 以确保三代全通（ctx.remote.* 属性访问不变）。
           inject: ['slots', 'layout', 'remote', 'remote.settings', 'remote.credentials'],
           apply(ctx) {
             // v2.5.37：inject 可能让 apply 被调多次（conversation ctx 无 remote、settings ctx 有 remote）。

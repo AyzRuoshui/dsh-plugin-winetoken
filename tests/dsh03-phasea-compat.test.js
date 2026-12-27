@@ -206,15 +206,21 @@ test('D03-13 client.js 底栏插槽隔离 + Key 本地兜底静态契约', () =>
 
 // ---------- 6. engines 止血门禁 ----------
 
-test('D03-14 真机验收后 engines 放行 0.3.x（<0.4.0-0）', () => {
+test('D03-14 顶层 engines.dsh（及 dsh.engines.dsh）放行 0.2.2-rc.2~0.4.x（<0.5.0-0）', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const range = pkg.dsh.engines.dsh;
-  assert.equal(range, '>=0.2.2-rc.2 <0.4.0-0');
-  // <0.4.0-0 放行 0.2.2-rc.x 与 0.3.x（含 prerelease），挡 0.4.0 起未知版本
-  assert.equal(satisfiesSimple(range, '0.3.0-rc.2'), true);
-  assert.equal(satisfiesSimple(range, '0.3.0'), true);
-  assert.equal(satisfiesSimple(range, '0.4.0'), false);
+  const range = pkg.engines && pkg.engines.dsh;
+  assert.equal(range, '>=0.2.2-rc.2 <0.5.0-0');
+  assert.equal(pkg.dsh.engines.dsh, range);
+  // <0.5.0-0 放行 0.2.2-rc.x、0.3.x、0.4.x（含 prerelease），挡 0.5.0 起未知版本
+  assert.equal(satisfiesSimple(range, '0.2.2-rc.2'), true);
   assert.equal(satisfiesSimple(range, '0.2.2-rc.5'), true);
+  assert.equal(satisfiesSimple(range, '0.3.0-rc.2'), true);
+  assert.equal(satisfiesSimple(range, '0.3.0-rc.5'), true);
+  assert.equal(satisfiesSimple(range, '0.3.0'), true);
+  assert.equal(satisfiesSimple(range, '0.4.0-rc.1'), true);
+  assert.equal(satisfiesSimple(range, '0.4.0'), true);
+  assert.equal(satisfiesSimple(range, '0.5.0-alpha.1'), false);
+  assert.equal(satisfiesSimple(range, '0.5.0'), false);
 });
 
 /** 仅覆盖本项目用到的 `>=a <b` 语义的最小 SemVer 比较器（含 prerelease 排序）。 */

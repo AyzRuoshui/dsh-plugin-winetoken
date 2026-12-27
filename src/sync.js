@@ -34,6 +34,9 @@ const {
 
 const BASE_DIR = __dirname;
 const CONFIG_PATH = path.join(BASE_DIR, 'config.json');
+const PLUGIN_VERSION = (() => {
+  try { return String(require('../package.json').version || 'unknown'); } catch (_) { return 'unknown'; }
+})();
 
 const { parseModelList, isNonChatModel } = require('./parser');
 // Phase A 双版本兼容：模型条目按宿主 PiAiModelProfile 形状归一（0.3.x 严格校验兜底）
@@ -210,7 +213,7 @@ function fetchModels(baseUrl, apiKey) {
     const req = client.get(url, {
       headers: {
         'Authorization': 'Bearer ' + apiKey.trim(),
-        'User-Agent': 'WineToken-DSH-Plugin/2.1.8',
+        'User-Agent': 'WineToken-DSH-Plugin/' + PLUGIN_VERSION,
         'Accept': 'application/json'
       },
       timeout: 10000
