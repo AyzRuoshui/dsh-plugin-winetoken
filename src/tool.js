@@ -88,7 +88,6 @@ nano-banana-2.1（Nano Banana 2.1，谷歌出图）：¥0.03/张
 nano-banana-3（Nano Banana 3，谷歌出图）：¥0.03/张
 gpt-image-2.6-flare（GPT-Image 2.6 Flare，超快极速）：¥0.05/张
 gpt-image-2.6-sunburst（GPT-Image 2.6 Sunburst，细腻逼真）：¥0.10/张
-grok-imagine-image-2.0（Grok Imagine 2.0 旗舰，创意先锋）：¥0.50/张
 支持画幅（以服务端 manifest 为准）：1024x1024（1:1）、1008x1344（3:4）、1344x1008（4:3）、1024x1792（9:16）、1792x1024（16:9）。价格为基准标价，实际扣费以服务端账单为准；不知用户会员等级时只报基准价，不得谎报免费或会员价。`;
 
 /**
@@ -667,7 +666,7 @@ ${IMAGE_MODEL_CATALOG_TEXT}
           },
           model: {
             type: 'string',
-            description: '生图基底模型（必填显式传参，禁止留空）：必须从下方清单选一个 ID 显式传入。用户已指定模型时只能用该模型，不得自行替换；用户未指定时显式传限免的 sensenova-u1.6-lite。严禁用空字符串或省略该参数走默认解析——服务端清单无 price 字段，默认解析判限免恒失效会误选付费的 gpt-image-2.6-flare。清单：sensenova-u1.6-lite（¥0.00/张，唯一限免）、nano-banana-2.1（¥0.03/张）、nano-banana-3（¥0.03/张）、gpt-image-2.6-flare（¥0.05/张）、gpt-image-2.6-sunburst（¥0.10/张）、grok-imagine-image-2.0（¥0.50/张）。选型前必须告知用户模型与价格并获确认。',
+            description: '生图基底模型（必填显式传参，禁止留空）：必须从下方清单选一个 ID 显式传入。用户已指定模型时只能用该模型，不得自行替换；用户未指定时显式传限免的 sensenova-u1.6-lite。严禁用空字符串或省略该参数走默认解析——服务端清单无 price 字段，默认解析判限免恒失效会误选付费的 gpt-image-2.6-flare。清单：sensenova-u1.6-lite（¥0.00/张，唯一限免）、nano-banana-2.1（¥0.03/张）、nano-banana-3（¥0.03/张）、gpt-image-2.6-flare（¥0.05/张）、gpt-image-2.6-sunburst（¥0.10/张）。选型前必须告知用户模型与价格并获确认。',
             default: ''
           },
           size: {
@@ -821,8 +820,8 @@ ${IMAGE_MODEL_CATALOG_TEXT}
           },
           model: {
             type: 'string',
-            enum: ['MiniMax-H3', 'Kling-V3', 'grok-imagine-video-1.5', 'omni-1.2-flash', 'seedance-2.5', 'happywan'],
-            description: '视频基底模型：MiniMax-H3 (电影感/默认 768P，选 2K 尺寸即出 2K/支持5~15秒)，Kling-V3 (可灵 V3/默认 768P，size 短边更大即 2K/支持整数秒/首帧、尾帧与参考图)，grok-imagine-video-1.5 (物理真实/连贯运镜)，omni-1.2-flash (原生音频/720P/支持3~15秒任意整数秒)。seedance-2.5 面向高品质短片与分镜预演，支持 720p 画质、5 至 30 秒时长、首尾帧驱动及参考图、参考视频、参考音频等多素材输入，运动连贯、光影层次自然，适合广告分镜、剧情片段与动态概念稿制作。happywan 面向多规格成片与批量生产，提供 480p、720p、1080p 三档画质、4 至 45 秒时长、首尾帧驱动与音效开关，画质切换灵活，适合分镜预演、广告短视频与产品展示。只能用用户指定的模型，不得自行替换。需要 2K 画质时仍选 MiniMax-H3，并把 size 设为 2560x1440 / 1440x2560（工具传 resolution=2K，默认 768P）；Kling-V3 同样按 size 选择 768P/2K 两档。',
+            enum: ['MiniMax-H3', 'Kling-V3', 'omni-1.2-flash', 'seedance-2.5', 'happywan'],
+            description: '视频基底模型：MiniMax-H3 (电影感/默认 768P，选 2K 尺寸即出 2K/支持5~15秒)，Kling-V3 (可灵 V3/默认 768P，size 短边更大即 2K/支持整数秒/首帧、尾帧与参考图)，omni-1.2-flash (原生音频/720P/支持3~15秒任意整数秒)。seedance-2.5 面向高品质短片与分镜预演，支持 720p 画质、5 至 30 秒时长、首尾帧驱动及参考图、参考视频、参考音频等多素材输入，运动连贯、光影层次自然，适合广告分镜、剧情片段与动态概念稿制作。happywan 面向多规格成片与批量生产，提供 480p、720p、1080p 三档画质、4 至 45 秒时长、首尾帧驱动与音效开关，画质切换灵活，适合分镜预演、广告短视频与产品展示。只能用用户指定的模型，不得自行替换。需要 2K 画质时仍选 MiniMax-H3，并把 size 设为 2560x1440 / 1440x2560（工具传 resolution=2K，默认 768P）；Kling-V3 同样按 size 选择 768P/2K 两档。',
             default: 'MiniMax-H3'
           },
           duration: {

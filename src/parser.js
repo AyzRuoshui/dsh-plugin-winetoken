@@ -177,19 +177,6 @@ const EXACT_MODEL_SPECS = {
     }
   },
 
-  // xAI Grok 系列
-  'grok-4.7': {
-    name: 'Grok 4.7',
-    contextWindow: 500000, // 500K 上下文 (xAI 官方规格；官方未单列输出上限，maxTokens 暂保留)
-    maxTokens: 16384,
-    input: ['text', 'image'],
-    isReasoning: true,
-    reasoningEfforts: {
-      low: 'low',
-      medium: 'medium',
-      high: 'high'
-    }
-  },
   // 腾讯混元 Hy 系列
   'hy4': {
     name: '腾讯混元 Hy4',

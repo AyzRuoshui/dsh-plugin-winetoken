@@ -559,18 +559,6 @@
       resolutions: IMAGE_RESOLUTIONS_5
     },
     {
-      id: 'grok-imagine-image-2.0',
-      name: 'Grok Imagine 2.0 旗舰',
-      tag: '创意先锋',
-      price: 0.50,
-      vipPrice: 0.45,
-      enabled: true,
-      singleNOnly: true,
-      unit: '张',
-      desc: '具备顶级发散想象力与自然构图，色彩浓郁张力十足',
-      resolutions: IMAGE_RESOLUTIONS_5
-    },
-    {
       id: 'sensenova-u1.6-lite',
       name: 'SenseNova U1.6 Lite',
       tag: '限免',
@@ -654,25 +642,6 @@
         { label: '768P 竖屏', icon: 'ratio9_16', val: '720x1280' },
         { label: '2K 横屏', icon: 'ratio16_9', val: '2560x1440' },
         { label: '2K 竖屏', icon: 'ratio9_16', val: '1440x2560' }
-      ]
-    },
-    {
-      id: 'grok-imagine-video-1.5',
-      name: 'Grok Imagine 视频旗舰',
-      tag: '物理连贯',
-      pricePerSecond: 0.20,
-      vipPricePerSecond: 0.18,
-      priceText: '原¥0.20/秒 (5秒基准 ¥1.00)',
-      vipPriceText: '会员 ¥0.18/秒 (5秒基准 ¥0.90)',
-      unit: '秒',
-      durations: [
-        { val: 5, label: '5 秒', tag: '标配' },
-        { val: 10, label: '10 秒', tag: '长片' }
-      ],
-      desc: '顶尖自然光影渲染与物理一致性模拟，运镜张力十足',
-      resolutions: [
-        { label: '720P 横屏', icon: 'ratio16_9', val: '1280x720' },
-        { label: '720P 竖屏', icon: 'ratio9_16', val: '720x1280' }
       ]
     },
     {
